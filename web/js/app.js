@@ -452,12 +452,22 @@ window.App = (() => {
 
   const TAB_ORDER = ["home", "bosses", "builds", "inventory", "wiki", "crafts", "npcs", "guides"];
   let tabLeaveTimer = 0;
+  let navHistory = ["home"];
+  let navIdx = 0;
 
-  function switchTab(tabId) {
+  function switchTab(tabId, opts = {}) {
+    const { pushHistory = true } = opts;
     const prevTab = activeTab;
     const prevEl = document.getElementById(`view-${prevTab}`);
     const nextEl = document.getElementById(`view-${tabId}`);
     const scroller = document.getElementById("mainContent");
+
+    if (pushHistory && tabId !== navHistory[navIdx]) {
+      navHistory = navHistory.slice(0, navIdx + 1);
+      navHistory.push(tabId);
+      if (navHistory.length > 40) navHistory.shift();
+      navIdx = navHistory.length - 1;
+    }
 
     activeTab = tabId;
     document.querySelectorAll(".gnav-item").forEach(btn => {
@@ -1848,6 +1858,90 @@ window.App = (() => {
     document.getElementById("btnSettings").addEventListener("click", showSettingsModal);
     document.getElementById("modalClose").addEventListener("click", closeModal);
     document.getElementById("modalBackdrop").addEventListener("click", (e) => { if (e.target === e.currentTarget) closeModal(); });
+
+    // Standard Navigation Shortcuts: MOUSE4 (Back), MOUSE5 (Forward), Alt+Left/Right, Home (Главная), Esc (Close modals)
+    const navigateBack = () => {
+      const modal = document.getElementById("modalBackdrop");
+      if (modal && modal.classList.contains("open")) { closeModal(); return true; }
+      const cmd = document.getElementById("cmdBackdrop");
+      if (cmd && cmd.classList.contains("open")) { cmd.classList.remove("open"); return true; }
+      if (activeTab === "wiki" && window.WikiModule && window.WikiModule.goBack && window.WikiModule.goBack()) {
+        return true;
+      }
+      if (navIdx > 0) {
+        navIdx--;
+        switchTab(navHistory[navIdx], { pushHistory: false });
+        return true;
+      }
+      return false;
+    };
+
+    const navigateForward = () => {
+      if (activeTab === "wiki" && window.WikiModule && window.WikiModule.goForward && window.WikiModule.goForward()) {
+        return true;
+      }
+      if (navIdx < navHistory.length - 1) {
+        navIdx++;
+        switchTab(navHistory[navIdx], { pushHistory: false });
+        return true;
+      }
+      return false;
+    };
+
+    // Prevent WebView2 default browser history jump on MOUSE4 / MOUSE5 and route to app navigation
+    window.addEventListener("mousedown", (e) => {
+      if (e.button === 3 || e.button === 4) {
+        e.preventDefault();
+      }
+    }, true);
+    window.addEventListener("mouseup", (e) => {
+      if (e.button === 3) {
+        e.preventDefault();
+        navigateBack();
+      } else if (e.button === 4) {
+        e.preventDefault();
+        navigateForward();
+      }
+    }, true);
+
+    document.addEventListener("keydown", (e) => {
+      const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : "";
+      const isEditing = tag === "input" || tag === "textarea" || tag === "select" || (e.target && e.target.isContentEditable);
+
+      if (e.key === "Escape") {
+        const modal = document.getElementById("modalBackdrop");
+        if (modal && modal.classList.contains("open")) {
+          e.preventDefault();
+          closeModal();
+          return;
+        }
+        const cmd = document.getElementById("cmdBackdrop");
+        if (cmd && cmd.classList.contains("open")) {
+          e.preventDefault();
+          cmd.classList.remove("open");
+          return;
+        }
+      }
+
+      if (e.altKey && e.key === "ArrowLeft") {
+        e.preventDefault();
+        navigateBack();
+        return;
+      }
+      if (e.altKey && e.key === "ArrowRight") {
+        e.preventDefault();
+        navigateForward();
+        return;
+      }
+      if (e.key === "Home" && !isEditing && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) {
+        e.preventDefault();
+        const modal = document.getElementById("modalBackdrop");
+        if (modal && modal.classList.contains("open")) closeModal();
+        const cmd = document.getElementById("cmdBackdrop");
+        if (cmd && cmd.classList.contains("open")) cmd.classList.remove("open");
+        switchTab("home");
+      }
+    });
   }
 
   document.addEventListener("DOMContentLoaded", init);

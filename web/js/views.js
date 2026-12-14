@@ -1544,6 +1544,21 @@ window.ViewsModule = (() => {
         `;
       })()}
 
+      ${(build.styles && build.styles.length) ? `
+        <div class="build-styles-section">
+          <div class="build-styles-head">Варианты стилей и почему это сильно</div>
+          <div class="build-styles-grid">
+            ${build.styles.map(st => `
+              <div class="glass-card build-style-card">
+                <div class="build-style-name">${esc(st.name)}</div>
+                <div class="build-style-pick">${esc(st.pick)}</div>
+                <div class="build-style-why">${esc(st.why)}</div>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      ` : ""}
+
       <div class="tip-box" style="margin-top:14px;">
         <strong>Совет для этапа «${esc(stage.name)}»:</strong> ${esc(build.notes)}
       </div>

@@ -1041,5 +1041,23 @@ window.WikiModule = (() => {
     if (currentArticle) renderArticle(currentArticle);
   }
 
-  return { renderShell, runSearch, openArticle, refreshBookmarksUI, refreshCurrentArticle };
+  function goBack() {
+    const activeTab = getActiveTab();
+    if (!activeTab || activeTab.historyIdx <= 0) return false;
+    activeTab.historyIdx--;
+    const h = activeTab.historyStack[activeTab.historyIdx];
+    openArticle(h.title, h.lang, { pushHistory: false });
+    return true;
+  }
+
+  function goForward() {
+    const activeTab = getActiveTab();
+    if (!activeTab || activeTab.historyIdx >= activeTab.historyStack.length - 1) return false;
+    activeTab.historyIdx++;
+    const h = activeTab.historyStack[activeTab.historyIdx];
+    openArticle(h.title, h.lang, { pushHistory: false });
+    return true;
+  }
+
+  return { renderShell, runSearch, openArticle, refreshBookmarksUI, refreshCurrentArticle, goBack, goForward };
 })();
