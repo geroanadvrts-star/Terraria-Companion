@@ -2214,8 +2214,8 @@ body.is-desktop .win-resize-grip {
   border-radius: 50%;
   background: radial-gradient(
     circle,
-    rgba(225, 242, 255, 0.17) 0%,
-    rgba(205, 232, 255, 0.065) 40%,
+    rgba(225, 242, 255, 0.045) 0%,
+    rgba(205, 232, 255, 0.016) 40%,
     rgba(255, 255, 255, 0) 70%
   );
   transform: translate3d(var(--gx, -500px), var(--gy, -500px), 0);
