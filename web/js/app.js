@@ -211,6 +211,64 @@ window.App = (() => {
     toast("Цель удалена");
   }
 
+  /* ==================== TEAM TASKS BOARD (CO-OP) ==================== */
+  function getTeamTasks() {
+    const w = getActiveWorld();
+    return Array.isArray(w.teamTasks) ? w.teamTasks : [];
+  }
+
+  async function saveTeamTasks(nextTasks) {
+    const w = getActiveWorld();
+    await saveStatePatch({ world: { id: w.id, teamTasks: nextTasks } });
+    if (window.ViewsModule) window.ViewsModule.renderHome();
+  }
+
+  async function addTeamTask(title, assignee = "", priority = "normal") {
+    const clean = String(title || "").trim();
+    if (!clean) return;
+    const list = [...getTeamTasks()];
+    list.unshift({
+      id: `task-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      title: clean.slice(0, 140),
+      assignee: String(assignee || "").trim().slice(0, 32),
+      done: false,
+      priority: priority === "high" ? "high" : "normal",
+      createdAt: Math.floor(Date.now() / 1000)
+    });
+    await saveTeamTasks(list);
+    toast("Задача добавлена на доску команды");
+  }
+
+  async function toggleTeamTask(id) {
+    const list = getTeamTasks().map(t => (t.id === id ? { ...t, done: !t.done } : t));
+    await saveTeamTasks(list);
+  }
+
+  async function claimTeamTask(id) {
+    const me = (getState().playerMeta && getState().playerMeta.name) || "Я";
+    const list = getTeamTasks().map(t => {
+      if (t.id !== id) return t;
+      const nextWho = t.assignee === me ? "" : me;
+      return { ...t, assignee: nextWho };
+    });
+    await saveTeamTasks(list);
+  }
+
+  async function removeTeamTask(id) {
+    const list = getTeamTasks().filter(t => t.id !== id);
+    await saveTeamTasks(list);
+    toast("Задача удалена");
+  }
+
+  /* ==================== HARDMODE PREP CHECKLIST ==================== */
+  async function toggleHardmodeCheck(itemId) {
+    const w = getActiveWorld();
+    const map = { ...(w.hardmodeChecklist || {}) };
+    map[itemId] = !map[itemId];
+    await saveStatePatch({ world: { id: w.id, hardmodeChecklist: map } });
+    if (window.ViewsModule) window.ViewsModule.renderGuides();
+  }
+
   /* ==================== BUFF & DAY/NIGHT TIMERS ==================== */
   function playTimerChime() {
     try {
@@ -533,6 +591,26 @@ window.App = (() => {
             </button>
           </div>
         </div>
+
+        <div class="form-field">
+          <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <span>Глобальный хоткей оверлея (показать / скрыть)</span>
+            ${(winState.overlayHotkey || s.overlayHotkey || "alt_t") !== "off"
+              ? `<span class="tag ${winState.overlayHotkeyActive ? "tag-accent" : "tag-gold"}" style="font-size:10.5px;padding:1px 7px;">${winState.overlayHotkeyActive ? "● Активен" : "Занят др. приложением"}</span>`
+              : ""}
+          </label>
+          <div class="chip-row" style="margin:0;">
+            ${[
+              { id: "alt_t", label: "Alt + T" },
+              { id: "f9", label: "F9" },
+              { id: "f10", label: "F10" },
+              { id: "off", label: "Выкл" }
+            ].map(hk => {
+              const curHk = winState.overlayHotkey || s.overlayHotkey || "alt_t";
+              return `<button class="chip ${curHk === hk.id ? "active" : ""}" data-set-hotkey="${hk.id}">${hk.label}</button>`;
+            }).join("")}
+          </div>
+        </div>
       ` : ""}
 
       <div style="padding-top:12px;border-top:1px solid var(--glass-border);display:flex;gap:8px;flex-wrap:wrap;">
@@ -578,6 +656,19 @@ window.App = (() => {
       document.getElementById("btnSettingsCompact").addEventListener("click", async () => {
         await window.pywebview.api.toggle_compact();
         showSettingsModal();
+      });
+      document.querySelectorAll("[data-set-hotkey]").forEach(btn => {
+        btn.addEventListener("click", async () => {
+          const hk = btn.dataset.setHotkey;
+          await saveStatePatch({ overlayHotkey: hk });
+          if (window.pywebview.api.set_overlay_hotkey) {
+            const ws = await window.pywebview.api.set_overlay_hotkey(hk);
+            if (hk === "off") toast("Хоткей оверлея отключён");
+            else if (ws && ws.overlayHotkeyActive) toast(`Хоткей оверлея: ${ws.overlayHotkeyLabel}`);
+            else toast(`Не удалось занять ${ws ? ws.overlayHotkeyLabel : hk} — выберите другую клавишу`);
+          }
+          showSettingsModal();
+        });
       });
     }
   }
@@ -1040,6 +1131,8 @@ window.App = (() => {
     for (const ev of (window.TERRARIA_EVENTS || [])) {
       localIdx.push({ title: ev.name, sub: `${ev.stageLabel} • ${ev.en}`, tag: "Нашествие", run: () => { window.ViewsModule.selectEvent(ev.id); switchTab("bosses"); } });
     }
+    localIdx.push({ title: "Подготовка к Хардмоду", sub: "Чеклист перед Стеной Плоти с автопроверкой", tag: "Гайд", run: () => { window.ViewsModule.openGuideSubTab("hardmode"); switchTab("guides"); } });
+    localIdx.push({ title: "Калькулятор защиты и выживаемости", sub: "Сколько урона пройдёт от босса и сколько ударов выдержишь", tag: "Калькулятор", run: () => { window.ViewsModule.openGuideSubTab("defense"); switchTab("guides"); } });
     for (const c of window.TERRARIA_CRAFTS) {
       localIdx.push({ title: c.name, sub: `${c.category} • ${c.en}`, tag: "Крафт", run: () => { window.ViewsModule.selectCraft(c.id); switchTab("crafts"); } });
     }
@@ -1773,6 +1866,12 @@ window.App = (() => {
     toggleFarmGoal,
     updateFarmGoalTarget,
     removeFarmGoal,
+    getTeamTasks,
+    addTeamTask,
+    toggleTeamTask,
+    claimTeamTask,
+    removeTeamTask,
+    toggleHardmodeCheck,
     startTimer,
     stopTimer,
     getActiveTimers,

@@ -16,6 +16,24 @@ window.ViewsModule = (() => {
   let invSearchQuery = "";
   let invIncludeAllChests = false;
   let invSearchTimer = null;
+  let teamTaskFilter = "active";
+  let teamTaskPriority = "normal";
+  let defCalc = {
+    defense: 48,
+    maxHp: null,
+    diff: null,
+    incoming: 140,
+    presetId: "destroyer_head",
+    buffs: {
+      ironskin: true,
+      bast: false,
+      food: true,
+      wormScarf: false,
+      endurance: false,
+      frozenShell: false,
+      lifeforce: false
+    }
+  };
 
   function esc(str) {
     return String(str || "")
@@ -267,7 +285,64 @@ window.ViewsModule = (() => {
           </section>
         </div>
 
-        <!-- 4. Farm Goals ("Список покупок / Цели фарма") -->
+        <!-- 4. Team Tasks Board ("Доска задач команды") -->
+        ${(() => {
+          const allTasks = Array.isArray(world.teamTasks) ? world.teamTasks : [];
+          const activeCnt = allTasks.filter(t => !t.done).length;
+          const doneCnt = allTasks.length - activeCnt;
+          const shownTasks = allTasks.filter(t => {
+            if (teamTaskFilter === "active") return !t.done;
+            if (teamTaskFilter === "done") return t.done;
+            return true;
+          });
+          const defaultWho = (pMeta && pMeta.name) ? pMeta.name : "";
+          return `
+            <section class="glass-card home-panel team-tasks-panel">
+              <div class="home-panel-head" style="flex-wrap:wrap;gap:10px;">
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <h2 class="home-panel-title">Задачи команды</h2>
+                  <div class="team-filter-pills">
+                    <button type="button" class="chip ${teamTaskFilter === "active" ? "active" : ""}" data-task-filter="active">Активные (${activeCnt})</button>
+                    <button type="button" class="chip ${teamTaskFilter === "all" ? "active" : ""}" data-task-filter="all">Все (${allTasks.length})</button>
+                    <button type="button" class="chip ${teamTaskFilter === "done" ? "active" : ""}" data-task-filter="done">Готово (${doneCnt})</button>
+                  </div>
+                </div>
+                <div class="team-task-add-row">
+                  <input id="dashTaskTitle" class="form-input team-task-inp" placeholder="Задача (например: Достроить арену на Плантеру)" />
+                  <input id="dashTaskWho" class="form-input team-task-who" placeholder="${esc(defaultWho || "Кто делает")}" value="${esc(defaultWho)}" title="Кто берёт задачу" />
+                  <button type="button" class="btn btn-sm ${teamTaskPriority === "high" ? "btn-priority-on" : ""}" id="dashTaskPrio" title="Отметить как важную задачу">!</button>
+                  <button type="button" class="btn btn-sm btn-primary" id="dashAddTaskBtn">${window.Icons.svg("plus")} Добавить</button>
+                </div>
+              </div>
+
+              ${shownTasks.length ? `
+                <div class="team-tasks-list">
+                  ${shownTasks.map(t => `
+                    <div class="team-task-row ${t.done ? "is-done" : ""} ${t.priority === "high" ? "is-high" : ""}">
+                      <button type="button" class="team-task-check ${t.done ? "checked" : ""}" data-toggle-task="${esc(t.id)}" title="${t.done ? "Вернуть в активные" : "Отметить выполненной"}">
+                        ${t.done ? window.Icons.svg("check") : ""}
+                      </button>
+                      <span class="team-task-title">${esc(t.title)}</span>
+                      ${t.priority === "high" ? `<span class="tag tag-hp" style="font-size:10.5px;padding:1px 7px;">Важно</span>` : ""}
+                      <button type="button" class="team-task-who-pill ${t.assignee ? "assigned" : ""}" data-claim-task="${esc(t.id)}" title="Клик — назначить на себя / снять">
+                        ${t.assignee ? esc(t.assignee) : "Свободно"}
+                      </button>
+                      <button type="button" class="goal-step-btn del" data-del-task="${esc(t.id)}" title="Удалить задачу">×</button>
+                    </div>
+                  `).join("")}
+                </div>
+              ` : `
+                <div class="farm-goals-empty">
+                  ${allTasks.length
+                    ? "В этом фильтре задач нет."
+                    : "Общая доска для кооператива — добавляйте задачи команде (арены, фарм, постройки), они синхронизируются по LAN и в кооп-коде Steam!"}
+                </div>
+              `}
+            </section>
+          `;
+        })()}
+
+        <!-- 5. Farm Goals ("Список покупок / Цели фарма") -->
         <section class="glass-card home-panel farm-goals-panel">
           <div class="home-panel-head" style="flex-wrap:wrap;gap:10px;">
             <div style="display:flex;align-items:center;gap:10px;">
@@ -359,6 +434,47 @@ window.ViewsModule = (() => {
         e.stopPropagation();
         window.App.removeFarmGoal(btn.dataset.goalDel);
       });
+    });
+    // Team Tasks bindings
+    el.querySelectorAll("[data-task-filter]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        teamTaskFilter = btn.dataset.taskFilter;
+        renderHome();
+      });
+    });
+    const prioBtn = el.querySelector("#dashTaskPrio");
+    if (prioBtn) {
+      prioBtn.addEventListener("click", () => {
+        teamTaskPriority = teamTaskPriority === "high" ? "normal" : "high";
+        renderHome();
+      });
+    }
+    const addTaskNow = () => {
+      const tInp = el.querySelector("#dashTaskTitle");
+      const wInp = el.querySelector("#dashTaskWho");
+      const title = (tInp.value || "").trim();
+      if (!title) return;
+      const who = (wInp.value || "").trim();
+      const prio = teamTaskPriority;
+      teamTaskPriority = "normal";
+      window.App.addTeamTask(title, who, prio);
+    };
+    const addTaskBtn = el.querySelector("#dashAddTaskBtn");
+    if (addTaskBtn) addTaskBtn.addEventListener("click", addTaskNow);
+    const taskTitleInp = el.querySelector("#dashTaskTitle");
+    if (taskTitleInp) {
+      taskTitleInp.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") addTaskNow();
+      });
+    }
+    el.querySelectorAll("[data-toggle-task]").forEach(btn => {
+      btn.addEventListener("click", () => window.App.toggleTeamTask(btn.dataset.toggleTask));
+    });
+    el.querySelectorAll("[data-claim-task]").forEach(btn => {
+      btn.addEventListener("click", () => window.App.claimTeamTask(btn.dataset.claimTask));
+    });
+    el.querySelectorAll("[data-del-task]").forEach(btn => {
+      btn.addEventListener("click", () => window.App.removeTeamTask(btn.dataset.delTask));
     });
     el.querySelector("#dashPlrConfig").addEventListener("click", () => window.App.showSyncHubModal("player"));
     el.querySelector("#dashPlrPick").addEventListener("click", () => {
@@ -1551,6 +1667,209 @@ window.ViewsModule = (() => {
           </div>
         </div>
       `;
+    } else if (activeGuideSubTab === "hardmode") {
+      const world = window.App.getActiveWorld();
+      const hmMap = world.hardmodeChecklist || {};
+      const ownSum = window.App.getOwnedSummary ? window.App.getOwnedSummary() : null;
+      const plrHp = (ownSum && ownSum.player && ownSum.player.linked) ? (ownSum.player.statLifeMax || 0) : 0;
+      const groups = g.hardmodePrep || [];
+
+      const evalItem = (it) => {
+        let autoDone = false;
+        let autoNote = "";
+        if (it.autoHp && plrHp >= it.autoHp) {
+          autoDone = true;
+          autoNote = `Авто (${plrHp} HP)`;
+        } else if (it.autoItem && window.App.getOwnedInfo) {
+          const info = window.App.getOwnedInfo(it.autoItem, it.autoAlt || "");
+          if (info && info.count > 0) {
+            autoDone = true;
+            autoNote = `Авто (${info.name})`;
+          }
+        }
+        const manual = !!hmMap[it.id];
+        return { done: autoDone || manual, autoDone, autoNote, manual };
+      };
+
+      let totalItems = 0;
+      let doneItems = 0;
+      groups.forEach(gr => gr.items.forEach(it => {
+        totalItems++;
+        if (evalItem(it).done) doneItems++;
+      }));
+      const hmPct = totalItems ? Math.round((doneItems / totalItems) * 100) : 0;
+      const isAlreadyHm = !!(world.gameMeta && world.gameMeta.hardMode) || (world.defeatedBosses || []).includes("wall_of_flesh");
+
+      bodyHtml = `
+        <div class="card hm-prep-banner" style="margin-bottom:14px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+            <div>
+              <strong style="font-size:16px;color:#fff;">Готовность к Хардмоду (перед Стеной Плоти)</strong>
+              <div style="font-size:12.5px;color:var(--text-dim);margin-top:2px;">
+                ${isAlreadyHm ? "Мир уже в Хардмоде — можно использовать как чеклист, что ещё доделать." : "Сделайте ключевые дела до убийства Стены Плоти, пока мобы и заражение не усилились."}
+              </div>
+            </div>
+            <span class="tag tag-accent num" style="font-size:13px;">${doneItems} / ${totalItems} (${hmPct}%)</span>
+          </div>
+          <div class="progress-bar" style="height:8px;"><div class="progress-fill" style="width:${hmPct}%"></div></div>
+        </div>
+
+        <div class="hm-prep-groups">
+          ${groups.map(gr => `
+            <div class="card hm-prep-group">
+              <h4 style="margin:0 0 10px;color:#fff;">${esc(gr.group)}</h4>
+              <div class="hm-prep-list">
+                ${gr.items.map(it => {
+                  const st = evalItem(it);
+                  return `
+                    <div class="hm-prep-row ${st.done ? "is-done" : ""}">
+                      <button type="button" class="team-task-check ${st.done ? "checked" : ""}" data-hm-toggle="${esc(it.id)}" title="${st.autoDone ? "Автоматически найдено в .plr" : "Отметить выполненным"}">
+                        ${st.done ? window.Icons.svg("check") : ""}
+                      </button>
+                      <div class="hm-prep-body" data-hm-toggle="${esc(it.id)}">
+                        <div class="hm-prep-title">
+                          <span>${esc(it.title)}</span>
+                          ${st.autoDone ? `<span class="tag tag-owned" style="font-size:10px;padding:1px 6px;">✓ ${esc(st.autoNote)}</span>` : ""}
+                        </div>
+                        <div class="hm-prep-hint">${esc(it.hint)}</div>
+                      </div>
+                      ${it.wiki ? `<button type="button" class="btn btn-sm btn-wiki" data-open-wiki="${esc(it.wiki)}">Вики</button>` : ""}
+                    </div>
+                  `;
+                }).join("")}
+              </div>
+            </div>
+          `).join("")}
+        </div>
+      `;
+    } else if (activeGuideSubTab === "defense") {
+      const world = window.App.getActiveWorld();
+      const ownSum = window.App.getOwnedSummary ? window.App.getOwnedSummary() : null;
+      const plrHp = (ownSum && ownSum.player && ownSum.player.linked && ownSum.player.statLifeMax > 0) ? ownSum.player.statLifeMax : 400;
+      const useDiff = defCalc.diff || world.difficulty || "expert";
+      const baseHp = defCalc.maxHp !== null ? defCalc.maxHp : plrHp;
+      const presets = g.defenseCalcPresets || [];
+
+      const diffMult = useDiff === "master" ? 1.0 : (useDiff === "expert" ? 0.75 : 0.5);
+      const diffLabels = { classic: "Классика (50%)", expert: "Эксперт (75%)", master: "Мастер (100%)" };
+      const bonusDef = (defCalc.buffs.ironskin ? 8 : 0) + (defCalc.buffs.bast ? 5 : 0) + (defCalc.buffs.food ? 4 : 0);
+      const totalDef = Math.max(0, defCalc.defense + bonusDef);
+      const drPct = (defCalc.buffs.wormScarf ? 17 : 0) + (defCalc.buffs.endurance ? 10 : 0) + (defCalc.buffs.frozenShell ? 25 : 0);
+      const effectiveHp = Math.round(baseHp * (defCalc.buffs.lifeforce ? 1.2 : 1.0));
+      const blockedByDef = Math.ceil(totalDef * diffMult);
+      const afterDef = Math.max(1, defCalc.incoming - blockedByDef);
+      const finalDmg = Math.max(1, Math.round(afterDef * (1 - drPct / 100)));
+      const mitigated = Math.max(0, defCalc.incoming - finalDmg);
+      const mitigatedPct = defCalc.incoming > 0 ? Math.round((mitigated / defCalc.incoming) * 100) : 0;
+      const hitsToDie = Math.max(1, Math.ceil(effectiveHp / finalDmg));
+      const oneHitPct = Math.min(100, Math.round((finalDmg / Math.max(1, effectiveHp)) * 100));
+
+      bodyHtml = `
+        <div class="def-calc-grid">
+          <div class="card def-calc-controls">
+            <h4 style="margin:0 0 12px;color:#fff;">Параметры персонажа и атаки</h4>
+
+            <div class="def-calc-field-row">
+              <div class="form-field" style="margin:0;flex:1;">
+                <label>Сложность мира</label>
+                <div class="chip-row" style="margin:0;">
+                  ${["classic", "expert", "master"].map(d => `
+                    <button type="button" class="chip ${useDiff === d ? "active" : ""}" data-def-diff="${d}">${diffLabels[d]}</button>
+                  `).join("")}
+                </div>
+              </div>
+            </div>
+
+            <div class="def-calc-sliders">
+              <label class="def-slider-box">
+                <div class="def-slider-head"><span>Базовая защита (броня + аксы)</span><strong class="num">${defCalc.defense}</strong></div>
+                <input id="defCalcDefense" type="range" min="0" max="150" value="${defCalc.defense}" />
+              </label>
+
+              <label class="def-slider-box">
+                <div class="def-slider-head"><span>Базовое здоровье (HP)</span><strong class="num">${baseHp} HP</strong></div>
+                <input id="defCalcHp" type="range" min="100" max="500" step="20" value="${baseHp}" />
+              </label>
+
+              <label class="def-slider-box">
+                <div class="def-slider-head"><span>Урон атаки врага</span><strong class="num">${defCalc.incoming}</strong></div>
+                <input id="defCalcIncoming" type="range" min="10" max="500" step="2" value="${defCalc.incoming}" />
+              </label>
+            </div>
+
+            <div style="margin-top:12px;">
+              <div style="font-size:12px;color:var(--text-dim);margin-bottom:7px;">Баффы защиты и снижения урона (DR):</div>
+              <div class="chip-row" style="margin:0;">
+                ${[
+                  { k: "ironskin", lbl: "+8 Железная кожа" },
+                  { k: "bast", lbl: "+5 Статуя Бастет" },
+                  { k: "food", lbl: "+4 Изысканная еда" },
+                  { k: "wormScarf", lbl: "−17% Шарф-червь" },
+                  { k: "endurance", lbl: "−10% Выносливость" },
+                  { k: "frozenShell", lbl: "−25% Замор. щит (<50% HP)" },
+                  { k: "lifeforce", lbl: "+20% Жизненная сила" }
+                ].map(b => `
+                  <button type="button" class="chip ${defCalc.buffs[b.k] ? "active" : ""}" data-def-buff="${b.k}">${b.lbl}</button>
+                `).join("")}
+              </div>
+            </div>
+
+            <div style="margin-top:14px;">
+              <div style="font-size:12px;color:var(--text-dim);margin-bottom:7px;">Пресеты атак боссов (авто-масштаб под сложность):</div>
+              <div class="def-presets-grid">
+                ${presets.map(pr => `
+                  <button type="button" class="def-preset-btn ${defCalc.presetId === pr.id ? "active" : ""}" data-def-preset="${esc(pr.id)}">
+                    <span>${esc(pr.name)}</span>
+                    <strong class="num">${pr.dmg[useDiff]}</strong>
+                  </button>
+                `).join("")}
+              </div>
+            </div>
+          </div>
+
+          <div class="card def-calc-summary">
+            <h4 style="margin:0 0 12px;color:#fff;">Итог выживаемости</h4>
+            <div class="def-result-hero">
+              <div class="def-result-block">
+                <span class="def-res-lbl">Урон за 1 удар</span>
+                <div class="def-res-big num" style="color:${oneHitPct >= 40 ? "#fca5a5" : (oneHitPct >= 22 ? "var(--gold)" : "var(--accent)")};">
+                  ${finalDmg}
+                  <span class="def-res-orig">из ${defCalc.incoming}</span>
+                </div>
+              </div>
+              <div class="def-result-block">
+                <span class="def-res-lbl">Выдержишь ударов</span>
+                <div class="def-res-big num" style="color:${hitsToDie <= 3 ? "#fca5a5" : (hitsToDie <= 5 ? "var(--gold)" : "var(--accent)")};">
+                  ${hitsToDie}
+                  <span class="def-res-orig">при ${effectiveHp} HP</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="def-hp-visual">
+              <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--text-dim);margin-bottom:5px;">
+                <span>Потеря HP за 1 попадание</span>
+                <strong class="num" style="color:#fff;">−${oneHitPct}% HP</strong>
+              </div>
+              <div class="def-hp-bar">
+                <div class="def-hp-remain" style="width:${Math.max(0, 100 - oneHitPct)}%"></div>
+                <div class="def-hp-hit" style="width:${oneHitPct}%"></div>
+              </div>
+            </div>
+
+            <div class="def-breakdown">
+              <div class="def-bd-row"><span>Итоговая защита</span><strong class="num">${totalDef} (${defCalc.defense} + ${bonusDef})</strong></div>
+              <div class="def-bd-row"><span>Поглощено защитой (×${diffMult})</span><strong class="num" style="color:var(--accent);">−${blockedByDef} урона</strong></div>
+              <div class="def-bd-row"><span>Снижение урона (DR)</span><strong class="num" style="color:var(--purple);">−${drPct}%</strong></div>
+              <div class="def-bd-row"><span>Суммарно заблокировано</span><strong class="num" style="color:var(--gold);">−${mitigated} (${mitigatedPct}%)</strong></div>
+            </div>
+
+            <div class="tip-box" style="margin-top:12px;">
+              <strong>Формула Terraria 1.4.5:</strong> сначала защита вычитает <code>ceil(Защита × ${diffMult})</code>, и только потом применяется процентное снижение урона (Шарф-червь, Выносливость, Замороженный щит).
+            </div>
+          </div>
+        </div>
+      `;
     } else {
       bodyHtml = `
         <div class="guide-grid">
@@ -1572,14 +1891,16 @@ window.ViewsModule = (() => {
     el.innerHTML = `
       <div class="page-header">
         <div>
-          <h2 class="page-title">Зелья, Мерцание, рыбалка и события</h2>
-          <p class="page-subtitle">Шпаргалка по баффам, перманентным улучшениям Эфира, квестам Рыбака и нашествиям</p>
+          <h2 class="page-title">Зелья, Мерцание, Хардмод и калькулятор</h2>
+          <p class="page-subtitle">Шпаргалка по баффам, таймерам, подготовке к Хардмоду, защите и перманентным улучшениям Эфира</p>
         </div>
       </div>
       <div class="chip-row">
-        <button class="chip ${activeGuideSubTab === "potions" ? "active" : ""}" data-guide-tab="potions">Зелья и баффы</button>
-        <button class="chip ${activeGuideSubTab === "shimmer" ? "active" : ""}" data-guide-tab="shimmer">Мерцание (Shimmer)</button>
-        <button class="chip ${activeGuideSubTab === "fishing" ? "active" : ""}" data-guide-tab="fishing">Рыбалка и ящики</button>
+        <button class="chip ${activeGuideSubTab === "potions" ? "active" : ""}" data-guide-tab="potions">Зелья и таймеры</button>
+        <button class="chip ${activeGuideSubTab === "hardmode" ? "active" : ""}" data-guide-tab="hardmode">К Хардмоду</button>
+        <button class="chip ${activeGuideSubTab === "defense" ? "active" : ""}" data-guide-tab="defense">Калькулятор защиты</button>
+        <button class="chip ${activeGuideSubTab === "shimmer" ? "active" : ""}" data-guide-tab="shimmer">Мерцание</button>
+        <button class="chip ${activeGuideSubTab === "fishing" ? "active" : ""}" data-guide-tab="fishing">Рыбалка</button>
         <button class="chip ${activeGuideSubTab === "events" ? "active" : ""}" data-guide-tab="events">События</button>
       </div>
       ${bodyHtml}
@@ -1609,6 +1930,40 @@ window.ViewsModule = (() => {
         if (nextInp) { nextInp.focus(); nextInp.setSelectionRange(pos, pos); }
       });
     }
+    el.querySelectorAll("[data-hm-toggle]").forEach(node => {
+      node.addEventListener("click", () => window.App.toggleHardmodeCheck(node.dataset.hmToggle));
+    });
+    el.querySelectorAll("[data-def-diff]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        defCalc.diff = btn.dataset.defDiff;
+        const pr = (g.defenseCalcPresets || []).find(x => x.id === defCalc.presetId);
+        if (pr && pr.dmg[defCalc.diff]) defCalc.incoming = pr.dmg[defCalc.diff];
+        renderGuides();
+      });
+    });
+    el.querySelectorAll("[data-def-buff]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const k = btn.dataset.defBuff;
+        defCalc.buffs[k] = !defCalc.buffs[k];
+        renderGuides();
+      });
+    });
+    el.querySelectorAll("[data-def-preset]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const pr = (g.defenseCalcPresets || []).find(x => x.id === btn.dataset.defPreset);
+        if (!pr) return;
+        const d = defCalc.diff || window.App.getActiveWorld().difficulty || "expert";
+        defCalc.presetId = pr.id;
+        defCalc.incoming = pr.dmg[d] || pr.dmg.expert;
+        renderGuides();
+      });
+    });
+    const defSlider = el.querySelector("#defCalcDefense");
+    if (defSlider) defSlider.addEventListener("input", () => { defCalc.defense = parseInt(defSlider.value, 10) || 0; renderGuides(); });
+    const hpSlider = el.querySelector("#defCalcHp");
+    if (hpSlider) hpSlider.addEventListener("input", () => { defCalc.maxHp = parseInt(hpSlider.value, 10) || 400; renderGuides(); });
+    const incSlider = el.querySelector("#defCalcIncoming");
+    if (incSlider) incSlider.addEventListener("input", () => { defCalc.incoming = parseInt(incSlider.value, 10) || 10; defCalc.presetId = null; renderGuides(); });
   }
 
   function renderAll() {
@@ -1633,6 +1988,7 @@ window.ViewsModule = (() => {
     renderGuides,
     selectCraft(id) { activeCraftId = id; renderCrafts(); },
     selectBoss(id) { selectedBossId = `boss:${id}`; renderBosses(); },
-    selectEvent(id) { selectedBossId = `event:${id}`; renderBosses(); }
+    selectEvent(id) { selectedBossId = `event:${id}`; renderBosses(); },
+    openGuideSubTab(sub) { activeGuideSubTab = sub; renderGuides(); }
   };
 })();

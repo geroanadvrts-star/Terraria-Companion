@@ -46,6 +46,8 @@ def _default_world(world_id: str = DEFAULT_WORLD_ID, name: str = "Наш мир"
         "defeatedEvents": [],
         "collectedCraftItems": {},
         "farmGoals": [],
+        "teamTasks": [],
+        "hardmodeChecklist": {},
         "npcChecklist": [],
         "notes": "",
         "linkedSavePath": None,
@@ -60,6 +62,7 @@ def _default_state() -> dict[str, Any]:
     return {
         "activeWorldId": DEFAULT_WORLD_ID,
         "lang": "ru",
+        "overlayHotkey": "alt_t",
         "bookmarks": [
             {"title": "Зенит", "lang": "ru"},
             {"title": "Терра-ботинки", "lang": "ru"},
@@ -115,6 +118,9 @@ class StateStore:
         with self._lock:
             if "lang" in patch and patch["lang"] in ("ru", "en"):
                 self._state["lang"] = patch["lang"]
+
+            if "overlayHotkey" in patch and patch["overlayHotkey"] in ("alt_t", "f9", "f10", "off"):
+                self._state["overlayHotkey"] = patch["overlayHotkey"]
 
             if "activeWorldId" in patch and patch["activeWorldId"] in self._state["worlds"]:
                 self._state["activeWorldId"] = patch["activeWorldId"]
@@ -178,6 +184,34 @@ class StateStore:
                             "target": target_qty,
                         })
                     world["farmGoals"] = cleaned_goals
+                if "teamTasks" in world_patch and isinstance(world_patch["teamTasks"], list):
+                    cleaned_tasks = []
+                    seen_tids = set()
+                    for t in world_patch["teamTasks"][:60]:
+                        if not isinstance(t, dict):
+                            continue
+                        title = str(t.get("title") or "").strip()[:140]
+                        if not title:
+                            continue
+                        tid = str(t.get("id") or f"task-{uuid.uuid4().hex[:8]}").strip()
+                        if tid in seen_tids:
+                            continue
+                        seen_tids.add(tid)
+                        assignee = str(t.get("assignee") or "").strip()[:32]
+                        priority = "high" if t.get("priority") == "high" else "normal"
+                        cleaned_tasks.append({
+                            "id": tid,
+                            "title": title,
+                            "assignee": assignee,
+                            "done": bool(t.get("done")),
+                            "priority": priority,
+                            "createdAt": int(t.get("createdAt") or time.time()),
+                        })
+                    world["teamTasks"] = cleaned_tasks
+                if "hardmodeChecklist" in world_patch and isinstance(world_patch["hardmodeChecklist"], dict):
+                    world["hardmodeChecklist"] = {
+                        str(k): bool(v) for k, v in world_patch["hardmodeChecklist"].items()
+                    }
                 if "npcChecklist" in world_patch and isinstance(world_patch["npcChecklist"], list):
                     world["npcChecklist"] = [str(x) for x in world_patch["npcChecklist"]]
                 world["updatedAt"] = int(time.time())
@@ -341,6 +375,7 @@ class StateStore:
                 "defeatedBosses": w.get("defeatedBosses", []),
                 "defeatedEvents": w.get("defeatedEvents", []),
                 "collectedCraftItems": w.get("collectedCraftItems", {}),
+                "teamTasks": w.get("teamTasks", [])[:30],
                 "notes": w.get("notes", ""),
                 "ores": (w.get("gameMeta") or {}).get("ores", []),
             }
@@ -374,6 +409,20 @@ class StateStore:
                 w["defeatedBosses"] = [str(x) for x in payload["defeatedBosses"]]
             if isinstance(payload.get("defeatedEvents"), list):
                 w["defeatedEvents"] = [str(x) for x in payload["defeatedEvents"]]
+            if isinstance(payload.get("teamTasks"), list):
+                existing = {t.get("id"): t for t in (w.get("teamTasks") or []) if isinstance(t, dict)}
+                for t in payload["teamTasks"][:30]:
+                    if isinstance(t, dict) and t.get("title"):
+                        tid = str(t.get("id") or f"task-{uuid.uuid4().hex[:8]}")
+                        existing[tid] = {
+                            "id": tid,
+                            "title": str(t["title"])[:140],
+                            "assignee": str(t.get("assignee") or "")[:32],
+                            "done": bool(t.get("done")),
+                            "priority": "high" if t.get("priority") == "high" else "normal",
+                            "createdAt": int(t.get("createdAt") or time.time()),
+                        }
+                w["teamTasks"] = list(existing.values())[:60]
             if isinstance(payload.get("collectedCraftItems"), dict):
                 merged = dict(w.get("collectedCraftItems") or {})
                 for k, v in payload["collectedCraftItems"].items():

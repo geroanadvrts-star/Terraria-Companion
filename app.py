@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import argparse
+import ctypes
+import ctypes.wintypes as wintypes
 import sys
+import threading
 import time
 import webbrowser
 from pathlib import Path
@@ -9,14 +12,34 @@ from pathlib import Path
 from server.http_server import CompanionServer, get_lan_ips
 
 
+HOTKEY_PRESETS: dict[str, tuple[int, int, str]] = {
+    # preset_id: (modifiers, virtual_key, human_label)
+    # MOD_ALT = 0x0001, MOD_NOREPEAT = 0x4000
+    "alt_t": (0x0001 | 0x4000, 0x54, "Alt + T"),
+    "f9": (0x4000, 0x78, "F9"),
+    "f10": (0x4000, 0x79, "F10"),
+}
+WM_HOTKEY = 0x0312
+WM_QUIT = 0x0012
+WM_USER_REBIND = 0x0401
+HOTKEY_ID = 0x5443  # 'TC'
+
+
 class DesktopApi:
-    def __init__(self) -> None:
+    def __init__(self, initial_hotkey: str = "alt_t") -> None:
         self._window = None
         self.on_top = False
         self.compact = False
         self.maximized = False
         self._normal_size = (1340, 860)
         self._restore_bounds: tuple[int, int, int, int] | None = None
+        self._hotkey_preset = initial_hotkey if initial_hotkey in (*HOTKEY_PRESETS.keys(), "off") else "alt_t"
+        self._hotkey_registered = False
+        self._hk_thread: threading.Thread | None = None
+        self._hk_thread_id: int | None = None
+        self._hk_ready = threading.Event()
+        self._hk_rebind_done = threading.Event()
+        self._hk_stop = False
 
     def bind(self, window) -> None:
         self._window = window
@@ -59,12 +82,117 @@ class DesktopApi:
                     pass
 
     def get_window_state(self) -> dict:
+        lbl = HOTKEY_PRESETS[self._hotkey_preset][2] if self._hotkey_preset in HOTKEY_PRESETS else "Выкл"
         return {
             "isDesktop": True,
             "onTop": self.on_top,
             "compact": self.compact,
             "maximized": self.maximized,
+            "overlayHotkey": self._hotkey_preset,
+            "overlayHotkeyLabel": lbl,
+            "overlayHotkeyActive": self._hotkey_registered,
         }
+
+    def start_hotkey_listener(self) -> None:
+        if sys.platform != "win32" or self._hk_thread is not None:
+            return
+        self._hk_stop = False
+        self._hk_ready.clear()
+        self._hk_thread = threading.Thread(target=self._hotkey_loop, name="OverlayHotkey", daemon=True)
+        self._hk_thread.start()
+        self._hk_ready.wait(timeout=1.5)
+
+    def stop_hotkey_listener(self) -> None:
+        self._hk_stop = True
+        if sys.platform == "win32" and self._hk_thread_id:
+            try:
+                ctypes.windll.user32.PostThreadMessageW(self._hk_thread_id, WM_QUIT, 0, 0)
+            except Exception:
+                pass
+        self._hk_thread = None
+        self._hk_thread_id = None
+        self._hotkey_registered = False
+
+    def _hotkey_loop(self) -> None:
+        user32 = ctypes.windll.user32
+        kernel32 = ctypes.windll.kernel32
+        self._hk_thread_id = int(kernel32.GetCurrentThreadId())
+        msg = wintypes.MSG()
+        # Force creation of this thread's Win32 message queue before RegisterHotKey / PostThreadMessageW
+        user32.PeekMessageW(ctypes.byref(msg), None, 0, 0, 0)
+
+        def _apply_binding() -> None:
+            try:
+                user32.UnregisterHotKey(None, HOTKEY_ID)
+            except Exception:
+                pass
+            self._hotkey_registered = False
+            preset = HOTKEY_PRESETS.get(self._hotkey_preset)
+            if preset:
+                mods, vk, _ = preset
+                try:
+                    self._hotkey_registered = bool(user32.RegisterHotKey(None, HOTKEY_ID, mods, vk))
+                except Exception:
+                    self._hotkey_registered = False
+
+        _apply_binding()
+        self._hk_ready.set()
+
+        while not self._hk_stop:
+            ret = user32.GetMessageW(ctypes.byref(msg), None, 0, 0)
+            if ret <= 0:
+                break
+            if msg.message == WM_USER_REBIND:
+                _apply_binding()
+                self._hk_rebind_done.set()
+            elif msg.message == WM_HOTKEY and msg.wParam == HOTKEY_ID:
+                self.toggle_overlay_visibility()
+
+        try:
+            user32.UnregisterHotKey(None, HOTKEY_ID)
+        except Exception:
+            pass
+        self._hotkey_registered = False
+
+    def set_overlay_hotkey(self, preset: str) -> dict:
+        clean = str(preset or "off").strip().lower()
+        if clean not in (*HOTKEY_PRESETS.keys(), "off"):
+            clean = "off"
+        self._hotkey_preset = clean
+        if sys.platform == "win32":
+            if self._hk_thread is None:
+                self.start_hotkey_listener()
+            elif self._hk_thread_id:
+                self._hk_rebind_done.clear()
+                try:
+                    ctypes.windll.user32.PostThreadMessageW(self._hk_thread_id, WM_USER_REBIND, 0, 0)
+                    self._hk_rebind_done.wait(timeout=1.0)
+                except Exception:
+                    pass
+        return self.get_window_state()
+
+    def toggle_overlay_visibility(self) -> bool:
+        def _toggle(form):
+            import System.Windows.Forms as WinForms  # type: ignore
+
+            is_shown = bool(form.Visible) and form.WindowState != WinForms.FormWindowState.Minimized
+            if is_shown:
+                form.Hide()
+            else:
+                form.Show()
+                if form.WindowState == WinForms.FormWindowState.Minimized:
+                    form.WindowState = WinForms.FormWindowState.Normal
+                prev_top = bool(form.TopMost)
+                form.TopMost = True
+                form.BringToFront()
+                form.Activate()
+                try:
+                    ctypes.windll.user32.SetForegroundWindow(int(form.Handle.ToInt64()))
+                except Exception:
+                    pass
+                form.TopMost = bool(self.on_top or prev_top)
+
+        return self._ui_invoke(_toggle)
 
     def toggle_on_top(self) -> dict:
         self.on_top = not self.on_top
@@ -136,6 +264,7 @@ class DesktopApi:
         return False
 
     def close_window(self) -> bool:
+        self.stop_hotkey_listener()
         if self._window is not None:
             self._window.destroy()
             return True
@@ -186,7 +315,8 @@ def main() -> None:
 
         webview.settings["DRAG_REGION_DIRECT_TARGET_ONLY"] = True
         icon_file = resource_dir / "web" / "assets" / "app_icon.ico"
-        api = DesktopApi()
+        saved_hk = str(server.state_store.get_state().get("overlayHotkey") or "alt_t")
+        api = DesktopApi(initial_hotkey=saved_hk)
         window = webview.create_window(
             title="Terraria Companion — Помощник по Terraria 1.4.5+",
             url=local_url,
@@ -200,7 +330,11 @@ def main() -> None:
             text_select=True,
         )
         api.bind(window)
-        webview.start(debug=False, icon=str(icon_file) if icon_file.is_file() else None)
+        api.start_hotkey_listener()
+        try:
+            webview.start(debug=False, icon=str(icon_file) if icon_file.is_file() else None)
+        finally:
+            api.stop_hotkey_listener()
     except Exception as exc:
         print(f"Не удалось открыть десктопное окно ({exc}), открываю в браузере: {local_url}", file=sys.stderr)
         webbrowser.open(local_url)
