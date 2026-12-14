@@ -1415,20 +1415,19 @@ body.is-desktop .win-resize-grip {
 .wiki-lead-text span.i {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   padding: 4px 12px 4px 8px;
-  margin: 3px 4px 3px 0;
+  margin: 2px 4px 2px 0;
   border-radius: 999px;
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.03));
-  border: 1px solid rgba(255, 255, 255, 0.17);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 3px 10px rgba(0, 0, 0, 0.3);
-  transition: all 0.15s ease;
+  background: var(--glass-sub-bg) padding-box, var(--glass-rim-sm) border-box;
+  border: 1px solid transparent;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3);
+  transition: transform 0.2s var(--ease-bounce), background 0.16s ease;
 }
 .wiki-article-body span.i:hover,
 .wiki-lead-text span.i:hover {
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.17), rgba(255, 255, 255, 0.07));
-  border-color: rgba(255, 255, 255, 0.38);
-  transform: translateY(-1px);
+  background: var(--glass-sub-hover-bg) padding-box, var(--glass-rim-sm-strong) border-box;
+  transform: translate3d(0, -1.5px, 0);
 }
 .wiki-article-body span.i a,
 .wiki-lead-text span.i a {
@@ -1442,39 +1441,88 @@ body.is-desktop .win-resize-grip {
 }
 .wiki-article-body span.i img,
 .wiki-lead-text span.i img {
-  max-height: 22px;
+  max-height: 28px;
+  min-height: 18px;
   width: auto;
+  max-width: none;
+  image-rendering: pixelated;
+  flex-shrink: 0;
 }
 
-/* Recipe ingredient lists & bold proportional quantities (x30, x20, x25) */
-.wiki-article-body td.ingredients ul,
-.wiki-article-body td.result ul {
+/* Comparison / list tables (Wings, Whips, Swords, Hooks): never crush icons or wrap awkwardly! */
+.wiki-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  margin: 8px 0 12px;
+  border-radius: 13px;
+}
+.wiki-article-body table.terraria,
+.wiki-article-body table.wikitable {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: collapse;
+}
+.wiki-article-body table td img {
+  max-width: none;
+  height: auto;
+  image-rendering: pixelated;
+  vertical-align: middle;
+}
+.wiki-article-body td.il1c {
+  width: 56px;
+  min-width: 56px;
+  text-align: center;
+  padding: 6px !important;
+}
+.wiki-article-body td.il1c span.i {
+  padding: 5px;
+  margin: 0;
+  border-radius: 11px;
+  min-width: 42px;
+  min-height: 42px;
+  justify-content: center;
+}
+.wiki-article-body td.il1c img {
+  min-width: 24px;
+  min-height: 24px;
+  max-width: 38px;
+  max-height: 38px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}
+.wiki-article-body td.il2c {
+  min-width: 165px;
+  white-space: nowrap;
+}
+.wiki-article-body td ul {
   list-style: none;
   padding-left: 0;
-  margin: 0;
+  margin: 2px 0;
 }
-.wiki-article-body td.ingredients li,
-.wiki-article-body td.result li {
+.wiki-article-body td li {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
+  flex-wrap: nowrap;
+  gap: 7px;
   margin: 4px 0;
+  white-space: nowrap;
 }
 .wiki-article-body span.am {
   display: inline-flex;
   align-items: baseline;
-  font-size: 19px;
+  font-size: 18px;
   font-weight: 700;
   color: #fff;
   font-variant-numeric: tabular-nums;
   line-height: 1;
-  margin-left: 4px;
+  margin-left: 2px;
   letter-spacing: 0.3px;
+  flex-shrink: 0;
 }
 .wiki-article-body span.am::before {
   content: "x";
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 700;
   color: rgba(255, 255, 255, 0.65);
   margin-right: 2px;

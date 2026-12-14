@@ -531,7 +531,7 @@ class WikiClient:
         if not clean_title:
             raise ValueError("Пустое название статьи")
 
-        cache_key = f"article:v10:{lang}:{clean_title.lower()}"
+        cache_key = f"article:v11:{lang}:{clean_title.lower()}"
         if not refresh:
             cached = self._cache_get(cache_key, ARTICLE_TTL_SECONDS)
             if cached is not None:
@@ -623,7 +623,7 @@ class WikiClient:
             "fetchedAt": int(time.time()),
         }
         self._cache_set(cache_key, result)
-        resolved_key = f"article:v10:{lang}:{display_title.lower()}"
+        resolved_key = f"article:v11:{lang}:{display_title.lower()}"
         if resolved_key != cache_key:
             self._cache_set(resolved_key, result)
         return result
@@ -681,6 +681,8 @@ class WikiClient:
             ".mbox",
             ".dablink",
             ".eico",
+            "span.id",
+            "sup.reference",
         ]
         for selector in remove_selectors:
             for el in soup.select(selector):
@@ -721,7 +723,7 @@ class WikiClient:
                 del img["srcset"]
             if img.get("data-src"):
                 del img["data-src"]
-            if img_index < 35:
+            if img_index < 160:
                 if img.get("loading"):
                     del img["loading"]
             else:
