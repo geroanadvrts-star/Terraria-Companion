@@ -1,0 +1,345 @@
+from __future__ import annotations
+
+import base64
+import json
+import os
+import threading
+import time
+import uuid
+import zlib
+from pathlib import Path
+from typing import Any
+
+
+DEFAULT_WORLD_ID = "default-world"
+
+
+BOSS_NAMES_RU = {
+    "king_slime": "Король слизней",
+    "eye_of_cthulhu": "Глаз Ктулху",
+    "eater_of_worlds": "Пожиратель миров",
+    "brain_of_cthulhu": "Мозг Ктулху",
+    "queen_bee": "Королева пчёл",
+    "skeletron": "Скелетрон",
+    "deerclops": "Циклоп-олень",
+    "wall_of_flesh": "Стена Плоти",
+    "queen_slime": "Королева слизней",
+    "the_twins": "Близнецы",
+    "the_destroyer": "Уничтожитель",
+    "skeletron_prime": "Скелетрон Прайм",
+    "plantera": "Плантера",
+    "golem": "Голем",
+    "duke_fishron": "Герцог Рыброн",
+    "empress_of_light": "Императрица света",
+    "lunatic_cultist": "Культист-лунатик",
+    "moon_lord": "Лунный Лорд",
+}
+
+
+def _default_world(world_id: str = DEFAULT_WORLD_ID, name: str = "Наш мир") -> dict[str, Any]:
+    return {
+        "id": world_id,
+        "name": name,
+        "difficulty": "expert",  # classic | expert | master
+        "evil": "corruption",    # corruption | crimson
+        "defeatedBosses": [],
+        "collectedCraftItems": {},
+        "npcChecklist": [],
+        "notes": "",
+        "linkedSavePath": None,
+        "autoSync": True,
+        "gameMeta": None,
+        "lastSyncNotice": None,
+        "updatedAt": int(time.time()),
+    }
+
+
+def _default_state() -> dict[str, Any]:
+    return {
+        "activeWorldId": DEFAULT_WORLD_ID,
+        "lang": "ru",
+        "bookmarks": [
+            {"title": "Зенит", "lang": "ru"},
+            {"title": "Терра-ботинки", "lang": "ru"},
+            {"title": "Мерцание", "lang": "ru"},
+            {"title": "Крылья", "lang": "ru"},
+            {"title": "Пилоны", "lang": "ru"},
+        ],
+        "recentSearches": [],
+        "linkedPlayerPath": None,
+        "playerMeta": None,
+        "worlds": {
+            DEFAULT_WORLD_ID: _default_world(),
+        },
+        "version": 2,
+    }
+
+
+class StateStore:
+    def __init__(self, data_dir: Path) -> None:
+        self.data_dir = data_dir
+        self.data_dir.mkdir(parents=True, exist_ok=True)
+        self.path = self.data_dir / "world_state.json"
+        self._lock = threading.RLock()
+        self._state = self._load()
+
+    def _load(self) -> dict[str, Any]:
+        if not self.path.exists():
+            state = _default_state()
+            self._save_unlocked(state)
+            return state
+        try:
+            with self.path.open("r", encoding="utf-8") as f:
+                data = json.load(f)
+            if not isinstance(data, dict) or "worlds" not in data or not data["worlds"]:
+                return _default_state()
+            if data.get("activeWorldId") not in data["worlds"]:
+                data["activeWorldId"] = next(iter(data["worlds"].keys()))
+            return data
+        except Exception:
+            return _default_state()
+
+    def _save_unlocked(self, state: dict[str, Any]) -> None:
+        tmp_path = self.path.with_suffix(".json.tmp")
+        with tmp_path.open("w", encoding="utf-8") as f:
+            json.dump(state, f, ensure_ascii=False, indent=2)
+        os.replace(tmp_path, self.path)
+
+    def get_state(self) -> dict[str, Any]:
+        with self._lock:
+            return json.loads(json.dumps(self._state))
+
+    def update_state(self, patch: dict[str, Any]) -> dict[str, Any]:
+        with self._lock:
+            if "lang" in patch and patch["lang"] in ("ru", "en"):
+                self._state["lang"] = patch["lang"]
+
+            if "activeWorldId" in patch and patch["activeWorldId"] in self._state["worlds"]:
+                self._state["activeWorldId"] = patch["activeWorldId"]
+
+            if "bookmarks" in patch and isinstance(patch["bookmarks"], list):
+                cleaned = []
+                seen = set()
+                for item in patch["bookmarks"][:50]:
+                    if isinstance(item, dict) and item.get("title"):
+                        key = (str(item["title"]), str(item.get("lang", "ru")))
+                        if key not in seen:
+                            seen.add(key)
+                            cleaned.append({"title": key[0], "lang": key[1]})
+                self._state["bookmarks"] = cleaned
+
+            if "recentSearches" in patch and isinstance(patch["recentSearches"], list):
+                self._state["recentSearches"] = [str(s) for s in patch["recentSearches"][:20]]
+
+            if "world" in patch and isinstance(patch["world"], dict):
+                world_patch = patch["world"]
+                wid = world_patch.get("id") or self._state["activeWorldId"]
+                world = self._state["worlds"].get(wid)
+                if world is None:
+                    world = _default_world(wid, str(world_patch.get("name") or "Новый мир"))
+                    self._state["worlds"][wid] = world
+
+                for key in ("name", "difficulty", "evil", "notes"):
+                    if key in world_patch and isinstance(world_patch[key], str):
+                        world[key] = world_patch[key]
+                if "defeatedBosses" in world_patch and isinstance(world_patch["defeatedBosses"], list):
+                    world["defeatedBosses"] = [str(x) for x in world_patch["defeatedBosses"]]
+                if "collectedCraftItems" in world_patch and isinstance(world_patch["collectedCraftItems"], dict):
+                    world["collectedCraftItems"] = {
+                        str(k): bool(v) for k, v in world_patch["collectedCraftItems"].items()
+                    }
+                if "npcChecklist" in world_patch and isinstance(world_patch["npcChecklist"], list):
+                    world["npcChecklist"] = [str(x) for x in world_patch["npcChecklist"]]
+                world["updatedAt"] = int(time.time())
+
+            self._save_unlocked(self._state)
+            return json.loads(json.dumps(self._state))
+
+    def create_world(self, name: str, difficulty: str = "expert", evil: str = "corruption") -> dict[str, Any]:
+        with self._lock:
+            wid = f"world-{uuid.uuid4().hex[:8]}"
+            world = _default_world(wid, name.strip() or "Новый мир")
+            if difficulty in ("classic", "expert", "master"):
+                world["difficulty"] = difficulty
+            if evil in ("corruption", "crimson"):
+                world["evil"] = evil
+            self._state["worlds"][wid] = world
+            self._state["activeWorldId"] = wid
+            self._save_unlocked(self._state)
+            return json.loads(json.dumps(self._state))
+
+    def delete_world(self, world_id: str) -> dict[str, Any]:
+        with self._lock:
+            if world_id in self._state["worlds"] and len(self._state["worlds"]) > 1:
+                del self._state["worlds"][world_id]
+                if self._state["activeWorldId"] == world_id:
+                    self._state["activeWorldId"] = next(iter(self._state["worlds"].keys()))
+                self._save_unlocked(self._state)
+            return json.loads(json.dumps(self._state))
+
+    def apply_world_sync(
+        self,
+        parsed: dict[str, Any],
+        world_id: str | None = None,
+        sync_name: bool = False,
+        is_auto: bool = False,
+    ) -> dict[str, Any]:
+        with self._lock:
+            wid = world_id or self._state["activeWorldId"]
+            world = self._state["worlds"].get(wid)
+            if world is None:
+                wid = self._state["activeWorldId"]
+                world = self._state["worlds"][wid]
+
+            prev_bosses = set(world.get("defeatedBosses") or [])
+            new_bosses_list = list(parsed.get("defeatedBosses") or [])
+            new_bosses_set = set(new_bosses_list)
+            newly_defeated = [
+                BOSS_NAMES_RU.get(b, b)
+                for b in new_bosses_list
+                if b not in prev_bosses
+            ]
+
+            if sync_name and parsed.get("title"):
+                world["name"] = str(parsed["title"])
+            elif world.get("name") == "Наш мир" and parsed.get("title"):
+                world["name"] = str(parsed["title"])
+
+            world["difficulty"] = parsed.get("difficulty", world.get("difficulty", "expert"))
+            world["evil"] = parsed.get("evil", world.get("evil", "corruption"))
+            world["defeatedBosses"] = new_bosses_list
+            world["linkedSavePath"] = parsed.get("path")
+            world["autoSync"] = True
+            world["gameMeta"] = {
+                "fileName": parsed.get("fileName"),
+                "title": parsed.get("title"),
+                "version": parsed.get("version"),
+                "seed": parsed.get("seed"),
+                "sizeLabel": parsed.get("sizeLabel"),
+                "gameModeLabel": parsed.get("gameModeLabel"),
+                "hardMode": parsed.get("hardMode", False),
+                "ores": parsed.get("ores", []),
+                "savedNpcs": parsed.get("savedNpcs", []),
+                "defeatedEvents": parsed.get("defeatedEvents", []),
+                "downedPillars": parsed.get("downedPillars", []),
+                "specialSeeds": parsed.get("specialSeeds", []),
+                "worldUpgrades": parsed.get("worldUpgrades", {}),
+                "fileMtime": parsed.get("mtime", 0),
+                "lastSyncedAt": int(time.time()),
+            }
+
+            now = int(time.time())
+            if newly_defeated:
+                notice_text = "🎮 Побеждено в игре: " + ", ".join(newly_defeated)
+                world["lastSyncNotice"] = {
+                    "id": f"sync-{now}-{len(newly_defeated)}",
+                    "message": notice_text,
+                    "timestamp": now,
+                }
+            elif not is_auto:
+                world["lastSyncNotice"] = {
+                    "id": f"sync-{now}-ok",
+                    "message": f"🎮 Мир «{parsed.get('title')}» синхронизирован (боссов: {len(new_bosses_list)})",
+                    "timestamp": now,
+                }
+
+            world["updatedAt"] = now
+            self._save_unlocked(self._state)
+            return json.loads(json.dumps(self._state))
+
+    def unlink_world_save(self, world_id: str | None = None) -> dict[str, Any]:
+        with self._lock:
+            wid = world_id or self._state["activeWorldId"]
+            world = self._state["worlds"].get(wid)
+            if world is not None:
+                world["linkedSavePath"] = None
+                world["autoSync"] = False
+                world["gameMeta"] = None
+                world["updatedAt"] = int(time.time())
+                self._save_unlocked(self._state)
+            return json.loads(json.dumps(self._state))
+
+    def apply_player_sync(self, parsed: dict[str, Any]) -> dict[str, Any]:
+        with self._lock:
+            self._state["linkedPlayerPath"] = parsed.get("path")
+            self._state["playerMeta"] = {
+                "path": parsed.get("path"),
+                "fileName": parsed.get("fileName"),
+                "name": parsed.get("name"),
+                "difficultyLabel": parsed.get("difficultyLabel"),
+                "statLifeMax": parsed.get("statLifeMax", 100),
+                "statManaMax": parsed.get("statManaMax", 20),
+                "anglerQuests": parsed.get("anglerQuests", 0),
+                "playTimeMinutes": parsed.get("playTimeMinutes", 0),
+                "upgrades": parsed.get("upgrades", {}),
+                "itemLocations": parsed.get("itemLocations", {}),
+                "totalUniqueItems": parsed.get("totalUniqueItems", 0),
+                "fileMtime": parsed.get("mtime", 0),
+                "lastSyncedAt": int(time.time()),
+            }
+            wid = self._state["activeWorldId"]
+            if wid in self._state["worlds"]:
+                self._state["worlds"][wid]["updatedAt"] = int(time.time())
+            self._save_unlocked(self._state)
+            return json.loads(json.dumps(self._state))
+
+    def unlink_player(self) -> dict[str, Any]:
+        with self._lock:
+            self._state["linkedPlayerPath"] = None
+            self._state["playerMeta"] = None
+            self._save_unlocked(self._state)
+            return json.loads(json.dumps(self._state))
+
+    def export_share_code(self, world_id: str | None = None) -> str:
+        with self._lock:
+            wid = world_id or self._state["activeWorldId"]
+            w = self._state["worlds"].get(wid) or next(iter(self._state["worlds"].values()))
+            payload = {
+                "v": 1,
+                "name": w.get("name", "Мир"),
+                "difficulty": w.get("difficulty", "expert"),
+                "evil": w.get("evil", "corruption"),
+                "defeatedBosses": w.get("defeatedBosses", []),
+                "collectedCraftItems": w.get("collectedCraftItems", {}),
+                "notes": w.get("notes", ""),
+                "ores": (w.get("gameMeta") or {}).get("ores", []),
+            }
+            raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            compressed = zlib.compress(raw, level=9)
+            return "TC1:" + base64.urlsafe_b64encode(compressed).decode("ascii")
+
+    def import_share_code(self, code: str, world_id: str | None = None) -> dict[str, Any]:
+        clean = (code or "").strip()
+        if not clean.startswith("TC1:"):
+            raise ValueError("Неверный формат кода мира (должен начинаться с TC1:)")
+        try:
+            compressed = base64.urlsafe_b64decode(clean[4:].encode("ascii"))
+            payload = json.loads(zlib.decompress(compressed).decode("utf-8"))
+        except Exception as exc:
+            raise ValueError(f"Не удалось прочитать код мира: {exc}")
+
+        with self._lock:
+            wid = world_id or self._state["activeWorldId"]
+            w = self._state["worlds"].get(wid)
+            if w is None:
+                wid = self._state["activeWorldId"]
+                w = self._state["worlds"][wid]
+            if payload.get("name"):
+                w["name"] = str(payload["name"])
+            if payload.get("difficulty") in ("classic", "expert", "master"):
+                w["difficulty"] = payload["difficulty"]
+            if payload.get("evil") in ("corruption", "crimson"):
+                w["evil"] = payload["evil"]
+            if isinstance(payload.get("defeatedBosses"), list):
+                w["defeatedBosses"] = [str(x) for x in payload["defeatedBosses"]]
+            if isinstance(payload.get("collectedCraftItems"), dict):
+                merged = dict(w.get("collectedCraftItems") or {})
+                for k, v in payload["collectedCraftItems"].items():
+                    if v:
+                        merged[str(k)] = True
+                w["collectedCraftItems"] = merged
+            if isinstance(payload.get("notes"), str):
+                w["notes"] = payload["notes"]
+            w["updatedAt"] = int(time.time())
+            self._save_unlocked(self._state)
+            return json.loads(json.dumps(self._state))

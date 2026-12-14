@@ -1,0 +1,1378 @@
+window.ViewsModule = (() => {
+  let bossFilter = "all";
+  let selectedBossId = null;
+  let activeCraftId = "zenith";
+  let craftOnlyMissing = false;
+  let activeBuildClass = "melee";
+  let activeBuildStage = "pre_boss";
+  let activeNpcSubTab = "pylons";
+  let npcSearchQuery = "";
+  let calcBiome = "underground";
+  let calcNpcs = ["goblin_tinkerer", "mechanic", ""];
+  let activeGuideSubTab = "potions";
+  let potionFilter = "all";
+  let potionSearch = "";
+  let invSearchQuery = "";
+  let invIncludeAllChests = false;
+  let invSearchTimer = null;
+
+  function esc(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function cleanWikiName(label) {
+    return label
+      .replace(/\s*\([^)]*\)/g, "")
+      .split("→")[0]
+      .split("+")[0]
+      .split("/")[0]
+      .trim();
+  }
+
+  function getMergedCraftMap() {
+    const world = window.App.getActiveWorld();
+    const autoMatches = window.App.getAutoCraftMatches() || {};
+    const merged = { ...(world.collectedCraftItems || {}) };
+    for (const nid of Object.keys(autoMatches)) merged[nid] = true;
+    return { merged, autoMatches };
+  }
+
+  function detectStageFromWorld() {
+    const world = window.App.getActiveWorld();
+    const d = new Set(world.defeatedBosses || []);
+    if (d.has("moon_lord")) return "endgame";
+    if (d.has("lunatic_cultist")) return "pre_moonlord";
+    if (d.has("golem")) return "pre_cultist";
+    if (d.has("plantera")) return "pre_golem";
+    if (d.has("the_twins") && d.has("the_destroyer") && d.has("skeletron_prime")) return "pre_plantera";
+    if (d.has("wall_of_flesh")) return "early_hm";
+    if (d.has("skeletron")) return "pre_wof";
+    if (d.has("eater_of_worlds") || d.has("brain_of_cthulhu")) return "pre_skeletron";
+    return "pre_boss";
+  }
+
+  /* =========================================================
+     0. HOME DASHBOARD VIEW (EXACT FIGMA LIQUID GLASS LAYOUT)
+     ========================================================= */
+  function renderHome() {
+    const el = document.getElementById("view-home");
+    if (!el) return;
+    const s = window.App.getState();
+    const world = window.App.getActiveWorld();
+    const defeated = new Set(world.defeatedBosses || []);
+    const diff = world.difficulty || "expert";
+    const evil = world.evil || "corruption";
+    const diffLabels = { classic: "Классика", expert: "Эксперт", master: "Мастер" };
+    const evilLabels = { corruption: "Искажение", crimson: "Багрянец" };
+    const bosses = window.TERRARIA_BOSSES;
+    const doneCount = bosses.filter(b => defeated.has(b.id)).length;
+    const pct = Math.round((doneCount / bosses.length) * 100);
+    const nextBoss = bosses.find(b => !defeated.has(b.id) && (b.evil === "both" || b.evil === evil));
+    const meta = world.gameMeta;
+    const pMeta = s.playerMeta;
+    const { merged, autoMatches } = getMergedCraftMap();
+
+    // Picked crafts (show top 2 active/incomplete crafts cleanly inside Figma card)
+    const pickedCrafts = window.TERRARIA_CRAFTS.slice(0, 2).map(c => ({
+      craft: c,
+      stats: computeCraftProgress(c, merged)
+    }));
+
+    const pUp = (pMeta && pMeta.upgrades) || {};
+    const shimmerKeys = ["usedAegisCrystal", "usedArcaneCrystal", "usedAegisFruit", "usedAmbrosia", "usedGummyWorm", "usedGalaxyPearl"];
+    const shimmerDone = shimmerKeys.filter(k => pUp[k]).length;
+
+    el.innerHTML = `
+      <div class="home-stack">
+        <!-- 1. Top Full-Width World Banner -->
+        <section class="glass-card world-banner-card">
+          <div class="world-banner-top">
+            <div class="world-title-group">
+              <h1 class="world-title-text">${esc(world.name)}</h1>
+              <button class="world-badge-pill diff-${diff}" id="homePillDiff" title="Нажмите, чтобы сменить сложность">${diffLabels[diff]}</button>
+              <button class="world-badge-pill evil-${evil}" id="homePillEvil" title="Нажмите, чтобы сменить Зло мира">${evilLabels[evil]}</button>
+              ${meta ? `<span class="tag">${meta.hardMode ? "Хардмод" : "Дохардмод"}</span>` : ""}
+            </div>
+            <div class="world-banner-actions">
+              <button class="btn btn-connect" id="dashBtnSync">${world.linkedSavePath ? "Синхронизирован" : "Подключить"}</button>
+              <button class="btn" id="dashBtnCoop">Кооператив</button>
+            </div>
+          </div>
+
+          <div class="world-banner-meta">
+            <span>Прогресс боссов: <strong class="num" style="color:#fff;">${doneCount} / ${bosses.length} (${pct}%)</strong>${meta && meta.ores && meta.ores.length ? ` • Руды: ${esc(meta.ores.join(", "))}` : ""}</span>
+            ${world.linkedSavePath ? `<span style="color:var(--accent-bright);">● Автосинк .wld активен</span>` : `<span>Нажмите «Подключить», чтобы привязать .wld файл</span>`}
+          </div>
+          <div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>
+        </section>
+
+        <!-- 2. Middle 2-Column Row: Current Target & My Character -->
+        <div class="home-two-col">
+          <!-- Current Target -->
+          <section class="glass-card home-panel">
+            <div class="home-panel-head">
+              <h2 class="home-panel-title">Текущая цель</h2>
+              ${nextBoss ? `<button class="btn btn-sm btn-wiki" data-open-wiki="${esc(nextBoss.wiki)}">${window.Icons.svg("book")} Вики</button>` : ""}
+            </div>
+
+            <div class="home-panel-body">
+              ${nextBoss ? `
+                <div style="display:flex;align-items:center;gap:14px;">
+                  <div class="sprite-slot lg">${window.Icons.bossSprite(nextBoss.id, 38, nextBoss.name)}</div>
+                  <div style="min-width:0;flex:1;">
+                    <div style="font-size:20px;color:#fff;line-height:1.15;">${esc(nextBoss.name)}</div>
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:5px;">
+                      <span class="tag tag-hp num">${esc(nextBoss.hp[diff])} HP</span>
+                      <span class="tag">${esc(nextBoss.stageLabel)}</span>
+                    </div>
+                  </div>
+                </div>
+                <div style="font-size:13px;color:var(--text-dim);">
+                  <strong style="color:#fff;">Призыв:</strong> ${esc(nextBoss.summon)}
+                </div>
+              ` : `
+                <div style="display:flex;align-items:center;gap:14px;">
+                  <div class="sprite-slot lg">${window.Icons.sprite("Zenith.png", 36, "Победа")}</div>
+                  <div>
+                    <div style="font-size:18px;color:var(--gold);">Все боссы побеждены!</div>
+                    <div style="font-size:13px;color:var(--text-dim);">Можно дособрать Зенит и финальные сборки.</div>
+                  </div>
+                </div>
+              `}
+            </div>
+
+            <div class="home-panel-foot end">
+              <button class="btn" id="dashBuildForStage">${window.Icons.svg("shield")} Сборка</button>
+              <button class="glass-circle-btn sm ${!nextBoss ? "done" : ""}" id="dashBeatNextBoss" title="${nextBoss ? "Отметить босса побеждённым" : "Все боссы побеждены"}">
+                ${window.Icons.svg("check")}
+              </button>
+            </div>
+          </section>
+
+          <!-- My Character -->
+          <section class="glass-card home-panel">
+            <div class="home-panel-head">
+              <h2 class="home-panel-title">Мой персонаж:</h2>
+              <button class="btn btn-sm" id="dashPlrConfig">${window.Icons.svg("link")} ${pMeta ? "Сменить" : "Привязать"}</button>
+            </div>
+
+            <div class="home-panel-body">
+              ${pMeta ? `
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+                  <div>
+                    <div style="font-size:20px;color:#fff;">${esc(pMeta.name)}</div>
+                    <div style="font-size:12.5px;color:var(--text-dim);">${esc(pMeta.difficultyLabel)} • вещей: ${pMeta.totalUniqueItems} • для крафтов: ${Object.keys(autoMatches).length}</div>
+                  </div>
+                  <div style="display:flex;gap:6px;">
+                    <span class="tag tag-hp num">${pMeta.statLifeMax} HP</span>
+                    <span class="tag tag-blue num">${pMeta.statManaMax} MP</span>
+                  </div>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <span class="tag tag-purple num">Мерцание: ${shimmerDone}/6</span>
+                  <span class="tag tag-gold num">Рыбак: ${pMeta.anglerQuests || 0} кв.</span>
+                </div>
+              ` : `
+                <div style="font-size:13.5px;color:var(--text-dim);">
+                  Привяжите файл персонажа <code>.plr</code> — работает даже в Steam на чужом сервере! Предметы из инвентаря, копилки и сумки пустоты отметятся в крафтах сами.
+                </div>
+              `}
+            </div>
+
+            <div class="home-panel-foot">
+              <button class="btn" id="dashPlrPick">${window.Icons.svg("plus")} ${pMeta ? "Инвентарь" : "Выбрать"}</button>
+              <button class="glass-circle-btn sm ${pMeta ? "done" : ""}" id="dashPlrRefresh" title="${pMeta ? "Обновить .plr сейчас" : "Привязать персонажа"}">
+                ${window.Icons.svg("check")}
+              </button>
+            </div>
+          </section>
+        </div>
+
+        <!-- 3. Bottom 2-Column Row: Picked Crafts & World Notes -->
+        <div class="home-two-col">
+          <!-- Picked Crafts -->
+          <section class="glass-card home-panel compact">
+            <div class="home-panel-head">
+              <h2 class="home-panel-title">Выбранные крафты:</h2>
+              <button class="btn btn-sm" data-nav-go="crafts">${window.Icons.svg("list")} Все крафты</button>
+            </div>
+
+            <div class="home-panel-body" style="justify-content:flex-start;">
+              ${pickedCrafts.map(({ craft, stats }) => `
+                <div class="picked-craft-row" data-dash-craft="${craft.id}">
+                  <div class="sprite-slot">${window.Icons.craftSprite(craft.id, 28, craft.name)}</div>
+                  <div style="flex:1;min-width:0;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                      <span style="font-size:16px;color:#fff;">${esc(craft.name)}</span>
+                      <span class="num" style="font-size:12.5px;color:var(--text-dim);">${stats.done}/${stats.total} (${stats.pct}%)</span>
+                    </div>
+                    <div class="craft-glass-bar"><div class="craft-glass-fill" style="width:${stats.pct}%"></div></div>
+                  </div>
+                </div>
+              `).join("")}
+            </div>
+          </section>
+
+          <!-- World Notes -->
+          <section class="glass-card home-panel compact">
+            <div class="home-panel-head">
+              <h2 class="home-panel-title">Заметки мира:</h2>
+              <button class="btn btn-sm" id="dashSaveNotes">${window.Icons.svg("save")} Сохранить</button>
+            </div>
+
+            <textarea id="dashNotesArea" class="notes-glass-area" placeholder="Координаты Эфира, Храма джунглей, бутонов Плантеры или заметки для друзей...">${esc(world.notes || "")}</textarea>
+          </section>
+        </div>
+      </div>
+    `;
+
+    el.querySelectorAll("[data-nav-go]").forEach(btn => {
+      btn.addEventListener("click", () => window.App.switchTab(btn.dataset.navGo));
+    });
+    el.querySelectorAll("[data-dash-craft]").forEach(row => {
+      row.addEventListener("click", () => {
+        activeCraftId = row.dataset.dashCraft;
+        window.App.switchTab("crafts");
+        renderCrafts();
+      });
+    });
+    el.querySelector("#homePillDiff").addEventListener("click", () => window.App.cycleDifficulty());
+    el.querySelector("#homePillEvil").addEventListener("click", () => window.App.toggleEvil());
+    el.querySelector("#dashBtnSync").addEventListener("click", () => window.App.showSyncHubModal("world"));
+    el.querySelector("#dashBtnCoop").addEventListener("click", () => window.App.showCoopModal());
+    el.querySelector("#dashPlrConfig").addEventListener("click", () => window.App.showSyncHubModal("player"));
+    el.querySelector("#dashPlrPick").addEventListener("click", () => {
+      if (pMeta) window.App.switchTab("inventory");
+      else window.App.showSyncHubModal("player");
+    });
+    el.querySelector("#dashPlrRefresh").addEventListener("click", () => {
+      if (pMeta) window.App.syncLinkedPlayerNow();
+      else window.App.showSyncHubModal("player");
+    });
+    const beatBtn = el.querySelector("#dashBeatNextBoss");
+    if (beatBtn && nextBoss) {
+      beatBtn.addEventListener("click", () => window.App.toggleBoss(nextBoss.id));
+    }
+    el.querySelector("#dashBuildForStage").addEventListener("click", () => {
+      activeBuildStage = detectStageFromWorld();
+      window.App.switchTab("builds");
+      renderBuilds();
+    });
+    el.querySelector("#dashSaveNotes").addEventListener("click", async () => {
+      const notes = el.querySelector("#dashNotesArea").value;
+      await window.App.saveStatePatch({ world: { id: world.id, notes } });
+      window.App.toast("Заметки мира сохранены");
+    });
+  }
+
+  /* =========================================================
+     1. BOSSES — MASTER-DETAIL VIEW
+     ========================================================= */
+  function renderBosses() {
+    const el = document.getElementById("view-bosses");
+    const world = window.App.getActiveWorld();
+    const defeated = new Set(world.defeatedBosses || []);
+    const diff = world.difficulty || "expert";
+    const evil = world.evil || "corruption";
+    const diffLabels = { classic: "Классика", expert: "Эксперт", master: "Мастер" };
+    const evilLabels = { corruption: "Искажение", crimson: "Багрянец" };
+    const bosses = window.TERRARIA_BOSSES;
+    const doneCount = bosses.filter(b => defeated.has(b.id)).length;
+    const pct = Math.round((doneCount / bosses.length) * 100);
+
+    const filtered = bosses.filter(b => {
+      if (bossFilter === "prehardmode") return b.stage === "prehardmode";
+      if (bossFilter === "hardmode") return b.stage === "hardmode";
+      if (bossFilter === "remaining") return !defeated.has(b.id);
+      return true;
+    });
+
+    if (!selectedBossId || !bosses.some(b => b.id === selectedBossId)) {
+      const next = bosses.find(b => !defeated.has(b.id) && (b.evil === "both" || b.evil === evil)) || bosses[0];
+      selectedBossId = next.id;
+    }
+    const current = bosses.find(b => b.id === selectedBossId) || bosses[0];
+    const currentDone = defeated.has(current.id);
+    const meta = world.gameMeta;
+
+    const liveBannerHtml = world.linkedSavePath && meta ? `
+      <div class="live-meta-banner">
+        <div style="display:flex;flex-direction:column;gap:5px;flex:1;min-width:240px;">
+          <div class="live-meta-group">
+            <span class="sync-hub-dot" style="background:var(--accent);box-shadow:0 0 8px var(--accent);"></span>
+            <strong style="color:#fff;">Автосинк: ${esc(meta.fileName || world.name)}</strong>
+            <span class="tag tag-blue">${meta.hardMode ? "Хардмод" : "Дохардмод"}</span>
+            ${meta.ores && meta.ores.length ? `<span class="tag">Руды: ${esc(meta.ores.join(", "))}</span>` : ""}
+          </div>
+          ${meta.defeatedEvents && meta.defeatedEvents.length ? `
+            <div class="live-meta-group">
+              <span style="color:var(--text-dim);">События:</span>
+              ${meta.defeatedEvents.map(ev => `<span class="tag tag-gold">${esc(ev)}</span>`).join("")}
+            </div>
+          ` : ""}
+        </div>
+        <div style="display:flex;gap:6px;">
+          <button class="btn btn-sm btn-primary" id="btnBossSyncNow">${window.Icons.svg("refresh")} Обновить</button>
+          <button class="btn btn-sm" id="btnBossLinkSettings">Файл .wld</button>
+        </div>
+      </div>
+    ` : "";
+
+    el.innerHTML = `
+      <div class="page-header">
+        <div>
+          <h2 class="page-title">Боссы и прогресс</h2>
+          <p class="page-subtitle">
+            ${esc(world.name)} • ${diffLabels[diff]} • ${evilLabels[evil]} • Побеждено <strong class="num">${doneCount}/${bosses.length} (${pct}%)</strong>
+          </p>
+        </div>
+        <div style="display:flex;gap:8px;">
+          ${!world.linkedSavePath ? `<button class="btn btn-sm btn-primary" id="btnBossLinkSettings">${window.Icons.svg("gamepad")} Привязать .wld</button>` : ""}
+        </div>
+      </div>
+
+      ${liveBannerHtml}
+
+      <div class="chip-row">
+        <button class="chip ${bossFilter === "all" ? "active" : ""}" data-boss-filter="all">Все (${bosses.length})</button>
+        <button class="chip ${bossFilter === "prehardmode" ? "active" : ""}" data-boss-filter="prehardmode">Дохардмод</button>
+        <button class="chip ${bossFilter === "hardmode" ? "active" : ""}" data-boss-filter="hardmode">Хардмод</button>
+        <button class="chip ${bossFilter === "remaining" ? "active" : ""}" data-boss-filter="remaining">Осталось (${bosses.length - doneCount})</button>
+      </div>
+
+      <div class="boss-split">
+        <div class="boss-list-panel">
+          ${filtered.map(b => {
+            const isDone = defeated.has(b.id);
+            const wrongEvil = b.evil !== "both" && b.evil !== evil;
+            return `
+              <div class="boss-row ${isDone ? "defeated" : ""} ${b.id === current.id ? "selected" : ""} ${wrongEvil ? "dim-evil" : ""}" data-select-boss="${b.id}">
+                <div class="boss-row-check" data-toggle-boss="${b.id}" title="Отметить побеждённым">
+                  ${isDone ? window.Icons.svg("check") : ""}
+                </div>
+                <div class="sprite-slot sm">${window.Icons.bossSprite(b.id, 22, b.name)}</div>
+                <div style="flex:1;min-width:0;">
+                  <div class="boss-row-name">${b.order}. ${esc(b.name)}</div>
+                  <div style="font-size:11.5px;color:var(--text-dim);display:flex;gap:8px;margin-top:2px;">
+                    <span class="num" style="color:#fda4af;">${esc(b.hp[diff])} HP</span>
+                    <span>${esc(b.stageLabel)}</span>
+                  </div>
+                </div>
+              </div>
+            `;
+          }).join("")}
+        </div>
+
+        <div class="card boss-detail-panel">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+            <div style="display:flex;align-items:center;gap:14px;">
+              <div class="sprite-slot lg">${window.Icons.bossSprite(current.id, 40, current.name)}</div>
+              <div>
+                <h3 style="margin:0;font-size:21px;font-weight:800;color:#fff;">${esc(current.name)}</h3>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:5px;">
+                  <span class="tag tag-blue">${esc(current.stageLabel)}</span>
+                  <span class="tag tag-hp num">${esc(current.hp[diff])} HP (${diffLabels[diff]})</span>
+                  ${current.optional ? `<span class="tag tag-gold">Опциональный</span>` : `<span class="tag tag-accent">Сюжетный</span>`}
+                </div>
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;">
+              <button class="btn btn-sm ${currentDone ? "" : "btn-primary"}" data-toggle-boss="${current.id}">
+                ${window.Icons.svg("check")} ${currentDone ? "Побеждён" : "Отметить победу"}
+              </button>
+              <button class="btn btn-sm btn-wiki" data-open-wiki="${esc(current.wiki)}">${window.Icons.svg("book")} Вики</button>
+            </div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+            <div style="background:var(--bg-2);border:1px solid var(--border);border-radius:10px;padding:11px 13px;">
+              <div style="font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--text-muted);font-weight:700;margin-bottom:4px;">Как призвать</div>
+              <div style="font-size:13px;color:var(--text);">${esc(current.summon)}</div>
+            </div>
+            <div style="background:var(--bg-2);border:1px solid var(--border);border-radius:10px;padding:11px 13px;">
+              <div style="font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--text-muted);font-weight:700;margin-bottom:4px;">Условия боя</div>
+              <div style="font-size:13px;color:var(--text);">${esc(current.condition)}</div>
+            </div>
+          </div>
+
+          <div>
+            <div style="font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--text-muted);font-weight:700;">Ключевой лут</div>
+            <ul class="boss-detail-loot">
+              ${current.loot.map(item => `<li>${esc(item)}</li>`).join("")}
+            </ul>
+          </div>
+
+          <div class="tip-box">
+            <strong>Тактика и арена:</strong> ${esc(current.tips)}
+          </div>
+        </div>
+      </div>
+    `;
+
+    el.querySelectorAll("[data-boss-filter]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        bossFilter = btn.dataset.bossFilter;
+        renderBosses();
+      });
+    });
+    el.querySelectorAll("[data-select-boss]").forEach(row => {
+      row.addEventListener("click", (e) => {
+        if (e.target.closest("[data-toggle-boss]")) return;
+        selectedBossId = row.dataset.selectBoss;
+        renderBosses();
+      });
+    });
+    el.querySelectorAll("[data-toggle-boss]").forEach(node => {
+      node.addEventListener("click", (e) => {
+        e.stopPropagation();
+        window.App.toggleBoss(node.dataset.toggleBoss);
+      });
+    });
+    const syncBtn = el.querySelector("#btnBossSyncNow");
+    if (syncBtn) syncBtn.addEventListener("click", () => window.App.syncLinkedWorldNow());
+    const linkBtn = el.querySelector("#btnBossLinkSettings");
+    if (linkBtn) linkBtn.addEventListener("click", () => window.App.showSyncHubModal("world"));
+  }
+
+  /* =========================================================
+     2. INTERACTIVE CRAFTING TREES VIEW
+     ========================================================= */
+  function collectSubtreeIds(node) {
+    let ids = [node.id];
+    if (node.children) for (const ch of node.children) ids = ids.concat(collectSubtreeIds(ch));
+    return ids;
+  }
+
+  function getLeafNodes(node) {
+    if (!node.children || !node.children.length) return [node];
+    let leaves = [];
+    for (const ch of node.children) leaves = leaves.concat(getLeafNodes(ch));
+    return leaves;
+  }
+
+  function isNodeEffectivelyCollected(node, collectedMap) {
+    if (collectedMap[node.id]) return true;
+    if (node.children && node.children.length) {
+      return node.children.every(ch => isNodeEffectivelyCollected(ch, collectedMap));
+    }
+    return false;
+  }
+
+  function computeCraftProgress(craft, collectedMap) {
+    const leaves = getLeafNodes(craft.root);
+    let done = 0;
+    const missing = [];
+    const walk = (node, parentDone) => {
+      const nodeDone = parentDone || !!collectedMap[node.id];
+      if (!node.children || !node.children.length) {
+        if (nodeDone) done++;
+        else missing.push(node);
+        return;
+      }
+      for (const ch of node.children) walk(ch, nodeDone);
+    };
+    walk(craft.root, false);
+    const total = leaves.length;
+    return { done, total, pct: total ? Math.round((done / total) * 100) : 0, missing };
+  }
+
+  function renderTreeNode(node, collectedMap, autoMatches, isRoot = false, parentCollected = false) {
+    const autoHit = autoMatches[node.id];
+    const directCollected = !!collectedMap[node.id] || !!autoHit;
+    const effective = parentCollected || directCollected;
+    if (craftOnlyMissing && effective && !isRoot) return "";
+
+    const hasChildren = !!(node.children && node.children.length);
+    const allChildrenDone = hasChildren && node.children.every(ch => isNodeEffectivelyCollected(ch, collectedMap));
+    const readyToCraft = hasChildren && !effective && allChildrenDone;
+
+    return `
+      <div class="tree-node ${isRoot ? "is-root" : ""}">
+        <div class="tree-item ${effective ? "collected" : ""} ${readyToCraft ? "ready-to-craft" : ""}">
+          <div class="tree-item-left" data-toggle-craft-node="${node.id}">
+            <div class="tree-check">${effective ? window.Icons.svg("check") : ""}</div>
+            <div class="item-mini-slot">${window.Icons.titleSprite(node.wiki || cleanWikiName(node.name), 32, !isRoot)}</div>
+            <div style="min-width:0;">
+              <div class="tree-name">
+                ${esc(node.name)}
+                ${autoHit ? `<span class="tag tag-accent" style="margin-left:6px;">${esc(autoHit.where)}</span>` : ""}
+              </div>
+              <div class="tree-source">
+                ${node.station ? `<span style="color:var(--purple);">${esc(node.station)}</span> • ` : ""}
+                ${esc(node.source || "")}
+              </div>
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+            ${readyToCraft ? `<span class="tag tag-gold">Готово к крафту</span>` : ""}
+            <button class="btn btn-sm btn-wiki" data-open-wiki="${esc(node.wiki || node.name)}">Вики</button>
+          </div>
+        </div>
+        ${hasChildren ? node.children.map(ch => renderTreeNode(ch, collectedMap, autoMatches, false, effective)).join("") : ""}
+      </div>
+    `;
+  }
+
+  function renderCrafts() {
+    const el = document.getElementById("view-crafts");
+    const { merged: collected, autoMatches } = getMergedCraftMap();
+    const crafts = window.TERRARIA_CRAFTS;
+    const current = crafts.find(c => c.id === activeCraftId) || crafts[0];
+    const stats = computeCraftProgress(current, collected);
+    const pMeta = window.App.getState().playerMeta;
+
+    el.innerHTML = `
+      <div class="page-header">
+        <div>
+          <h2 class="page-title">Деревья крафтов</h2>
+          <p class="page-subtitle">
+            ${pMeta ? `Автосинхронизация по персонажу «${esc(pMeta.name)}» активна` : "Отмечайте найденное кликом или привяжите .plr для авто-отметки из инвентаря"}
+          </p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="chip ${craftOnlyMissing ? "active" : ""}" id="btnCraftOnlyMissing" style="margin:0;">Только недостающие</button>
+          ${!pMeta ? `<button class="btn btn-sm btn-primary" id="btnCraftLinkPlayer">Привязать .plr</button>` : ""}
+          <button class="btn btn-sm btn-danger" id="btnResetCraft">Сбросить</button>
+        </div>
+      </div>
+
+      <div class="craft-layout">
+        <div class="craft-list">
+          ${crafts.map(c => {
+            const st = computeCraftProgress(c, collected);
+            return `
+              <div class="craft-selector-card ${c.id === current.id ? "active" : ""}" data-select-craft="${c.id}">
+                <div class="sprite-slot sm">${window.Icons.craftSprite(c.id, 22, c.name)}</div>
+                <div style="flex:1;min-width:0;">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                    <strong style="color:#fff;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(c.name)}</strong>
+                    <span class="num" style="font-size:11.5px;font-weight:700;color:${st.pct === 100 ? "var(--accent)" : "var(--gold)"};">${st.pct}%</span>
+                  </div>
+                  <div class="progress-bar" style="margin-top:5px;"><div class="progress-fill" style="width:${st.pct}%"></div></div>
+                </div>
+              </div>
+            `;
+          }).join("")}
+        </div>
+
+        <div class="card">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px;">
+            <div style="display:flex;align-items:center;gap:12px;">
+              <div class="sprite-slot">${window.Icons.craftSprite(current.id, 28, current.name)}</div>
+              <div>
+                <h3 style="margin:0;font-size:19px;color:#fff;">${esc(current.name)} <span style="color:var(--text-dim);font-size:13px;font-weight:500;">(${esc(current.en)})</span></h3>
+                <div style="color:var(--text-dim);font-size:12.5px;margin-top:2px;">${esc(current.summary)}</div>
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="tag tag-accent num">${stats.done} / ${stats.total} (${stats.pct}%)</span>
+              <button class="btn btn-sm btn-wiki" data-open-wiki="${esc(current.wiki)}">${window.Icons.svg("book")} Вики</button>
+            </div>
+          </div>
+
+          <div class="progress-bar" style="height:7px;margin-bottom:14px;">
+            <div class="progress-fill" style="width:${stats.pct}%"></div>
+          </div>
+
+          ${stats.missing.length ? `
+            <div style="background:var(--bg-2);border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:14px;">
+              <div style="font-size:12px;font-weight:700;color:var(--gold);margin-bottom:7px;">Осталось добыть (${stats.missing.length}):</div>
+              <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                ${stats.missing.map(m => `
+                  <button class="wiki-link-chip" data-open-wiki="${esc(m.wiki || m.name)}" title="${esc(m.source || "")}">${esc(m.name)}</button>
+                `).join("")}
+              </div>
+            </div>
+          ` : `
+            <div class="tip-box" style="margin-bottom:14px;font-weight:600;">
+              Все базовые ингредиенты для «${esc(current.name)}» собраны!
+            </div>
+          `}
+
+          <div>${renderTreeNode(current.root, collected, autoMatches, true, false)}</div>
+        </div>
+      </div>
+    `;
+
+    el.querySelectorAll("[data-select-craft]").forEach(card => {
+      card.addEventListener("click", () => {
+        activeCraftId = card.dataset.selectCraft;
+        renderCrafts();
+      });
+    });
+    el.querySelectorAll("[data-toggle-craft-node]").forEach(nodeEl => {
+      nodeEl.addEventListener("click", () => {
+        const nodeId = nodeEl.dataset.toggleCraftNode;
+        const targetNode = findTreeNode(current.root, nodeId);
+        const ids = targetNode ? collectSubtreeIds(targetNode) : [nodeId];
+        window.App.toggleCraftNodes(nodeId, ids);
+      });
+    });
+    el.querySelector("#btnCraftOnlyMissing").addEventListener("click", () => {
+      craftOnlyMissing = !craftOnlyMissing;
+      renderCrafts();
+    });
+    el.querySelector("#btnResetCraft").addEventListener("click", () => {
+      window.App.clearCraftNodes(collectSubtreeIds(current.root));
+    });
+    const linkPlrBtn = el.querySelector("#btnCraftLinkPlayer");
+    if (linkPlrBtn) linkPlrBtn.addEventListener("click", () => window.App.showSyncHubModal("player"));
+  }
+
+  function findTreeNode(node, id) {
+    if (node.id === id) return node;
+    if (node.children) {
+      for (const ch of node.children) {
+        const found = findTreeNode(ch, id);
+        if (found) return found;
+      }
+    }
+    return null;
+  }
+
+  /* =========================================================
+     2B. INVENTORY & WORLD CHESTS SEARCH VIEW
+     ========================================================= */
+  async function renderInventory() {
+    const el = document.getElementById("view-inventory");
+    if (!el) return;
+    const pMeta = window.App.getState().playerMeta;
+    const world = window.App.getActiveWorld();
+
+    el.innerHTML = `
+      <div class="page-header">
+        <div>
+          <h2 class="page-title">Сундуки и инвентарь</h2>
+          <p class="page-subtitle">Поиск предметов по вашему персонажу (.plr — работает даже в Steam) и сундукам мира (.wld)</p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-sm ${pMeta ? "" : "btn-primary"}" id="btnInvLinkPlayer">${pMeta ? "Персонаж: " + esc(pMeta.name) : "Привязать .plr"}</button>
+          <button class="btn btn-sm" id="btnInvLinkWorld">${world.linkedSavePath ? "Мир привязан" : "Привязать .wld"}</button>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:14px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;">
+        <input id="invSearchInput" class="form-input" style="flex:1;min-width:240px;" placeholder="Поиск предмета (например: Безоар, Эглет, Зеркало, Слиток)..." value="${esc(invSearchQuery)}" />
+        <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--text-dim);cursor:pointer;user-select:none;">
+          <input type="checkbox" id="chkAllChests" ${invIncludeAllChests ? "checked" : ""} />
+          <span>Показать все сундуки мира (включая неразлутанные)</span>
+        </label>
+      </div>
+
+      <div id="invResultsArea"><div class="empty-state"><div class="spinner"></div></div></div>
+    `;
+
+    el.querySelector("#btnInvLinkPlayer").addEventListener("click", () => window.App.showSyncHubModal("player"));
+    el.querySelector("#btnInvLinkWorld").addEventListener("click", () => window.App.showSyncHubModal("world"));
+    const searchInp = el.querySelector("#invSearchInput");
+    searchInp.addEventListener("input", () => {
+      invSearchQuery = searchInp.value;
+      clearTimeout(invSearchTimer);
+      invSearchTimer = setTimeout(loadInventoryResults, 180);
+    });
+    el.querySelector("#chkAllChests").addEventListener("change", (e) => {
+      invIncludeAllChests = e.target.checked;
+      loadInventoryResults();
+    });
+    loadInventoryResults();
+  }
+
+  let tooltipBound = false;
+  let ttRaf = 0;
+  let ttX = 0;
+  let ttY = 0;
+
+  function ensureInventoryTooltip() {
+    if (tooltipBound) return;
+    tooltipBound = true;
+    const tip = document.getElementById("invTooltip");
+    if (!tip) return;
+
+    const place = () => {
+      ttRaf = 0;
+      const pad = 16;
+      const w = tip.offsetWidth || 220;
+      const h = tip.offsetHeight || 72;
+      let x = ttX + 16;
+      let y = ttY + 16;
+      if (x + w + pad > window.innerWidth) x = ttX - w - 14;
+      if (y + h + pad > window.innerHeight) y = ttY - h - 14;
+      tip.style.transform = `translate3d(${Math.max(8, x)}px, ${Math.max(8, y)}px, 0)`;
+    };
+
+    document.addEventListener("pointermove", (e) => {
+      if (!tip.classList.contains("visible")) return;
+      ttX = e.clientX;
+      ttY = e.clientY;
+      if (!ttRaf) ttRaf = requestAnimationFrame(place);
+    }, { passive: true });
+
+    const root = document.getElementById("mainContent");
+    if (!root) return;
+
+    root.addEventListener("pointerover", (e) => {
+      const slot = e.target.closest(".inv-slot");
+      if (!slot) return;
+      const name = slot.dataset.itemName || "";
+      if (!name) return;
+      const en = slot.dataset.itemEn || "";
+      const qty = Number(slot.dataset.itemCount || "1");
+      const loc = slot.dataset.itemLoc || "";
+      tip.innerHTML = `
+        <div class="inv-tt-name">${esc(name)}</div>
+        ${en && en.toLowerCase() !== name.toLowerCase() ? `<div class="inv-tt-en">${esc(en)}</div>` : ""}
+        <div class="inv-tt-meta">
+          ${qty > 1 ? `<strong class="num" style="color:#fff;">x${qty}</strong>` : ""}
+          ${loc ? `<span>${esc(loc)}</span>` : ""}
+        </div>
+        <div class="inv-tt-hint">Клик — открыть в Вики</div>
+      `;
+      ttX = e.clientX;
+      ttY = e.clientY;
+      tip.classList.add("visible");
+      if (!ttRaf) ttRaf = requestAnimationFrame(place);
+    });
+
+    root.addEventListener("pointerout", (e) => {
+      const slot = e.target.closest(".inv-slot");
+      if (!slot) return;
+      const next = e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest(".inv-slot");
+      if (!next) tip.classList.remove("visible");
+    });
+
+    root.addEventListener("click", () => tip.classList.remove("visible"));
+  }
+
+  function renderItemSlotHtml(it, locLabel, lazy = false) {
+    const cleanName = cleanWikiName(it.name);
+    const abbr = cleanName.replace(/[^а-яА-Яa-zA-Z0-9]/g, "").slice(0, 2) || "?";
+    return `
+      <button class="inv-slot"
+              data-open-wiki="${esc(cleanName)}"
+              data-item-name="${esc(it.name)}"
+              data-item-en="${esc(it.en || "")}"
+              data-item-count="${it.count || 1}"
+              data-item-loc="${esc(locLabel || it.location || "")}">
+        ${window.Icons.itemSprite(it.id, it.en || cleanName, 36, lazy)}
+        <span class="inv-slot-fallback">${esc(abbr)}</span>
+        ${it.count > 1 ? `<span class="inv-slot-qty">x${it.count}</span>` : ""}
+      </button>
+    `;
+  }
+
+  async function loadInventoryResults() {
+    ensureInventoryTooltip();
+    const area = document.getElementById("invResultsArea");
+    if (!area) return;
+    try {
+      const resp = await fetch(`/api/game/inventory?q=${encodeURIComponent(invSearchQuery)}&includeAll=${invIncludeAllChests ? 1 : 0}`);
+      const data = await resp.json();
+
+      if (!data.playerLinked && !data.worldLinked) {
+        area.innerHTML = `
+          <div class="card empty-state">
+            <h3 style="margin:0 0 8px;color:#fff;">Привяжите персонажа (.plr) или мир (.wld)</h3>
+            <p style="max-width:460px;margin:0 auto 14px;">Ваш персонаж <code>.plr</code> всегда хранится на вашем ПК — даже при игре через Steam у друга. Привяжите его, чтобы видеть инвентарь, копилку, сейф и сумку пустоты в виде иконок.</p>
+            <button class="btn btn-primary" onclick="window.App.showSyncHubModal('player')">Подключить персонажа</button>
+          </div>
+        `;
+        return;
+      }
+
+      let html = "";
+      if (data.playerLinked) {
+        // Group player items neatly by storage (Equipment, Inventory, Piggy Bank, Safe, Forge, Void Bag)
+        const groupOrder = ["Экипировка", "Инвентарь", "Свинья-копилка", "Сейф", "Кузница защитника", "Сумка пустоты"];
+        const grouped = new Map();
+        for (const it of data.playerItems) {
+          const g = it.location || "Инвентарь";
+          if (!grouped.has(g)) grouped.set(g, []);
+          grouped.get(g).push(it);
+        }
+        const orderedGroups = [
+          ...groupOrder.filter(g => grouped.has(g)),
+          ...Array.from(grouped.keys()).filter(g => !groupOrder.includes(g))
+        ];
+
+        html += `
+          <div class="card" style="margin-bottom:14px;">
+            <div class="card-title">
+              <span>Персонаж «${esc(data.playerName)}»</span>
+              <span class="tag num">${data.playerItems.length}</span>
+            </div>
+            ${orderedGroups.length ? orderedGroups.map(gName => {
+              const items = grouped.get(gName);
+              return `
+                <div class="inv-section-group">
+                  <div class="inv-section-label">
+                    <span>${esc(gName)}</span>
+                    <span class="tag num" style="padding:1px 7px;font-size:10.5px;">${items.length}</span>
+                  </div>
+                  <div class="inv-slot-grid">
+                    ${items.map((it, idx) => renderItemSlotHtml(it, gName, idx >= 30)).join("")}
+                  </div>
+                </div>
+              `;
+            }).join("") : `<div style="color:var(--text-dim);font-size:13px;">По этому запросу у персонажа ничего не найдено.</div>`}
+          </div>
+        `;
+      }
+
+      if (data.worldLinked) {
+        html += `
+          <div class="card">
+            <div class="card-title">
+              <span>Сундуки мира «${esc(data.worldTitle)}»</span>
+              <span class="tag num">${invIncludeAllChests ? `${data.worldChests.length} из ${data.totalChests}` : `Подписанных: ${data.namedChestsCount} (всего ${data.totalChests})`}</span>
+            </div>
+            ${!invIncludeAllChests && data.namedChestsCount === 0 ? `
+              <div class="tip-box" style="margin-bottom:12px;">
+                Чтобы сундуки на базе отображались без спойлеров пещерных сундуков, переименуйте их в игре (например «Мечи», «Руды») — или включите галочку «Показать все сундуки мира» выше.
+              </div>
+            ` : ""}
+            ${data.worldChests.length ? `
+              <div class="guide-grid">
+                ${data.worldChests.map(ch => `
+                  <div style="background:rgba(255,255,255,0.03);border:1px solid var(--glass-border);border-radius:13px;padding:12px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:10px;">
+                      <strong style="color:#fff;">${ch.name ? esc(ch.name) : "Сундук"}</strong>
+                      <span class="tag num" style="font-size:10.5px;">${esc(ch.coords)}</span>
+                    </div>
+                    <div class="inv-slot-grid chest-grid">
+                      ${ch.items.slice(0, 40).map(it => renderItemSlotHtml(it, ch.name || ch.coords, true)).join("")}
+                    </div>
+                  </div>
+                `).join("")}
+              </div>
+            ` : `<div style="color:var(--text-dim);font-size:13px;">В сундуках ничего не найдено.</div>`}
+          </div>
+        `;
+      }
+      area.innerHTML = html;
+    } catch (err) {
+      area.innerHTML = `<div class="card" style="color:var(--red);">Ошибка: ${esc(err.message)}</div>`;
+    }
+  }
+
+  /* =========================================================
+     3. CLASS BUILDS VIEW
+     ========================================================= */
+  function renderBuilds() {
+    const el = document.getElementById("view-builds");
+    const data = window.TERRARIA_BUILDS;
+    const cls = data.classes.find(c => c.id === activeBuildClass) || data.classes[0];
+    const stage = data.stages.find(s => s.id === activeBuildStage) || data.stages[0];
+    const build = stage.builds[cls.id];
+    const recommendedStageId = detectStageFromWorld();
+
+    const shortStageLabels = {
+      pre_boss: "Старт",
+      pre_skeletron: "До Скелетрона",
+      pre_wof: "Стена Плоти",
+      early_hm: "Хардмод",
+      pre_plantera: "До Плантеры",
+      pre_golem: "До Голема",
+      pre_cultist: "До Культиста",
+      pre_moonlord: "Столпы",
+      endgame: "Эндгейм"
+    };
+    const activeIdx = Math.max(0, data.stages.findIndex(s => s.id === stage.id));
+    const recIdx = Math.max(0, data.stages.findIndex(s => s.id === recommendedStageId));
+    const trackFillPct = data.stages.length > 1 ? Math.round((activeIdx / (data.stages.length - 1)) * 100) : 0;
+
+    el.innerHTML = `
+      <div class="page-header">
+        <div>
+          <h2 class="page-title">Сборки по классам (1.4.5+)</h2>
+          <p class="page-subtitle">${esc(stage.name)} • клик по предмету открывает Terraria Wiki</p>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <button class="btn btn-sm btn-primary" id="btnAutoStage">${window.Icons.svg("sparkle")} Под мой этап</button>
+          <span class="tag tag-gold">Перековка: ${esc(cls.reforge)}</span>
+        </div>
+      </div>
+
+      <div class="class-tabs">
+        ${data.classes.map(c => `
+          <button class="class-tab ${c.id === cls.id ? "active" : ""}" style="--cls-color:${c.color}" data-build-class="${c.id}">
+            <div class="sprite-slot sm">${window.Icons.classSprite(c.id, 22, c.name)}</div>
+            <div style="text-align:left;">
+              <div style="font-weight:700;color:#fff;">${esc(c.name)}</div>
+              <div style="font-size:11px;color:var(--text-dim);">${esc(c.reforge.split(" ")[0])}</div>
+            </div>
+          </button>
+        `).join("")}
+      </div>
+
+      <!-- Progression Path Stepper -->
+      <div class="glass-card stage-path-card">
+        <div class="stage-path">
+          <div class="stage-path-track">
+            <div class="stage-path-fill" style="width:${trackFillPct}%"></div>
+          </div>
+          ${data.stages.map((s, idx) => {
+            const isActive = s.id === stage.id;
+            const isRec = s.id === recommendedStageId;
+            const isPassed = idx < recIdx;
+            return `
+              <button class="stage-node ${isActive ? "active" : ""} ${isRec ? "recommended" : ""} ${isPassed ? "passed" : ""}"
+                      data-build-stage="${s.id}" title="${esc(s.name)}">
+                <span class="stage-dot num">${idx + 1}</span>
+                <span class="stage-label">${esc(shortStageLabels[s.id] || s.name)}</span>
+              </button>
+            `;
+          }).join("")}
+        </div>
+      </div>
+
+      <div class="build-grid">
+        <div class="card build-box">
+          <h4>Броня</h4>
+          <div class="build-items">
+            ${build.armor.map(item => {
+              const wk = cleanWikiName(item);
+              return `
+                <button class="build-item-btn" data-open-wiki="${esc(wk)}">
+                  <span class="item-mini-slot">${window.Icons.titleSprite(wk, 34, false)}</span>
+                  <span>${esc(item)}</span>
+                </button>`;
+            }).join("")}
+          </div>
+        </div>
+        <div class="card build-box">
+          <h4>Оружие</h4>
+          <div class="build-items">
+            ${build.weapons.map(item => {
+              const wk = cleanWikiName(item);
+              return `
+                <button class="build-item-btn" data-open-wiki="${esc(wk)}">
+                  <span class="item-mini-slot">${window.Icons.titleSprite(wk, 34, false)}</span>
+                  <span>${esc(item)}</span>
+                </button>`;
+            }).join("")}
+          </div>
+        </div>
+        <div class="card build-box">
+          <h4>Аксессуары</h4>
+          <div class="build-items">
+            ${build.accessories.map(item => {
+              const wk = cleanWikiName(item);
+              return `
+                <button class="build-item-btn" data-open-wiki="${esc(wk)}">
+                  <span class="item-mini-slot">${window.Icons.titleSprite(wk, 34, false)}</span>
+                  <span>${esc(item)}</span>
+                </button>`;
+            }).join("")}
+          </div>
+        </div>
+      </div>
+
+      <div class="tip-box" style="margin-top:14px;">
+        <strong>Совет для этапа «${esc(stage.name)}»:</strong> ${esc(build.notes)}
+      </div>
+    `;
+
+    el.querySelectorAll("[data-build-class]").forEach(btn => {
+      btn.addEventListener("click", () => { activeBuildClass = btn.dataset.buildClass; renderBuilds(); });
+    });
+    el.querySelectorAll("[data-build-stage]").forEach(btn => {
+      btn.addEventListener("click", () => { activeBuildStage = btn.dataset.buildStage; renderBuilds(); });
+    });
+    el.querySelector("#btnAutoStage").addEventListener("click", () => {
+      activeBuildStage = recommendedStageId;
+      renderBuilds();
+      window.App.toast("Этап подобран по прогрессу мира");
+    });
+  }
+
+  /* =========================================================
+     4. NPCS & PYLONS VIEW
+     ========================================================= */
+  function calculateHappiness(biomeId, npcIds) {
+    const all = window.TERRARIA_NPCS.list;
+    const unique = [];
+    const seen = new Set();
+    for (const id of npcIds) {
+      const n = all.find(x => x.id === id);
+      if (n && !seen.has(n.id)) { seen.add(n.id); unique.push(n); }
+    }
+
+    return unique.map(npc => {
+      let mult = 1.0;
+      const reasons = [];
+      const others = unique.filter(o => o.id !== npc.id);
+      if (others.length <= 2) {
+        mult *= 0.95;
+        reasons.push("Уединение (≤3 НИПа): -5% цены");
+      } else {
+        const extra = others.length - 2;
+        mult *= Math.pow(1.05, extra);
+        reasons.push(`Теснота (+${extra}): +${Math.round((Math.pow(1.05, extra) - 1) * 100)}%`);
+      }
+      if (npc.loveBiome === biomeId) { mult *= 0.88; reasons.push("Любимый биом: -12%"); }
+      else if (npc.likeBiome === biomeId) { mult *= 0.94; reasons.push("Нравится биом: -6%"); }
+      else if (npc.dislikeBiome === biomeId) { mult *= 1.06; reasons.push("Не нравится биом: +6%"); }
+      else if (npc.hateBiome === biomeId) { mult *= 1.12; reasons.push("Ненавидит биом: +12%"); }
+
+      for (const other of others) {
+        if (npc.id === "princess") { mult *= 0.88; reasons.push(`Любит ${other.name}: -12%`); }
+        else if (other.id === "princess") { mult *= 0.94; reasons.push("Нравится Принцесса: -6%"); }
+        else if (npc.loveNpc.includes(other.name)) { mult *= 0.88; reasons.push(`Любит ${other.name}: -12%`); }
+        else if (npc.likeNpc.includes(other.name)) { mult *= 0.94; reasons.push(`Нравится ${other.name}: -6%`); }
+        else if (npc.dislikeNpc.includes(other.name)) { mult *= 1.06; reasons.push(`Не нравится ${other.name}: +6%`); }
+        else if (npc.hateNpc.includes(other.name)) { mult *= 1.12; reasons.push(`Ненавидит ${other.name}: +12%`); }
+      }
+      mult = Math.max(0.75, Math.min(1.5, mult));
+      return { npc, pricePct: Math.round(mult * 100), canSellPylon: npc.sellsPylon && mult <= 0.90, reasons };
+    });
+  }
+
+  function renderNpcs() {
+    const el = document.getElementById("view-npcs");
+    const data = window.TERRARIA_NPCS;
+    const biomeMap = Object.fromEntries(data.biomes.map(b => [b.id, b.name]));
+
+    let bodyHtml = "";
+    if (activeNpcSubTab === "pylons") {
+      bodyHtml = `
+        <div class="tip-box" style="margin-bottom:14px;">
+          <strong>Правило пилонов:</strong> торговец продаёт пилон при цене <strong>≤ 90%</strong>. Дома в деревне — в пределах 25 блоков, между деревнями — минимум 120 блоков. В <strong>1.4.5</strong> НИПы могут приходить временно даже без свободного дома.
+        </div>
+        <div class="pylon-grid">
+          ${data.optimalPylons.map(p => `
+            <div class="card">
+              <div style="font-size:15.5px;font-weight:700;color:#fff;margin-bottom:9px;">${esc(p.biomeName)}</div>
+              <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:9px;">
+                ${p.npcs.map(name => `<button class="wiki-link-chip" data-open-wiki="${esc(name)}">${window.Icons.titleSprite(name, 18, true)} ${esc(name)}</button>`).join("")}
+              </div>
+              <div style="font-size:12.5px;color:var(--accent);margin-bottom:5px;">${esc(p.benefit)}</div>
+              <div style="font-size:12px;color:var(--text-dim);">${esc(p.alt)}</div>
+            </div>
+          `).join("")}
+        </div>
+      `;
+    } else if (activeNpcSubTab === "calc") {
+      const results = calculateHappiness(calcBiome, calcNpcs);
+      const npcOptions = `<option value="">— Пусто —</option>` +
+        data.list.map(n => `<option value="${n.id}">${esc(n.name)}</option>`).join("");
+      bodyHtml = `
+        <div class="card">
+          <div style="font-weight:700;margin-bottom:10px;color:#fff;">Выберите биом и соседей (в пределах 25 блоков):</div>
+          <div class="calc-controls">
+            <select id="calcBiomeSelect" class="calc-select">
+              ${data.biomes.map(b => `<option value="${b.id}" ${b.id === calcBiome ? "selected" : ""}>${esc(b.name)}</option>`).join("")}
+            </select>
+            ${[0, 1, 2, 3].map(idx => `<select class="calc-select calc-npc-slot" data-slot="${idx}">${npcOptions}</select>`).join("")}
+          </div>
+          <div class="calc-results">
+            ${results.length ? results.map(r => {
+              const cls = r.pricePct <= 90 ? "happy-good" : r.pricePct <= 100 ? "happy-mid" : "happy-bad";
+              return `
+                <div class="happy-card ${r.canSellPylon ? "pylon-yes" : ""}">
+                  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                    <strong style="font-size:15px;color:#fff;">${esc(r.npc.name)}</strong>
+                    <span class="happy-price num ${cls}">${r.pricePct}%</span>
+                  </div>
+                  <div style="margin-bottom:8px;">
+                    ${r.canSellPylon
+                      ? `<span class="tag tag-accent">Продаст пилон</span>`
+                      : !r.npc.sellsPylon
+                        ? `<span class="tag">Нет магазина</span>`
+                        : `<span class="tag tag-hp">Нужно ≤ 90%</span>`}
+                  </div>
+                  <ul style="margin:0;padding-left:16px;font-size:12px;color:var(--text-dim);">
+                    ${r.reasons.map(rs => `<li>${esc(rs)}</li>`).join("")}
+                  </ul>
+                </div>
+              `;
+            }).join("") : `<div style="color:var(--text-dim);">Выберите хотя бы одного НИПа.</div>`}
+          </div>
+        </div>
+      `;
+    } else {
+      const q = npcSearchQuery.trim().toLowerCase();
+      const filtered = data.list.filter(n =>
+        !q || n.name.toLowerCase().includes(q) || n.role.toLowerCase().includes(q) || n.condition.toLowerCase().includes(q)
+      );
+      bodyHtml = `
+        <div style="margin-bottom:12px;">
+          <input id="npcSearchInput" class="form-input" style="max-width:420px;" type="text" placeholder="Фильтр НИПов (например: перековка, провода, очиститель)..." value="${esc(npcSearchQuery)}" />
+        </div>
+        <div class="npc-table-grid">
+          ${filtered.map(n => `
+            <div class="card">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:10px;">
+                <div style="display:flex;align-items:center;gap:10px;">
+                  <span class="item-mini-slot">${window.Icons.titleSprite(n.wiki, 34, true)}</span>
+                  <strong style="font-size:15px;color:#fff;">${esc(n.name)}</strong>
+                </div>
+                <button class="btn btn-sm btn-wiki" data-open-wiki="${esc(n.wiki)}">Вики</button>
+              </div>
+              <div style="font-size:12.5px;color:var(--text-dim);margin-bottom:5px;"><strong>Условие:</strong> ${esc(n.condition)}</div>
+              <div style="font-size:12.5px;color:var(--text);margin-bottom:9px;"><strong>Польза:</strong> ${esc(n.role)}</div>
+              <div style="display:flex;flex-wrap:wrap;gap:5px;">
+                ${n.likeBiome ? `<span class="tag tag-accent">Биом: ${biomeMap[n.likeBiome] || n.likeBiome}</span>` : ""}
+                ${n.dislikeBiome ? `<span class="tag tag-hp">Не любит: ${biomeMap[n.dislikeBiome] || n.dislikeBiome}</span>` : ""}
+                ${n.loveNpc.length ? `<span class="tag tag-purple">Любит: ${esc(n.loveNpc.join(", "))}</span>` : ""}
+              </div>
+            </div>
+          `).join("")}
+        </div>
+      `;
+    }
+
+    el.innerHTML = `
+      <div class="page-header">
+        <div>
+          <h2 class="page-title">НИПы и пилоны</h2>
+          <p class="page-subtitle">Оптимальные деревни для скидок, интерактивный калькулятор счастья и условия заселения</p>
+        </div>
+      </div>
+      <div class="chip-row">
+        <button class="chip ${activeNpcSubTab === "pylons" ? "active" : ""}" data-npc-tab="pylons">Схема пилонов</button>
+        <button class="chip ${activeNpcSubTab === "calc" ? "active" : ""}" data-npc-tab="calc">Калькулятор счастья</button>
+        <button class="chip ${activeNpcSubTab === "list" ? "active" : ""}" data-npc-tab="list">Все НИПы (${data.list.length})</button>
+      </div>
+      ${bodyHtml}
+    `;
+
+    el.querySelectorAll("[data-npc-tab]").forEach(btn => {
+      btn.addEventListener("click", () => { activeNpcSubTab = btn.dataset.npcTab; renderNpcs(); });
+    });
+    if (activeNpcSubTab === "calc") {
+      const bSel = el.querySelector("#calcBiomeSelect");
+      if (bSel) bSel.addEventListener("change", () => { calcBiome = bSel.value; renderNpcs(); });
+      el.querySelectorAll(".calc-npc-slot").forEach(sel => {
+        const idx = Number(sel.dataset.slot);
+        sel.value = calcNpcs[idx] || "";
+        sel.addEventListener("change", () => { calcNpcs[idx] = sel.value; renderNpcs(); });
+      });
+    }
+    const searchInp = el.querySelector("#npcSearchInput");
+    if (searchInp) {
+      searchInp.addEventListener("input", () => {
+        npcSearchQuery = searchInp.value;
+        const pos = searchInp.selectionStart;
+        renderNpcs();
+        const nextInp = document.getElementById("npcSearchInput");
+        if (nextInp) { nextInp.focus(); nextInp.setSelectionRange(pos, pos); }
+      });
+    }
+  }
+
+  /* =========================================================
+     5. GUIDES VIEW (POTIONS / SHIMMER / FISHING / EVENTS)
+     ========================================================= */
+  function renderGuides() {
+    const el = document.getElementById("view-guides");
+    const g = window.TERRARIA_GUIDES;
+    let bodyHtml = "";
+
+    if (activeGuideSubTab === "potions") {
+      const q = potionSearch.trim().toLowerCase();
+      const filtered = g.potions.filter(p => {
+        if (potionFilter !== "all" && p.cat !== potionFilter) return false;
+        if (q && !p.name.toLowerCase().includes(q) && !p.effect.toLowerCase().includes(q) && !p.recipe.toLowerCase().includes(q)) return false;
+        return true;
+      });
+      bodyHtml = `
+        <div class="card" style="margin-bottom:14px;border-color:rgba(245,185,66,0.35);">
+          <div style="font-weight:700;color:var(--gold);margin-bottom:8px;">Золотой набор зелий на сложного босса</div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:6px;font-size:12.5px;color:var(--text);">
+            ${g.bossPotionKit.map(x => `<div>• ${esc(x)}</div>`).join("")}
+          </div>
+        </div>
+
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px;">
+          <input id="potionSearchInp" class="form-input" style="max-width:300px;" placeholder="Поиск зелья или травы..." value="${esc(potionSearch)}" />
+          <div class="chip-row" style="margin:0;">
+            <button class="chip ${potionFilter === "all" ? "active" : ""}" data-pot-cat="all">Все</button>
+            <button class="chip ${potionFilter === "combat" ? "active" : ""}" data-pot-cat="combat">Боевые</button>
+            <button class="chip ${potionFilter === "survival" ? "active" : ""}" data-pot-cat="survival">Выживание</button>
+            <button class="chip ${potionFilter === "mobility" ? "active" : ""}" data-pot-cat="mobility">Мобильность</button>
+            <button class="chip ${potionFilter === "utility" ? "active" : ""}" data-pot-cat="utility">Фарм / Кооп</button>
+            <button class="chip ${potionFilter === "fishing" ? "active" : ""}" data-pot-cat="fishing">Рыбалка</button>
+          </div>
+        </div>
+
+        <div class="guide-grid">
+          ${filtered.map(p => `
+            <div class="card">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+                <div style="display:flex;align-items:center;gap:9px;min-width:0;">
+                  <span class="item-mini-slot">${window.Icons.titleSprite(p.wiki, 32, true)}</span>
+                  <strong style="color:#fff;">${esc(p.name)}</strong>
+                </div>
+                <div style="display:flex;gap:6px;align-items:center;flex-shrink:0;">
+                  <span class="tag num">${esc(p.duration)}</span>
+                  <button class="btn btn-sm btn-wiki" data-open-wiki="${esc(p.wiki)}">Вики</button>
+                </div>
+              </div>
+              <div style="color:var(--accent);font-size:13px;margin-bottom:6px;">${esc(p.effect)}</div>
+              <div style="font-size:12px;color:var(--text-dim);"><strong>Рецепт:</strong> ${esc(p.recipe)}</div>
+            </div>
+          `).join("")}
+        </div>
+      `;
+    } else if (activeGuideSubTab === "fishing") {
+      const pMeta = window.App.getState().playerMeta;
+      bodyHtml = `
+        ${pMeta ? `
+          <div class="live-meta-banner">
+            <div><strong>${esc(pMeta.name)}</strong> • Выполнено квестов Рыбака: <strong class="num" style="color:var(--gold);font-size:15px;">${pMeta.anglerQuests || 0}</strong></div>
+            <span class="tag tag-gold">${(pMeta.anglerQuests || 0) >= 30 ? "Золотая удочка открыта!" : `До Золотой удочки: ${30 - (pMeta.anglerQuests || 0)} кв.`}</span>
+          </div>
+        ` : ""}
+        <div class="card" style="margin-bottom:14px;">
+          <h4 style="margin:0 0 8px;color:var(--blue);">Главные правила рыбалки</h4>
+          <ul style="margin:0;padding-left:18px;color:var(--text);font-size:13px;">
+            ${g.fishing.rules.map(r => `<li style="margin-bottom:5px;">${esc(r)}</li>`).join("")}
+          </ul>
+        </div>
+        <div class="card" style="margin-bottom:14px;">
+          <h4 style="margin:0 0 8px;color:var(--gold);">Награды за квесты Рыбака</h4>
+          <div style="overflow-x:auto;">
+            <table class="data-table">
+              <thead><tr><th>Этап</th><th>Награда</th></tr></thead>
+              <tbody>${g.fishing.quests.map(q => `<tr><td><strong>${esc(q.count)}</strong></td><td>${esc(q.reward)}</td></tr>`).join("")}</tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <h4 style="margin:0 0 8px;color:var(--accent);">Биомные ящики и ценный лут</h4>
+          <div style="overflow-x:auto;">
+            <table class="data-table">
+              <thead><tr><th>Ящик</th><th>Дохардмод</th><th>Хардмод</th></tr></thead>
+              <tbody>${g.fishing.crates.map(c => `<tr><td><strong>${esc(c.biome)}</strong></td><td>${esc(c.pre)}</td><td>${esc(c.hm)}</td></tr>`).join("")}</tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    } else if (activeGuideSubTab === "shimmer") {
+      const pMeta = window.App.getState().playerMeta;
+      const wMeta = window.App.getActiveWorld().gameMeta;
+      const pUp = (pMeta && pMeta.upgrades) || {};
+      const wUp = (wMeta && wMeta.worldUpgrades) || {};
+      const statusMap = {
+        "Живой кристалл": pMeta ? pUp.usedAegisCrystal : null,
+        "Тайный кристалл": pMeta ? pUp.usedArcaneCrystal : null,
+        "Эгида": pMeta ? pUp.usedAegisFruit : null,
+        "Амброзия": pMeta ? pUp.usedAmbrosia : null,
+        "Липкий червь": pMeta ? pUp.usedGummyWorm : null,
+        "Жемчужина галактики": pMeta ? pUp.usedGalaxyPearl : null,
+        "Передовая боевая техника: том II": wMeta ? wUp.combatBook2 : null,
+        "Ранцевый мешок торговца": wMeta ? wUp.peddlersSatchel : null
+      };
+      bodyHtml = `
+        <div class="tip-box" style="margin-bottom:14px;border-left-color:var(--purple);background:var(--purple-dim);">
+          <strong>Где найти Мерцание (Эфир):</strong> ${esc(g.shimmer.location)}
+          <button class="btn btn-sm btn-wiki" style="margin-left:8px;" data-open-wiki="Мерцание">Статья Вики</button>
+        </div>
+        <div class="card" style="margin-bottom:14px;">
+          <h4 style="margin:0 0 10px;color:var(--purple);">Все 8 перманентных улучшений</h4>
+          <div style="overflow-x:auto;">
+            <table class="data-table">
+              <thead><tr><th>Статус</th><th>Что бросить</th><th>Результат</th><th>Постоянный бонус</th></tr></thead>
+              <tbody>
+                ${g.shimmer.permanentUpgrades.map(u => {
+                  const st = statusMap[u.output];
+                  const badge = st === true ? `<span class="tag tag-accent">Есть</span>` : st === false ? `<span class="tag">Нет</span>` : `<span class="tag" style="opacity:.5;">—</span>`;
+                  const inWiki = cleanWikiName(u.input);
+                  return `<tr><td>${badge}</td><td><button class="wiki-link-chip" data-open-wiki="${esc(inWiki)}">${window.Icons.titleSprite(inWiki, 18, true)} ${esc(u.input)}</button></td><td><strong style="color:var(--purple);">${esc(u.output)}</strong></td><td>${esc(u.effect)}</td></tr>`;
+                }).join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <h4 style="margin:0 0 10px;color:var(--accent);">Полезные трансмутации</h4>
+          <div class="guide-grid">
+            ${g.shimmer.usefulTransmutations.map(t => `
+              <div style="background:var(--bg-2);border:1px solid var(--border);border-radius:10px;padding:11px 13px;">
+                <div style="font-weight:700;color:#fff;margin-bottom:4px;">${esc(t.from)}</div>
+                <div style="color:var(--accent);font-size:13px;">→ ${esc(t.to)}</div>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      `;
+    } else {
+      bodyHtml = `
+        <div class="guide-grid">
+          ${g.events.map(ev => `
+            <div class="card">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
+                <strong style="font-size:15px;color:#fff;">${esc(ev.name)}</strong>
+                <button class="btn btn-sm btn-wiki" data-open-wiki="${esc(ev.wiki)}">Вики</button>
+              </div>
+              <div style="margin-bottom:7px;"><span class="tag tag-blue">${esc(ev.stage)}</span></div>
+              <div style="font-size:12.5px;color:var(--text-dim);margin-bottom:5px;"><strong>Запуск:</strong> ${esc(ev.trigger)}</div>
+              <div style="font-size:12.5px;color:var(--text);"><strong>Лут:</strong> ${esc(ev.loot)}</div>
+            </div>
+          `).join("")}
+        </div>
+      `;
+    }
+
+    el.innerHTML = `
+      <div class="page-header">
+        <div>
+          <h2 class="page-title">Зелья, Мерцание, рыбалка и события</h2>
+          <p class="page-subtitle">Шпаргалка по баффам, перманентным улучшениям Эфира, квестам Рыбака и нашествиям</p>
+        </div>
+      </div>
+      <div class="chip-row">
+        <button class="chip ${activeGuideSubTab === "potions" ? "active" : ""}" data-guide-tab="potions">Зелья и баффы</button>
+        <button class="chip ${activeGuideSubTab === "shimmer" ? "active" : ""}" data-guide-tab="shimmer">Мерцание (Shimmer)</button>
+        <button class="chip ${activeGuideSubTab === "fishing" ? "active" : ""}" data-guide-tab="fishing">Рыбалка и ящики</button>
+        <button class="chip ${activeGuideSubTab === "events" ? "active" : ""}" data-guide-tab="events">События</button>
+      </div>
+      ${bodyHtml}
+    `;
+
+    el.querySelectorAll("[data-guide-tab]").forEach(btn => {
+      btn.addEventListener("click", () => { activeGuideSubTab = btn.dataset.guideTab; renderGuides(); });
+    });
+    el.querySelectorAll("[data-pot-cat]").forEach(btn => {
+      btn.addEventListener("click", () => { potionFilter = btn.dataset.potCat; renderGuides(); });
+    });
+    const potInp = el.querySelector("#potionSearchInp");
+    if (potInp) {
+      potInp.addEventListener("input", () => {
+        potionSearch = potInp.value;
+        const pos = potInp.selectionStart;
+        renderGuides();
+        const nextInp = document.getElementById("potionSearchInp");
+        if (nextInp) { nextInp.focus(); nextInp.setSelectionRange(pos, pos); }
+      });
+    }
+  }
+
+  function renderAll() {
+    ensureInventoryTooltip();
+    renderHome();
+    renderBosses();
+    renderCrafts();
+    renderInventory();
+    renderBuilds();
+    renderNpcs();
+    renderGuides();
+  }
+
+  return {
+    renderAll,
+    renderHome,
+    renderBosses,
+    renderCrafts,
+    renderInventory,
+    renderBuilds,
+    renderNpcs,
+    renderGuides,
+    selectCraft(id) { activeCraftId = id; renderCrafts(); },
+    selectBoss(id) { selectedBossId = id; renderBosses(); }
+  };
+})();

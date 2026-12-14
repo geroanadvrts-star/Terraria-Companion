@@ -1,0 +1,1283 @@
+window.App = (() => {
+  let state = null;
+  let activeTab = "home";
+  let lastSyncStamp = 0;
+  let lastNoticeId = null;
+  let autoCraftMatches = {};
+
+  const DIFF_CYCLE = ["classic", "expert", "master"];
+  const DIFF_LABELS = { classic: "Классика", expert: "Эксперт", master: "Мастер" };
+  const EVIL_LABELS = { corruption: "Искажение", crimson: "Багрянец" };
+
+  function esc(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function toast(msg) {
+    const c = document.getElementById("toastContainer");
+    const el = document.createElement("div");
+    el.className = "toast";
+    el.textContent = msg;
+    c.appendChild(el);
+    setTimeout(() => el.classList.add("leaving"), 2550);
+    setTimeout(() => el.remove(), 2800);
+  }
+
+  function hydrateIcons() {
+    document.querySelectorAll("[data-ico]").forEach(el => {
+      el.innerHTML = window.Icons.svg(el.dataset.ico);
+    });
+    const setBtnIco = (id, name) => {
+      const b = document.getElementById(id);
+      if (b) b.innerHTML = window.Icons.svg(name);
+    };
+    setBtnIco("btnSettings", "settings");
+    setBtnIco("modalClose", "close");
+  }
+
+  let snowEnabled = true;
+  let snowController = null;
+
+  function setSnowEnabled(on) {
+    snowEnabled = !!on;
+    document.body.classList.toggle("snow-off", !snowEnabled);
+    try { localStorage.setItem("tc_snow", snowEnabled ? "1" : "0"); } catch (_) {}
+    if (snowController) snowController.setEnabled(snowEnabled);
+  }
+
+  function getState() {
+    return state || { activeWorldId: "default-world", lang: "ru", bookmarks: [], worlds: {} };
+  }
+
+  function getLang() { return getState().lang || "ru"; }
+
+  function getActiveWorld() {
+    const s = getState();
+    return s.worlds[s.activeWorldId] || Object.values(s.worlds)[0] || {
+      id: "default-world",
+      name: "Наш мир",
+      difficulty: "expert",
+      evil: "corruption",
+      defeatedBosses: [],
+      collectedCraftItems: {},
+      notes: ""
+    };
+  }
+
+  function getAutoCraftMatches() { return autoCraftMatches; }
+
+  async function refreshCraftMatches() {
+    try {
+      const resp = await fetch("/api/game/craft-matches");
+      const data = await resp.json();
+      autoCraftMatches = data.matches || {};
+    } catch (_) {}
+  }
+
+  async function fetchState() {
+    const resp = await fetch("/api/state");
+    state = await resp.json();
+    const w = getActiveWorld();
+    lastSyncStamp = w.updatedAt || 0;
+    if (w.lastSyncNotice && w.lastSyncNotice.id) lastNoticeId = w.lastSyncNotice.id;
+    await refreshCraftMatches();
+  }
+
+  async function saveStatePatch(patch) {
+    const resp = await fetch("/api/state", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(patch)
+    });
+    state = await resp.json();
+    lastSyncStamp = getActiveWorld().updatedAt || 0;
+    updateChrome();
+    return state;
+  }
+
+  function updateChrome() {
+    const world = getActiveWorld();
+    const total = window.TERRARIA_BOSSES.length;
+    const done = (world.defeatedBosses || []).length;
+    const badge = document.getElementById("badgeBosses");
+    if (badge) badge.textContent = `${done}/${total}`;
+  }
+
+  const TAB_ORDER = ["home", "bosses", "builds", "inventory", "wiki", "crafts", "npcs", "guides"];
+  let tabLeaveTimer = 0;
+
+  function switchTab(tabId) {
+    const prevTab = activeTab;
+    const prevEl = document.getElementById(`view-${prevTab}`);
+    const nextEl = document.getElementById(`view-${tabId}`);
+    const scroller = document.getElementById("mainContent");
+
+    activeTab = tabId;
+    document.querySelectorAll(".gnav-item").forEach(btn => {
+      btn.classList.toggle("active", btn.dataset.tab === tabId);
+    });
+
+    if (tabId === "home") window.ViewsModule.renderHome();
+    if (tabId === "inventory") window.ViewsModule.renderInventory();
+
+    if (!nextEl) return;
+    if (prevTab === tabId && nextEl.classList.contains("active")) return;
+
+    // Cancel any in-flight exit animation cleanly if clicking rapidly
+    if (tabLeaveTimer) {
+      clearTimeout(tabLeaveTimer);
+      tabLeaveTimer = 0;
+    }
+    document.querySelectorAll(".tab-view").forEach(sec => {
+      if (sec !== prevEl && sec !== nextEl) {
+        sec.classList.remove("active", "tab-from-top", "tab-leaving", "tab-exit-up", "tab-exit-down");
+        sec.style.top = "";
+      }
+    });
+
+    const prevIdx = TAB_ORDER.indexOf(prevTab);
+    const nextIdx = TAB_ORDER.indexOf(tabId);
+    const movingUp = nextIdx < prevIdx;
+    const scrollOffset = scroller ? scroller.scrollTop : 0;
+
+    if (prevEl && prevEl !== nextEl) {
+      prevEl.classList.remove("active", "tab-from-top", "tab-exit-up", "tab-exit-down");
+      prevEl.style.top = scrollOffset ? `${-scrollOffset}px` : "0px";
+      prevEl.classList.add("tab-leaving", movingUp ? "tab-exit-down" : "tab-exit-up");
+      const leavingRef = prevEl;
+      const doneLeave = () => {
+        leavingRef.classList.remove("tab-leaving", "tab-exit-up", "tab-exit-down");
+        leavingRef.style.top = "";
+        if (tabLeaveTimer) { clearTimeout(tabLeaveTimer); tabLeaveTimer = 0; }
+      };
+      leavingRef.addEventListener("animationend", doneLeave, { once: true });
+      tabLeaveTimer = setTimeout(doneLeave, 260);
+    }
+
+    if (scroller) scroller.scrollTop = 0;
+
+    nextEl.classList.remove("tab-leaving", "tab-exit-up", "tab-exit-down", "tab-from-top", "active");
+    nextEl.style.top = "";
+    // Restart animation cleanly for directional entrance
+    void nextEl.offsetWidth;
+    if (movingUp) nextEl.classList.add("tab-from-top");
+    nextEl.classList.add("active");
+  }
+
+  async function cycleDifficulty() {
+    const w = getActiveWorld();
+    const next = DIFF_CYCLE[(DIFF_CYCLE.indexOf(w.difficulty || "expert") + 1) % DIFF_CYCLE.length];
+    await saveStatePatch({ world: { id: w.id, difficulty: next } });
+    window.ViewsModule.renderHome();
+    window.ViewsModule.renderBosses();
+    toast(`Сложность: ${DIFF_LABELS[next]}`);
+  }
+
+  async function toggleEvil() {
+    const w = getActiveWorld();
+    const next = w.evil === "crimson" ? "corruption" : "crimson";
+    await saveStatePatch({ world: { id: w.id, evil: next } });
+    window.ViewsModule.renderHome();
+    window.ViewsModule.renderBosses();
+    toast(`Зло мира: ${EVIL_LABELS[next]}`);
+  }
+
+  async function syncLinkedPlayerNow() {
+    try {
+      const resp = await fetch("/api/game/player/sync", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.error || "Ошибка");
+      state = data;
+      await refreshCraftMatches();
+      updateChrome();
+      window.ViewsModule.renderAll();
+      toast("Персонаж обновлён из .plr");
+    } catch (err) { toast("Ошибка: " + err.message); }
+  }
+
+  async function showSettingsModal() {
+    const s = getState();
+    const world = getActiveWorld();
+    const worlds = Object.values(s.worlds || {});
+    const isDesktop = !!(window.pywebview && window.pywebview.api);
+    let winState = { onTop: false, compact: false };
+    if (isDesktop) {
+      try { winState = await window.pywebview.api.get_window_state(); } catch (_) {}
+    }
+
+    openModal("Настройки", `
+      <div class="form-field">
+        <label>Профиль мира</label>
+        <div style="display:flex;gap:8px;">
+          <select id="settingsWorldSelect" class="form-input">
+            ${worlds.map(w => `<option value="${esc(w.id)}" ${w.id === world.id ? "selected" : ""}>${esc(w.name)}</option>`).join("")}
+          </select>
+          <button class="btn btn-sm" id="btnSettingsWorlds">Управление</button>
+        </div>
+      </div>
+
+      <div class="form-field">
+        <label>Язык Terraria Wiki</label>
+        <div class="chip-row" style="margin:0;">
+          <button class="chip ${getLang() === "ru" ? "active" : ""}" data-set-lang="ru">Русский (RU)</button>
+          <button class="chip ${getLang() === "en" ? "active" : ""}" data-set-lang="en">English (EN)</button>
+        </div>
+      </div>
+
+      <div class="form-field">
+        <label>Зимний эффект</label>
+        <div class="chip-row" style="margin:0;">
+          <button class="chip ${snowEnabled ? "active" : ""}" id="btnSettingsSnowOn">Снег и сугробы: Вкл</button>
+          <button class="chip ${!snowEnabled ? "active" : ""}" id="btnSettingsSnowOff">Выкл</button>
+        </div>
+      </div>
+
+      ${isDesktop ? `
+        <div class="form-field">
+          <label>Окно приложения</label>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-sm ${winState.onTop ? "btn-primary" : ""}" id="btnSettingsOnTop">
+              ${window.Icons.svg("pin")} ${winState.onTop ? "Поверх окон: ВКЛ" : "Закрепить поверх игры"}
+            </button>
+            <button class="btn btn-sm ${winState.compact ? "btn-primary" : ""}" id="btnSettingsCompact">
+              ${window.Icons.svg("minimize")} ${winState.compact ? "Обычный размер" : "Компактный оверлей"}
+            </button>
+          </div>
+        </div>
+      ` : ""}
+
+      <div style="padding-top:12px;border-top:1px solid var(--glass-border);display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn btn-sm" id="btnSettingsSync">${window.Icons.svg("gamepad")} Файлы .wld / .plr</button>
+        <button class="btn btn-sm" id="btnSettingsCoop">${window.Icons.svg("globe")} Кооператив</button>
+      </div>
+    `);
+
+    document.getElementById("settingsWorldSelect").addEventListener("change", async (e) => {
+      await saveStatePatch({ activeWorldId: e.target.value });
+      await refreshCraftMatches();
+      window.ViewsModule.renderAll();
+      toast(`Выбран мир «${getActiveWorld().name}»`);
+    });
+    document.getElementById("btnSettingsWorlds").addEventListener("click", showWorldsModal);
+    document.getElementById("btnSettingsSnowOn").addEventListener("click", () => {
+      setSnowEnabled(true);
+      showSettingsModal();
+    });
+    document.getElementById("btnSettingsSnowOff").addEventListener("click", () => {
+      setSnowEnabled(false);
+      showSettingsModal();
+    });
+    document.querySelectorAll("[data-set-lang]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        await saveStatePatch({ lang: btn.dataset.setLang });
+        window.WikiModule.renderShell();
+        showSettingsModal();
+        toast(`Язык Wiki: ${btn.dataset.setLang.toUpperCase()}`);
+      });
+    });
+    document.getElementById("btnSettingsSync").addEventListener("click", () => showSyncHubModal("world"));
+    document.getElementById("btnSettingsCoop").addEventListener("click", showCoopModal);
+
+    if (isDesktop) {
+      document.getElementById("btnSettingsOnTop").addEventListener("click", async () => {
+        const ws = await window.pywebview.api.toggle_on_top();
+        toast(ws.onTop ? "Окно закреплено поверх игры" : "Окно откреплено");
+        showSettingsModal();
+      });
+      document.getElementById("btnSettingsCompact").addEventListener("click", async () => {
+        await window.pywebview.api.toggle_compact();
+        showSettingsModal();
+      });
+    }
+  }
+
+  async function toggleBoss(bossId) {
+    const world = getActiveWorld();
+    const set = new Set(world.defeatedBosses || []);
+    if (set.has(bossId)) set.delete(bossId);
+    else set.add(bossId);
+    await saveStatePatch({ world: { id: world.id, defeatedBosses: Array.from(set) } });
+    window.ViewsModule.renderBosses();
+    window.ViewsModule.renderHome();
+  }
+
+  async function toggleCraftNodes(clickedId, subtreeIds) {
+    const world = getActiveWorld();
+    const map = { ...(world.collectedCraftItems || {}) };
+    const nextVal = !map[clickedId];
+    for (const id of subtreeIds) {
+      if (nextVal) map[id] = true;
+      else delete map[id];
+    }
+    await saveStatePatch({ world: { id: world.id, collectedCraftItems: map } });
+    window.ViewsModule.renderCrafts();
+    window.ViewsModule.renderHome();
+  }
+
+  async function clearCraftNodes(ids) {
+    const world = getActiveWorld();
+    const map = { ...(world.collectedCraftItems || {}) };
+    for (const id of ids) delete map[id];
+    await saveStatePatch({ world: { id: world.id, collectedCraftItems: map } });
+    window.ViewsModule.renderCrafts();
+    window.ViewsModule.renderHome();
+    toast("Ручные отметки рецепта сброшены");
+  }
+
+  function openExternal(url) {
+    if (window.pywebview && window.pywebview.api && window.pywebview.api.open_external) {
+      window.pywebview.api.open_external(url);
+    } else {
+      window.open(url, "_blank", "noopener,noreferrer");
+    }
+  }
+
+  /* ==================== MODALS ==================== */
+  function openModal(title, bodyHtml) {
+    document.getElementById("modalTitle").textContent = title;
+    document.getElementById("modalBody").innerHTML = bodyHtml;
+    document.getElementById("modalBackdrop").classList.add("open");
+  }
+  function closeModal() {
+    document.getElementById("modalBackdrop").classList.remove("open");
+  }
+
+  function showWorldsModal() {
+    const worlds = Object.values(getState().worlds || {});
+    openModal("Профили миров", `
+      <div class="form-field">
+        <label>Создать новый профиль прохождения</label>
+        <input id="newWorldName" class="form-input" placeholder="Например: Кооп Мастер 1.4.5" />
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;">
+        <div class="form-field" style="margin:0;">
+          <label>Сложность</label>
+          <select id="newWorldDiff" class="form-input">
+            <option value="classic">Классика</option>
+            <option value="expert" selected>Эксперт</option>
+            <option value="master">Мастер</option>
+          </select>
+        </div>
+        <div class="form-field" style="margin:0;">
+          <label>Зло мира</label>
+          <select id="newWorldEvil" class="form-input">
+            <option value="corruption">Искажение</option>
+            <option value="crimson">Багрянец</option>
+          </select>
+        </div>
+      </div>
+      <button class="btn btn-primary" id="btnCreateWorld" style="width:100%;margin-bottom:16px;">Создать и переключиться</button>
+
+      <div style="font-size:12px;color:var(--text-dim);margin-bottom:8px;">Сохранённые профили:</div>
+      ${worlds.map(w => `
+        <div class="save-world-item">
+          <div>
+            <strong style="color:#fff;">${esc(w.name)}</strong>
+            <div style="font-size:11.5px;color:var(--text-dim);">Боссов: ${(w.defeatedBosses || []).length}/${window.TERRARIA_BOSSES.length}</div>
+          </div>
+          ${worlds.length > 1 ? `<button class="btn btn-sm btn-danger" data-del-world="${esc(w.id)}">Удалить</button>` : `<span class="tag tag-accent">Активный</span>`}
+        </div>
+      `).join("")}
+    `);
+
+    document.getElementById("btnCreateWorld").addEventListener("click", async () => {
+      const name = document.getElementById("newWorldName").value.trim() || "Новый мир";
+      const difficulty = document.getElementById("newWorldDiff").value;
+      const evil = document.getElementById("newWorldEvil").value;
+      const resp = await fetch("/api/worlds", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, difficulty, evil })
+      });
+      state = await resp.json();
+      await refreshCraftMatches();
+      updateChrome();
+      window.ViewsModule.renderAll();
+      closeModal();
+      toast(`Профиль «${name}» создан`);
+    });
+
+    document.querySelectorAll("[data-del-world]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const resp = await fetch(`/api/worlds/${encodeURIComponent(btn.dataset.delWorld)}`, { method: "DELETE" });
+        state = await resp.json();
+        await refreshCraftMatches();
+        updateChrome();
+        window.ViewsModule.renderAll();
+        showWorldsModal();
+      });
+    });
+  }
+
+  /* ==================== UNIFIED GAME SYNC HUB (.WLD + .PLR) ==================== */
+  async function syncLinkedWorldNow() {
+    try {
+      const resp = await fetch("/api/game/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ worldId: getActiveWorld().id })
+      });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.error || "Ошибка");
+      state = data;
+      const w = getActiveWorld();
+      lastSyncStamp = w.updatedAt || 0;
+      if (w.lastSyncNotice && w.lastSyncNotice.id) {
+        lastNoticeId = w.lastSyncNotice.id;
+        toast(w.lastSyncNotice.message);
+      } else {
+        toast("Мир синхронизирован с Terraria");
+      }
+      await refreshCraftMatches();
+      updateChrome();
+      window.ViewsModule.renderAll();
+    } catch (err) { toast("Ошибка: " + err.message); }
+  }
+
+  async function showSyncHubModal(tab = "world") {
+    openModal("Синхронизация с Terraria", `
+      <div class="chip-row">
+        <button class="chip ${tab === "world" ? "active" : ""}" id="syncTabWorld">Мир (.wld) — боссы и сундуки</button>
+        <button class="chip ${tab === "player" ? "active" : ""}" id="syncTabPlayer">Персонаж (.plr) — инвентарь</button>
+      </div>
+      <div id="syncHubBody"><div class="empty-state" style="padding:26px;"><div class="spinner"></div></div></div>
+    `);
+
+    document.getElementById("syncTabWorld").addEventListener("click", () => showSyncHubModal("world"));
+    document.getElementById("syncTabPlayer").addEventListener("click", () => showSyncHubModal("player"));
+
+    const body = document.getElementById("syncHubBody");
+    const fmtDate = (ts) => ts ? new Date(ts * 1000).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
+
+    if (tab === "world") {
+      const currentWorld = getActiveWorld();
+      let found = [];
+      try { found = (await (await fetch("/api/game/worlds")).json()).worlds || []; } catch (_) {}
+
+      body.innerHTML = `
+        <p style="margin-top:0;font-size:12.5px;color:var(--text-dim);">
+          Чтение файла мира <code>.wld</code> (безопасно, только чтение). Автоматически обновляет всех боссов, сложность, зло, руды и сундуки мира каждые 2–3 секунды.
+        </p>
+        ${currentWorld.linkedSavePath ? `
+          <div class="save-world-item linked">
+            <div style="font-size:12px;overflow:hidden;text-overflow:ellipsis;"><strong>Привязан:</strong> ${esc(currentWorld.linkedSavePath)}</div>
+            <div style="display:flex;gap:6px;">
+              <button class="btn btn-sm btn-primary" id="btnHubSyncWorld">Обновить</button>
+              <button class="btn btn-sm btn-danger" id="btnHubUnlinkWorld">Отвязать</button>
+            </div>
+          </div>
+        ` : ""}
+        ${found.map((w, idx) => {
+          const isLinked = currentWorld.linkedSavePath && currentWorld.linkedSavePath.toLowerCase() === (w.path || "").toLowerCase();
+          return `
+            <div class="save-world-item ${isLinked ? "linked" : ""}">
+              <div style="min-width:0;">
+                <div style="font-weight:700;color:#fff;">${esc(w.title || w.fileName)}</div>
+                ${w.error ? `<div style="font-size:11.5px;color:var(--red);">${esc(w.error)}</div>` : `
+                  <div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:4px;">
+                    <span class="tag">${esc(w.gameModeLabel)}</span>
+                    <span class="tag">${w.evil === "crimson" ? "Багрянец" : "Искажение"}</span>
+                    <span class="tag tag-accent num">Боссов: ${w.bossCount}</span>
+                    <span class="tag">${esc(w.source)} • ${fmtDate(w.mtime)}</span>
+                  </div>
+                `}
+              </div>
+              ${!w.error ? `<button class="btn btn-sm ${isLinked ? "" : "btn-primary"}" data-link-world="${idx}">${isLinked ? "Обновить" : "Выбрать"}</button>` : ""}
+            </div>
+          `;
+        }).join("") || `<div class="tag">Миры .wld не найдены в Documents / Steam Cloud.</div>`}
+        <div class="form-field" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border);">
+          <label>Или укажите путь к .wld файлу вручную:</label>
+          <div style="display:flex;gap:8px;">
+            <input id="customWldPath" class="form-input" placeholder="C:\\...\\World.wld" />
+            <button class="btn btn-sm btn-primary" id="btnLinkCustomWld">Привязать</button>
+          </div>
+        </div>
+      `;
+
+      const doLinkWorld = async (savePath) => {
+        const resp = await fetch("/api/game/link", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ path: savePath, worldId: currentWorld.id, syncName: true })
+        });
+        const data = await resp.json();
+        if (!resp.ok) { toast("Ошибка: " + (data.error || "")); return; }
+        state = data;
+        const w = getActiveWorld();
+        lastSyncStamp = w.updatedAt || 0;
+        if (w.lastSyncNotice && w.lastSyncNotice.id) { lastNoticeId = w.lastSyncNotice.id; toast(w.lastSyncNotice.message); }
+        await refreshCraftMatches();
+        updateChrome();
+        window.ViewsModule.renderAll();
+        closeModal();
+      };
+      body.querySelectorAll("[data-link-world]").forEach(btn => {
+        btn.addEventListener("click", () => { const it = found[Number(btn.dataset.linkWorld)]; if (it) doLinkWorld(it.path); });
+      });
+      body.querySelector("#btnLinkCustomWld").addEventListener("click", () => {
+        const p = body.querySelector("#customWldPath").value.trim().replace(/^"|"$/g, "");
+        if (p) doLinkWorld(p);
+      });
+      const sb = body.querySelector("#btnHubSyncWorld");
+      if (sb) sb.addEventListener("click", async () => { await syncLinkedWorldNow(); closeModal(); });
+      const ub = body.querySelector("#btnHubUnlinkWorld");
+      if (ub) ub.addEventListener("click", async () => {
+        state = await (await fetch("/api/game/unlink", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ worldId: currentWorld.id }) })).json();
+        await refreshCraftMatches();
+        updateChrome();
+        window.ViewsModule.renderAll();
+        closeModal();
+        toast("Мир отвязан");
+      });
+    } else {
+      const s = getState();
+      let found = [];
+      try { found = (await (await fetch("/api/game/players")).json()).players || []; } catch (_) {}
+
+      body.innerHTML = `
+        <p style="margin-top:0;font-size:12.5px;color:var(--text-dim);">
+          Работает <strong>всегда — даже если вы играете через Steam на мире друга!</strong> Автоматически читает инвентарь, экипировку, копилку, сейф, сумку пустоты, квесты Рыбака и баффы Мерцания.
+        </p>
+        ${s.linkedPlayerPath ? `
+          <div class="save-world-item linked">
+            <div style="font-size:12px;overflow:hidden;text-overflow:ellipsis;"><strong>Привязан:</strong> ${esc(s.linkedPlayerPath)}</div>
+            <button class="btn btn-sm btn-danger" id="btnHubUnlinkPlr">Отвязать</button>
+          </div>
+        ` : ""}
+        ${found.map((p, idx) => {
+          const isLinked = s.linkedPlayerPath && s.linkedPlayerPath.toLowerCase() === (p.path || "").toLowerCase();
+          return `
+            <div class="save-world-item ${isLinked ? "linked" : ""}">
+              <div style="min-width:0;">
+                <div style="font-weight:700;color:#fff;">${esc(p.name || p.fileName)}</div>
+                ${p.error ? `<div style="font-size:11.5px;color:var(--red);">${esc(p.error)}</div>` : `
+                  <div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:4px;">
+                    <span class="tag">${esc(p.difficultyLabel)}</span>
+                    <span class="tag tag-hp num">${p.statLifeMax} HP</span>
+                    <span class="tag tag-blue num">${p.statManaMax} MP</span>
+                    <span class="tag num">Вещей: ${p.totalItems}</span>
+                    <span class="tag">${esc(p.source)} • ${fmtDate(p.mtime)}</span>
+                  </div>
+                `}
+              </div>
+              ${!p.error ? `<button class="btn btn-sm ${isLinked ? "" : "btn-primary"}" data-link-plr="${idx}">${isLinked ? "Обновить" : "Выбрать"}</button>` : ""}
+            </div>
+          `;
+        }).join("") || `<div class="tag">Персонажи .plr не найдены.</div>`}
+      `;
+
+      body.querySelectorAll("[data-link-plr]").forEach(btn => {
+        btn.addEventListener("click", async () => {
+          const item = found[Number(btn.dataset.linkPlr)];
+          if (!item) return;
+          const resp = await fetch("/api/game/player/link", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ path: item.path })
+          });
+          const data = await resp.json();
+          if (!resp.ok) { toast("Ошибка: " + (data.error || "")); return; }
+          state = data;
+          await refreshCraftMatches();
+          updateChrome();
+          window.ViewsModule.renderAll();
+          closeModal();
+          toast(`Персонаж «${item.name}» подключён`);
+        });
+      });
+      const ub = body.querySelector("#btnHubUnlinkPlr");
+      if (ub) ub.addEventListener("click", async () => {
+        state = await (await fetch("/api/game/player/unlink", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })).json();
+        await refreshCraftMatches();
+        updateChrome();
+        window.ViewsModule.renderAll();
+        closeModal();
+        toast("Персонаж отвязан");
+      });
+    }
+  }
+
+  /* ==================== CO-OP MODAL ==================== */
+  async function showCoopModal() {
+    let net = { localUrl: location.origin, lanUrls: [] };
+    try { net = await (await fetch("/api/network")).json(); } catch (_) {}
+
+    openModal("Кооператив (Steam и локальная сеть)", `
+      <div class="card" style="background:var(--bg-2);margin-bottom:14px;">
+        <div style="font-weight:700;color:var(--accent);margin-bottom:6px;">Играете через Steam (без локалки / VPN)</div>
+        <p style="margin:0 0 10px;font-size:12.5px;color:var(--text-dim);">
+          У каждого друга локально работает его персонаж <code>.plr</code>, а прогресс мира (боссы и заметки) передаётся коротким кодом через чат Steam или Discord:
+        </p>
+        <div style="margin-bottom:10px;">
+          <button class="btn btn-primary btn-sm" id="btnExportShareCode">Скопировать код мира</button>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <input id="importShareCodeInp" class="form-input" placeholder="Вставьте код TC1:... от друга" />
+          <button class="btn btn-sm" id="btnImportShareCode">Применить</button>
+        </div>
+      </div>
+
+      <div class="card" style="background:var(--bg-2);margin-bottom:12px;">
+        <div style="font-weight:700;color:var(--blue);margin-bottom:6px;">Локальная сеть / Radmin VPN (живая синхронизация)</div>
+        <p style="margin:0 0 8px;font-size:12.5px;color:var(--text-dim);">
+          Друзья в одной сети просто открывают эту ссылку в браузере — боссы, заметки и сундуки хоста обновляются у всех автоматически:
+        </p>
+        ${net.lanUrls.length ? net.lanUrls.map(u => `
+          <div style="display:flex;gap:8px;margin-bottom:6px;">
+            <input class="form-input" readonly value="${esc(u)}" />
+            <button class="btn btn-primary btn-sm" data-copy-url="${esc(u)}">Копировать</button>
+          </div>
+        `).join("") : `<div class="tag">${esc(net.localUrl)}</div>`}
+      </div>
+
+      <div style="display:flex;gap:8px;">
+        <input class="form-input" readonly value="${esc(net.localUrl)}" />
+        <button class="btn btn-sm" id="btnOpenLocalBrowser">В браузере</button>
+      </div>
+    `);
+
+    document.querySelectorAll("[data-copy-url]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        navigator.clipboard?.writeText(btn.dataset.copyUrl);
+        toast("Адрес скопирован");
+      });
+    });
+    document.getElementById("btnOpenLocalBrowser").addEventListener("click", () => openExternal(net.localUrl));
+    document.getElementById("btnExportShareCode").addEventListener("click", async () => {
+      const data = await (await fetch("/api/coop/export", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ worldId: getActiveWorld().id })
+      })).json();
+      if (data.code) {
+        navigator.clipboard?.writeText(data.code);
+        toast("Код прогресса скопирован — отправьте его другу!");
+      }
+    });
+    document.getElementById("btnImportShareCode").addEventListener("click", async () => {
+      const code = document.getElementById("importShareCodeInp").value.trim();
+      if (!code) return;
+      const resp = await fetch("/api/coop/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code, worldId: getActiveWorld().id })
+      });
+      const data = await resp.json();
+      if (!resp.ok) { toast("Ошибка: " + (data.error || "неверный код")); return; }
+      state = data;
+      updateChrome();
+      window.ViewsModule.renderAll();
+      closeModal();
+      toast("Прогресс мира от друга применён!");
+    });
+  }
+
+  /* ==================== COMMAND PALETTE (CTRL+K) ==================== */
+  function setupCommandPalette() {
+    const backdrop = document.getElementById("cmdBackdrop");
+    const input = document.getElementById("cmdInput");
+    const listEl = document.getElementById("cmdResults");
+    let selectedIdx = 0;
+    let currentItems = [];
+
+    const localIdx = [];
+    for (const b of window.TERRARIA_BOSSES) {
+      localIdx.push({ title: b.name, sub: `${b.stageLabel} • ${b.en}`, tag: "Босс", run: () => { window.ViewsModule.selectBoss(b.id); switchTab("bosses"); } });
+    }
+    for (const c of window.TERRARIA_CRAFTS) {
+      localIdx.push({ title: c.name, sub: `${c.category} • ${c.en}`, tag: "Крафт", run: () => { window.ViewsModule.selectCraft(c.id); switchTab("crafts"); } });
+    }
+    for (const n of window.TERRARIA_NPCS.list) {
+      localIdx.push({ title: n.name, sub: n.role, tag: "НИП", run: () => window.WikiModule.openArticle(n.wiki) });
+    }
+    for (const p of window.TERRARIA_GUIDES.potions) {
+      localIdx.push({ title: p.name, sub: p.effect, tag: "Зелье", run: () => window.WikiModule.openArticle(p.wiki) });
+    }
+    for (const ev of window.TERRARIA_GUIDES.events) {
+      localIdx.push({ title: ev.name, sub: ev.stage, tag: "Событие", run: () => window.WikiModule.openArticle(ev.wiki) });
+    }
+
+    const openPalette = () => {
+      backdrop.classList.add("open");
+      input.value = "";
+      renderList("");
+      setTimeout(() => input.focus(), 10);
+    };
+    const closePalette = () => backdrop.classList.remove("open");
+
+    let cmdSuggestAbort = null;
+
+    const renderList = (rawQ) => {
+      const q = rawQ.trim().toLowerCase();
+      currentItems = [];
+      if (q) {
+        currentItems.push({
+          title: `Искать «${rawQ.trim()}» на Terraria Wiki`,
+          sub: "Живой поиск по официальной базе 1.4.5+",
+          tag: "Wiki • Enter",
+          run: () => { switchTab("wiki"); window.WikiModule.runSearch(rawQ.trim(), true); }
+        });
+      }
+      const hits = q
+        ? localIdx.filter(it => it.title.toLowerCase().includes(q) || (it.sub || "").toLowerCase().includes(q)).slice(0, 6)
+        : localIdx.slice(0, 8);
+      currentItems = currentItems.concat(hits);
+      selectedIdx = 0;
+      paint();
+
+      // Also pull instant 0ms suggestions from all 6,195 Terraria items + SQLite cached articles!
+      if (q.length >= 2) {
+        if (cmdSuggestAbort) cmdSuggestAbort.abort();
+        cmdSuggestAbort = new AbortController();
+        fetch(`/api/wiki/suggest?q=${encodeURIComponent(rawQ.trim())}&limit=8`, { signal: cmdSuggestAbort.signal })
+          .then(r => r.json())
+          .then(data => {
+            if (!data.results || !data.results.length) return;
+            const existing = new Set(currentItems.map(x => x.title.toLowerCase()));
+            for (const s of data.results) {
+              if (!existing.has(s.title.toLowerCase())) {
+                existing.add(s.title.toLowerCase());
+                currentItems.push({
+                  title: s.title,
+                  sub: s.snippet,
+                  tag: s.cached ? "Кэш" : "Предмет 1.4.5",
+                  run: () => window.WikiModule.openArticle(s.title, s.lang || "ru")
+                });
+              }
+            }
+            paint();
+          })
+          .catch(() => {});
+      }
+    };
+
+    const paint = () => {
+      listEl.innerHTML = currentItems.map((it, idx) => `
+        <div class="cmd-item ${idx === selectedIdx ? "selected" : ""}" data-cmd-idx="${idx}">
+          <div style="min-width:0;">
+            <div class="cmd-item-title">${esc(it.title)}</div>
+            <div class="cmd-item-sub">${esc((it.sub || "").slice(0, 80))}</div>
+          </div>
+          <span class="tag">${esc(it.tag)}</span>
+        </div>
+      `).join("");
+      listEl.querySelectorAll("[data-cmd-idx]").forEach(row => {
+        row.addEventListener("click", () => {
+          const item = currentItems[Number(row.dataset.cmdIdx)];
+          closePalette();
+          if (item) item.run();
+        });
+      });
+    };
+
+    document.getElementById("btnOpenCmdPalette").addEventListener("click", openPalette);
+    backdrop.addEventListener("click", (e) => { if (e.target === backdrop) closePalette(); });
+    input.addEventListener("input", () => renderList(input.value));
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { closePalette(); return; }
+      if (e.key === "ArrowDown") { e.preventDefault(); selectedIdx = Math.min(selectedIdx + 1, currentItems.length - 1); paint(); return; }
+      if (e.key === "ArrowUp") { e.preventDefault(); selectedIdx = Math.max(selectedIdx - 1, 0); paint(); return; }
+      if (e.key === "Enter" && currentItems[selectedIdx]) {
+        e.preventDefault();
+        const item = currentItems[selectedIdx];
+        closePalette();
+        item.run();
+      }
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        if (backdrop.classList.contains("open")) closePalette();
+        else openPalette();
+      }
+    });
+  }
+
+  /* ==================== LIVE SYNC POLLING ==================== */
+  function startCoopSync() {
+    setInterval(async () => {
+      if (document.hidden) return;
+      try {
+        const fresh = await (await fetch("/api/state")).json();
+        const freshWorld = fresh.worlds[fresh.activeWorldId];
+        if (freshWorld && freshWorld.updatedAt && freshWorld.updatedAt !== lastSyncStamp) {
+          state = fresh;
+          lastSyncStamp = freshWorld.updatedAt;
+          if (freshWorld.lastSyncNotice && freshWorld.lastSyncNotice.id !== lastNoticeId) {
+            lastNoticeId = freshWorld.lastSyncNotice.id;
+            toast(freshWorld.lastSyncNotice.message);
+          }
+          await refreshCraftMatches();
+          updateChrome();
+          window.ViewsModule.renderHome();
+          window.ViewsModule.renderBosses();
+          window.ViewsModule.renderCrafts();
+          window.ViewsModule.renderGuides();
+          if (activeTab === "inventory") window.ViewsModule.renderInventory();
+          window.WikiModule.refreshBookmarksUI();
+        }
+      } catch (_) {}
+    }, 2500);
+  }
+
+  /* ==================== 144HZ LIQUID GLASS MOTION ==================== */
+  function setupLiquidMotion() {
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    const GLARE_SEL = ".world-banner-card, .home-panel, .wiki-hero-card, .wiki-obtain-card, .build-box, .picked-craft-row, .drop-card, .build-item-btn, .boss-row, .craft-selector-card, .class-tab, .wiki-result-card";
+    const TILT_SEL = ".home-panel, .build-box, .class-tab, .drop-card, .picked-craft-row";
+    const RIPPLE_SEL = ".btn, .glass-circle-btn, .icon-btn, .gnav-circle, .chip";
+    const SPARKLE_SEL = ".boss-row-check, .tree-item-left, #btnHomeBossDone, #btnToggleBossDefeat, .btn-connect, .stage-node";
+
+    let hotCard = null;
+    let pendingX = 0;
+    let pendingY = 0;
+    let rafId = 0;
+
+    const spawnSparkles = (x, y, colors) => {
+      const palette = colors || ["#34d399", "#ffffff", "#bae6fd", "#fde68a"];
+      const count = 10;
+      for (let i = 0; i < count; i++) {
+        const dot = document.createElement("span");
+        dot.className = "sparkle-dot";
+        const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.45;
+        const dist = 24 + Math.random() * 34;
+        dot.style.left = `${x}px`;
+        dot.style.top = `${y}px`;
+        dot.style.background = palette[i % palette.length];
+        dot.style.boxShadow = `0 0 8px ${palette[i % palette.length]}`;
+        dot.style.setProperty("--sx", `${Math.round(Math.cos(ang) * dist)}px`);
+        dot.style.setProperty("--sy", `${Math.round(Math.sin(ang) * dist)}px`);
+        document.body.appendChild(dot);
+        const rm = () => dot.remove();
+        dot.addEventListener("animationend", rm, { once: true });
+        setTimeout(rm, 680);
+      }
+    };
+
+    const flushGlare = () => {
+      rafId = 0;
+      if (!hotCard || !hotCard.isConnected) return;
+      const rect = hotCard.getBoundingClientRect();
+      const relX = pendingX - rect.left;
+      const relY = pendingY - rect.top;
+      hotCard.style.setProperty("--gx", `${Math.round(relX - 170)}px`);
+      hotCard.style.setProperty("--gy", `${Math.round(relY - 170)}px`);
+
+      if (hotCard.matches && hotCard.matches(TILT_SEL) && rect.width > 0 && rect.height > 0) {
+        const nx = Math.max(-1, Math.min(1, (relX / rect.width) * 2 - 1));
+        const ny = Math.max(-1, Math.min(1, (relY / rect.height) * 2 - 1));
+        const maxDeg = rect.width > 340 ? 2.2 : 4.2;
+        hotCard.style.setProperty("--rx", `${(-ny * maxDeg).toFixed(2)}deg`);
+        hotCard.style.setProperty("--ry", `${(nx * maxDeg).toFixed(2)}deg`);
+        hotCard.classList.add("is-tilting");
+      }
+    };
+
+    const scheduleGlare = () => {
+      if (hotCard && !rafId) rafId = requestAnimationFrame(flushGlare);
+    };
+
+    const releaseCard = (card) => {
+      if (!card) return;
+      card.classList.remove("is-glare-hot", "is-tilting");
+      card.style.removeProperty("--rx");
+      card.style.removeProperty("--ry");
+    };
+
+    const clearHot = () => {
+      releaseCard(hotCard);
+      hotCard = null;
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
+    document.addEventListener("pointermove", (e) => {
+      const card = e.target && e.target.closest ? e.target.closest(GLARE_SEL) : null;
+      pendingX = e.clientX;
+      pendingY = e.clientY;
+      if (card !== hotCard) {
+        releaseCard(hotCard);
+        hotCard = card;
+        if (hotCard) {
+          flushGlare();
+          hotCard.classList.add("is-glare-hot");
+        }
+        return;
+      }
+      scheduleGlare();
+    }, { passive: true });
+
+    document.addEventListener("pointerleave", clearHot, { passive: true });
+    window.addEventListener("scroll", scheduleGlare, { passive: true, capture: true });
+    window.addEventListener("resize", scheduleGlare, { passive: true });
+
+    // Re-sync glare coordinates smoothly whenever the left sidebar expands/collapses
+    const mainEl = document.getElementById("mainContent");
+    if (mainEl && typeof ResizeObserver !== "undefined") {
+      new ResizeObserver(scheduleGlare).observe(mainEl);
+    }
+    const sidebarEl = document.getElementById("sidebar");
+    if (sidebarEl) {
+      sidebarEl.addEventListener("transitionend", scheduleGlare, { passive: true });
+    }
+
+    // Bold GPU click ripple wave + celebration sparkles on key actions
+    document.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      const target = e.target;
+      if (target && target.closest && target.closest(SPARKLE_SEL)) {
+        spawnSparkles(e.clientX, e.clientY);
+      }
+      const btn = target && target.closest ? target.closest(RIPPLE_SEL) : null;
+      if (!btn || btn.disabled) return;
+      const rect = btn.getBoundingClientRect();
+      const size = Math.max(rect.width, rect.height, 48);
+      const rip = document.createElement("span");
+      rip.className = "glass-ripple";
+      rip.style.width = `${size}px`;
+      rip.style.height = `${size}px`;
+      rip.style.left = `${e.clientX - rect.left}px`;
+      rip.style.top = `${e.clientY - rect.top}px`;
+      btn.appendChild(rip);
+      const cleanup = () => rip.remove();
+      rip.addEventListener("animationend", cleanup, { once: true });
+      setTimeout(cleanup, 600);
+    }, { passive: true });
+  }
+
+  /* ==================== 144HZ SNOWFALL ENGINE ==================== */
+  function setupSnowfall() {
+    const canvas = document.getElementById("snowCanvas");
+    if (!canvas) return null;
+    const ctx = canvas.getContext("2d", { alpha: true });
+    if (!ctx) return null;
+
+    // Pre-render soft radial + crisp crystal flake stamps once -> fast GPU drawImage at 144Hz!
+    const makeStamp = (size, coreAlpha, crystal = false) => {
+      const c = document.createElement("canvas");
+      c.width = size;
+      c.height = size;
+      const g = c.getContext("2d");
+      const r = size * 0.5;
+      const grad = g.createRadialGradient(r, r, 0, r, r, r);
+      grad.addColorStop(0, `rgba(255, 255, 255, ${coreAlpha})`);
+      grad.addColorStop(0.42, `rgba(232, 242, 255, ${coreAlpha * 0.55})`);
+      grad.addColorStop(1, "rgba(220, 236, 255, 0)");
+      g.fillStyle = grad;
+      g.fillRect(0, 0, size, size);
+      if (crystal) {
+        g.strokeStyle = `rgba(255, 255, 255, ${Math.min(0.9, coreAlpha * 1.15)})`;
+        g.lineWidth = 1.1;
+        g.lineCap = "round";
+        for (let k = 0; k < 3; k++) {
+          const ang = (k * Math.PI) / 3;
+          const dx = Math.cos(ang) * (r * 0.72);
+          const dy = Math.sin(ang) * (r * 0.72);
+          g.beginPath();
+          g.moveTo(r - dx, r - dy);
+          g.lineTo(r + dx, r + dy);
+          g.stroke();
+        }
+      }
+      return c;
+    };
+    const stamps = [
+      makeStamp(10, 0.36, false),
+      makeStamp(14, 0.52, false),
+      makeStamp(20, 0.68, false),
+      makeStamp(22, 0.76, true)
+    ];
+
+    let w = 0, h = 0, dpr = 1;
+    const COUNT = 96;
+    const flakes = [];
+    let running = false;
+    let rafId = 0;
+    let lastTs = 0;
+    let clock = 0;
+    let windTarget = 0;
+    let windCurrent = 0;
+    let lastMouseX = null;
+
+    document.addEventListener("pointermove", (e) => {
+      if (lastMouseX !== null) {
+        const dx = e.clientX - lastMouseX;
+        windTarget = Math.max(-75, Math.min(75, windTarget + dx * 0.45));
+      }
+      lastMouseX = e.clientX;
+    }, { passive: true });
+
+    const resetFlake = (f, randomY) => {
+      const layer = f.layer;
+      f.x = Math.random() * (w + 40) - 20;
+      f.y = randomY ? Math.random() * h : -14 - Math.random() * 40;
+      const isCrystal = layer === 2 && Math.random() > 0.55;
+      f.size = layer === 0 ? 4.5 + Math.random() * 2.5 : (layer === 1 ? 7.5 + Math.random() * 3.5 : (isCrystal ? 12 + Math.random() * 4 : 10 + Math.random() * 4.5));
+      f.vy = layer === 0 ? 20 + Math.random() * 14 : (layer === 1 ? 32 + Math.random() * 20 : 46 + Math.random() * 24);
+      f.vx = (layer === 0 ? 5 : (layer === 1 ? 9 : 14)) + Math.random() * 7;
+      f.amp = layer === 0 ? 9 + Math.random() * 8 : (layer === 1 ? 16 + Math.random() * 12 : 24 + Math.random() * 16);
+      f.freq = 0.5 + Math.random() * 0.8;
+      f.phase = Math.random() * Math.PI * 2;
+      f.windFactor = layer === 0 ? 0.35 : (layer === 1 ? 0.75 : 1.25);
+      f.stamp = isCrystal ? stamps[3] : stamps[layer];
+    };
+
+    const resize = () => {
+      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      w = window.innerWidth;
+      h = window.innerHeight;
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (!flakes.length) {
+        for (let i = 0; i < COUNT; i++) {
+          const layer = i < 46 ? 0 : (i < 76 ? 1 : 2);
+          const f = { layer };
+          resetFlake(f, true);
+          flakes.push(f);
+        }
+      }
+    };
+
+    const tick = (ts) => {
+      if (!running) { rafId = 0; return; }
+      if (document.hidden) {
+        lastTs = ts;
+        rafId = requestAnimationFrame(tick);
+        return;
+      }
+      const dt = lastTs ? Math.min((ts - lastTs) * 0.001, 0.05) : 0.007;
+      lastTs = ts;
+      clock += dt;
+
+      // Smoothly decay mouse breeze toward calm
+      windCurrent += (windTarget - windCurrent) * Math.min(1, dt * 6);
+      windTarget *= Math.pow(0.18, dt);
+
+      ctx.clearRect(0, 0, w, h);
+      const bottomLimit = h - 8;
+      for (let i = 0; i < flakes.length; i++) {
+        const f = flakes[i];
+        f.y += f.vy * dt;
+        f.x += (f.vx + windCurrent * f.windFactor + Math.sin(clock * f.freq + f.phase) * f.amp) * dt;
+        if (f.y > bottomLimit) {
+          resetFlake(f, false);
+        } else if (f.x > w + 24) {
+          f.x = -20;
+        } else if (f.x < -24) {
+          f.x = w + 20;
+        }
+        const half = f.size * 0.5;
+        ctx.drawImage(f.stamp, f.x - half, f.y - half, f.size, f.size);
+      }
+      rafId = requestAnimationFrame(tick);
+    };
+
+    const start = () => {
+      if (running) return;
+      running = true;
+      lastTs = 0;
+      if (!rafId) rafId = requestAnimationFrame(tick);
+    };
+
+    const stop = () => {
+      running = false;
+      if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+      ctx.clearRect(0, 0, w, h);
+    };
+
+    const makeFrostCorner = (w, h, side, seed) => {
+      const c = document.createElement("canvas");
+      c.width = w;
+      c.height = h;
+      const g = c.getContext("2d");
+      if (!g) return "";
+
+      // Seeded deterministic PRNG (mulberry32)
+      let a = seed >>> 0;
+      const rnd = () => {
+        a |= 0; a = (a + 0x6D2B79F5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+
+      const isRight = side === "right";
+      const ox = isRight ? w : 0;
+      const oy = isRight ? 0 : h;
+
+      // 1. Soft frosty corner haze
+      const haze = g.createRadialGradient(ox, oy, 2, ox, oy, Math.max(w, h) * 0.88);
+      haze.addColorStop(0, isRight ? "rgba(224, 240, 255, 0.28)" : "rgba(215, 234, 255, 0.2)");
+      haze.addColorStop(0.32, isRight ? "rgba(205, 228, 255, 0.11)" : "rgba(200, 224, 255, 0.08)");
+      haze.addColorStop(0.68, "rgba(190, 220, 255, 0.025)");
+      haze.addColorStop(1, "rgba(190, 220, 255, 0)");
+      g.fillStyle = haze;
+      g.fillRect(0, 0, w, h);
+
+      // Helper: draw crystalline dendritic ice needle with tiny frost branches
+      const drawCrystal = (x0, y0, ang, len, alpha, lw, depth) => {
+        const x1 = x0 + Math.cos(ang) * len;
+        const y1 = y0 + Math.sin(ang) * len;
+        const grad = g.createLinearGradient(x0, y0, x1, y1);
+        grad.addColorStop(0, `rgba(242, 250, 255, ${alpha})`);
+        grad.addColorStop(0.65, `rgba(216, 236, 255, ${alpha * 0.52})`);
+        grad.addColorStop(1, "rgba(210, 232, 255, 0)");
+        g.strokeStyle = grad;
+        g.lineWidth = lw;
+        g.beginPath();
+        g.moveTo(x0, y0);
+        g.lineTo(x1, y1);
+        g.stroke();
+
+        if (depth > 0 && len > 11) {
+          const branches = 2 + (rnd() > 0.45 ? 1 : 0);
+          for (let b = 0; b < branches; b++) {
+            const frac = 0.22 + rnd() * 0.56;
+            const bx = x0 + (x1 - x0) * frac;
+            const by = y0 + (y1 - y0) * frac;
+            const sign = (b % 2 === 0 ? 1 : -1) * (rnd() > 0.25 ? 1 : -1);
+            const bang = ang + sign * (0.48 + rnd() * 0.42);
+            drawCrystal(bx, by, bang, len * (0.34 + rnd() * 0.28), alpha * 0.72, lw * 0.72, depth - 1);
+          }
+        }
+      };
+
+      // 2. Branching frost needles along the corner & adjacent edges
+      const needleCount = isRight ? 46 : 34;
+      for (let i = 0; i < needleCount; i++) {
+        let sx, sy, ang;
+        const mode = rnd();
+        if (mode < 0.52) {
+          // Radiate from outer corner
+          sx = ox + (isRight ? -rnd() * 26 : rnd() * 22);
+          sy = oy + (isRight ? rnd() * 28 : -rnd() * 24);
+          ang = isRight
+            ? Math.PI * (0.58 + rnd() * 0.44)
+            : -Math.PI * (0.04 + rnd() * 0.44);
+        } else if (mode < 0.8) {
+          // Along vertical side edge
+          sx = isRight ? w - rnd() * 4 : rnd() * 4;
+          sy = isRight ? rnd() * h * 0.92 : h - rnd() * h * 0.88;
+          ang = isRight
+            ? Math.PI * (0.72 + rnd() * 0.56)
+            : (rnd() - 0.5) * Math.PI * 0.75;
+        } else {
+          // Along top (right corner) or bottom (left corner) edge
+          sx = isRight ? w - rnd() * w * 0.78 : rnd() * w * 0.72;
+          sy = isRight ? rnd() * 4 : h - rnd() * 4;
+          ang = isRight
+            ? Math.PI * (0.25 + rnd() * 0.55)
+            : -Math.PI * (0.2 + rnd() * 0.55);
+        }
+        const len = (isRight ? 26 : 20) + rnd() * (isRight ? 76 : 56);
+        const alpha = (isRight ? 0.18 : 0.14) + rnd() * (isRight ? 0.34 : 0.26);
+        const lw = 0.45 + rnd() * 0.75;
+        drawCrystal(sx, sy, ang, len, alpha, lw, rnd() > 0.35 ? 1 : 0);
+      }
+
+      // 3. Fine sparkling hoarfrost powder / rime dust
+      const dustCount = isRight ? 520 : 340;
+      for (let i = 0; i < dustCount; i++) {
+        const u = Math.pow(rnd(), 1.9);
+        const v = Math.pow(rnd(), 1.7);
+        const px = isRight ? w - u * w * 0.96 : u * w * 0.94;
+        const py = isRight ? v * h * 0.96 : h - v * h * 0.94;
+        const dist = Math.hypot((px - ox) / w, (py - oy) / h);
+        const fade = Math.max(0, 1 - dist * 1.12);
+        if (fade <= 0.02) continue;
+        const r = 0.45 + rnd() * 1.25;
+        const al = fade * (0.14 + rnd() * 0.52);
+        g.fillStyle = rnd() > 0.25 ? `rgba(244, 250, 255, ${al})` : `rgba(195, 225, 255, ${al})`;
+        g.fillRect(px, py, r, r);
+      }
+
+      return `url("${c.toDataURL("image/png")}")`;
+    };
+
+    const makeFrostTopCrust = () => {
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 12" preserveAspectRatio="none"><defs><linearGradient id="ft" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#ffffff" stop-opacity="0.88"/><stop offset="48%" stop-color="#dcedff" stop-opacity="0.58"/><stop offset="82%" stop-color="#bfd9f8" stop-opacity="0.18"/><stop offset="100%" stop-color="#bfd9f8" stop-opacity="0"/></linearGradient></defs><path d="M10,0 L590,0 C584,4 570,6 552,4 C532,2 512,8 486,5 C460,2 436,9 406,5 C378,2 354,8 326,5 C296,2 272,9 242,5 C214,2 190,8 160,5 C132,2 106,9 78,5 C52,2 30,6 10,0 Z" fill="url(#ft)"/></svg>`;
+      return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+    };
+
+    const rootStyle = document.documentElement.style;
+    rootStyle.setProperty("--frost-right", makeFrostCorner(220, 150, "right", 14507));
+    rootStyle.setProperty("--frost-left", makeFrostCorner(175, 125, "left", 98231));
+    rootStyle.setProperty("--frost-top", makeFrostTopCrust());
+
+    resize();
+    window.addEventListener("resize", resize, { passive: true });
+    return {
+      setEnabled(on) { if (on) start(); else stop(); },
+      getCount: () => flakes.length
+    };
+  }
+
+  /* ==================== BOOT ==================== */
+  async function init() {
+    hydrateIcons();
+    document.documentElement.setAttribute("data-theme", "glass");
+
+    await fetchState();
+    updateChrome();
+
+    window.WikiModule.renderShell();
+    window.ViewsModule.renderAll();
+    setupCommandPalette();
+    setupLiquidMotion();
+    snowController = setupSnowfall();
+    let savedSnow = true;
+    try { savedSnow = localStorage.getItem("tc_snow") !== "0"; } catch (_) {}
+    setSnowEnabled(savedSnow);
+    startCoopSync();
+
+    document.getElementById("brandLogo").addEventListener("click", () => switchTab("home"));
+    document.querySelectorAll(".gnav-item").forEach(btn => {
+      btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+    });
+
+    document.getElementById("mainContent").addEventListener("click", (e) => {
+      const wikiBtn = e.target.closest("[data-open-wiki]");
+      if (wikiBtn) {
+        e.stopPropagation();
+        window.WikiModule.openArticle(wikiBtn.dataset.openWiki, wikiBtn.dataset.wikiLang || null);
+      }
+    });
+
+    document.getElementById("btnSettings").addEventListener("click", showSettingsModal);
+    document.getElementById("modalClose").addEventListener("click", closeModal);
+    document.getElementById("modalBackdrop").addEventListener("click", (e) => { if (e.target === e.currentTarget) closeModal(); });
+  }
+
+  document.addEventListener("DOMContentLoaded", init);
+
+  return {
+    getState,
+    getLang,
+    getActiveWorld,
+    getAutoCraftMatches,
+    saveStatePatch,
+    switchTab,
+    cycleDifficulty,
+    toggleEvil,
+    toggleBoss,
+    toggleCraftNodes,
+    clearCraftNodes,
+    openExternal,
+    showSyncHubModal,
+    showCoopModal,
+    showSettingsModal,
+    syncLinkedWorldNow,
+    syncLinkedPlayerNow,
+    toast
+  };
+})();

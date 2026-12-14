@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="glass">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="referrer" content="no-referrer" />
+  <title>Terraria Companion — Помощник 1.4.5+</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Comfortaa:wght@300;400;500;600;700&family=Hubballi&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div class="app-frame" id="appFrame">
+    <!-- Top Header Bar (matches Figma frame) -->
+    <header class="app-header">
+      <div class="snow-cap-wrap">
+        <span class="top-snow-cap" aria-hidden="true">
+          <svg viewBox="0 0 240 12" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+            <defs><linearGradient id="capG1" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#ffffff" stop-opacity="0.96"/><stop offset="65%" stop-color="#dfeeff" stop-opacity="0.92"/><stop offset="100%" stop-color="#bdd8f6" stop-opacity="0.72"/></linearGradient></defs>
+            <path d="M12,12 C22,5 36,7 50,4 C68,1 82,7 104,5 C124,3 142,8 164,4 C186,1 206,5 228,12 Z" fill="url(#capG1)"/>
+          </svg>
+        </span>
+        <button class="glass-brand" id="brandLogo" title="На главную">
+          <span class="brand-icon-box">
+            <img class="t-sprite" src="/api/wiki/img?url=https%3A%2F%2Fterraria.wiki.gg%2Fimages%2FTree.png" width="28" height="28" alt="Terraria" />
+          </span>
+          <span class="brand-name-stack">
+            <span>Terraria</span>
+            <span>Companion</span>
+          </span>
+        </button>
+      </div>
+
+      <div class="header-center">
+        <div class="snow-cap-wrap snow-cap-search">
+          <span class="top-snow-cap" aria-hidden="true">
+            <svg viewBox="0 0 460 12" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+              <defs><linearGradient id="capG2" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#ffffff" stop-opacity="0.97"/><stop offset="65%" stop-color="#e2f0ff" stop-opacity="0.94"/><stop offset="100%" stop-color="#bed9f7" stop-opacity="0.75"/></linearGradient></defs>
+              <path d="M16,12 C26,4 42,6 58,4 C76,2 90,7 112,5 C132,3 148,1 170,4 C190,7 212,2 236,5 C258,8 278,2 302,5 C324,8 346,1 372,4 C394,7 414,3 432,6 C439,7 444,9 448,12 Z" fill="url(#capG2)"/>
+            </svg>
+          </span>
+          <button class="glass-search-bar" id="btnOpenCmdPalette" title="Быстрый поиск (Ctrl+K)">
+            <span class="ui-ico" data-ico="search"></span>
+            <span class="glass-search-placeholder">Быстрый поиск..</span>
+            <kbd class="glass-kbd">Ctrl K</kbd>
+          </button>
+        </div>
+      </div>
+
+      <div class="header-right">
+        <button class="glass-circle-btn" id="btnSettings" title="Настройки приложения"></button>
+      </div>
+    </header>
+
+    <div class="header-divider"></div>
+
+    <!-- Body: Floating Hover-Expanding Glass Sidebar + Flex-Squeezing Content -->
+    <div class="app-body">
+      <aside class="glass-sidebar" id="sidebar" aria-label="Навигация">
+        <nav class="glass-nav" id="navList">
+          <button class="gnav-item active" data-tab="home" title="Главная">
+            <span class="gnav-circle" data-ico="home"></span>
+            <span class="gnav-label">Главная</span>
+          </button>
+          <button class="gnav-item" data-tab="bosses" title="Боссы и прогресс">
+            <span class="gnav-circle" data-ico="chart"></span>
+            <span class="gnav-label">Боссы</span>
+            <span class="gnav-badge num" id="badgeBosses">0/18</span>
+          </button>
+          <button class="gnav-item" data-tab="builds" title="Сборки по классам">
+            <span class="gnav-circle" data-ico="shieldSword"></span>
+            <span class="gnav-label">Сборки</span>
+          </button>
+          <button class="gnav-item" data-tab="inventory" title="Сундуки и инвентарь">
+            <span class="gnav-circle" data-ico="briefcase"></span>
+            <span class="gnav-label">Инвентарь</span>
+          </button>
+          <button class="gnav-item" data-tab="wiki" title="Terraria Wiki">
+            <span class="gnav-circle" data-ico="book"></span>
+            <span class="gnav-label">Вики</span>
+          </button>
+          <button class="gnav-item" data-tab="crafts" title="Деревья крафтов">
+            <span class="gnav-circle" data-ico="tree"></span>
+            <span class="gnav-label">Крафты</span>
+          </button>
+          <button class="gnav-item" data-tab="npcs" title="НИПы и пилоны">
+            <span class="gnav-circle" data-ico="user"></span>
+            <span class="gnav-label">НИПы и пилоны</span>
+          </button>
+          <button class="gnav-item" data-tab="guides" title="Зелья, Мерцание и гайды">
+            <span class="gnav-circle" data-ico="potion"></span>
+            <span class="gnav-label">Зелья и гайды</span>
+          </button>
+        </nav>
+      </aside>
+
+      <!-- Main Content (smoothly compresses as sidebar expands on hover!) -->
+      <main class="content" id="mainContent">
+        <section class="tab-view active" id="view-home"></section>
+        <section class="tab-view" id="view-bosses"></section>
+        <section class="tab-view" id="view-builds"></section>
+        <section class="tab-view" id="view-inventory"></section>
+        <section class="tab-view" id="view-wiki"></section>
+        <section class="tab-view" id="view-crafts"></section>
+        <section class="tab-view" id="view-npcs"></section>
+        <section class="tab-view" id="view-guides"></section>
+      </main>
+    </div>
+  </div>
+
+  <!-- 144Hz Falling Snow & Sculpted White Bottom Snowdrifts -->
+  <canvas id="snowCanvas" class="snow-canvas" aria-hidden="true"></canvas>
+  <div id="snowDrifts" class="snow-drifts" aria-hidden="true">
+    <svg viewBox="0 0 1440 52" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="snowGradBack" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#dce9f8" stop-opacity="0.82"/>
+          <stop offset="55%" stop-color="#b7cee8" stop-opacity="0.72"/>
+          <stop offset="100%" stop-color="#8fa9c7" stop-opacity="0.75"/>
+        </linearGradient>
+        <linearGradient id="snowGradMid" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#f3f8ff" stop-opacity="0.94"/>
+          <stop offset="55%" stop-color="#d7e6f7" stop-opacity="0.92"/>
+          <stop offset="100%" stop-color="#b8cfe8" stop-opacity="0.92"/>
+        </linearGradient>
+        <linearGradient id="snowGradFront" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#ffffff" stop-opacity="1"/>
+          <stop offset="58%" stop-color="#f2f7ff" stop-opacity="0.98"/>
+          <stop offset="100%" stop-color="#d6e5f6" stop-opacity="0.98"/>
+        </linearGradient>
+        <linearGradient id="snowShadowRidge" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stop-color="#9cb7d6" stop-opacity="0.35"/>
+          <stop offset="35%" stop-color="#8aa8cc" stop-opacity="0.18"/>
+          <stop offset="70%" stop-color="#9cb7d6" stop-opacity="0.38"/>
+          <stop offset="100%" stop-color="#8aa8cc" stop-opacity="0.22"/>
+        </linearGradient>
+      </defs>
+      <!-- Far sculpted snowbank -->
+      <path d="M0,34 C85,14 195,12 295,28 C395,43 490,11 610,16 C725,21 790,37 915,20 C1030,5 1135,13 1235,28 C1315,39 1385,18 1440,22 L1440,52 L0,52 Z" fill="url(#snowGradBack)"/>
+      <!-- Middle sculpted snowbank -->
+      <path d="M0,40 C125,22 225,40 355,24 C475,9 585,36 720,25 C845,15 955,40 1095,22 C1210,8 1330,36 1440,26 L1440,52 L0,52 Z" fill="url(#snowGradMid)"/>
+      <path d="M0,40 C125,22 225,40 355,24 C475,9 585,36 720,25 C845,15 955,40 1095,22 C1210,8 1330,36 1440,26" fill="none" stroke="rgba(255,255,255,0.72)" stroke-width="1.3"/>
+      <!-- Soft shadow dip under front crest for 3D relief -->
+      <path d="M0,44 C95,31 185,45 305,34 C435,22 545,45 685,33 C820,21 940,46 1085,34 C1215,23 1340,44 1440,33 L1440,52 L0,52 Z" fill="url(#snowShadowRidge)" transform="translate(0,-3)"/>
+      <!-- Foreground crisp pure-white snowbank -->
+      <path d="M0,44 C95,31 185,45 305,34 C435,22 545,45 685,33 C820,21 940,46 1085,34 C1215,23 1340,44 1440,33 L1440,52 L0,52 Z" fill="url(#snowGradFront)"/>
+      <path d="M0,44 C95,31 185,45 305,34 C435,22 545,45 685,33 C820,21 940,46 1085,34 C1215,23 1340,44 1440,33" fill="none" stroke="#ffffff" stroke-width="1.8" opacity="0.95"/>
+    </svg>
+  </div>
+
+  <!-- Command Palette (Ctrl+K) -->
+  <div class="cmd-backdrop" id="cmdBackdrop">
+    <div class="cmd-dialog">
+      <div class="cmd-input-row">
+        <span class="ui-ico" data-ico="search" style="color:var(--accent);"></span>
+        <input id="cmdInput" class="cmd-input" type="text" placeholder="Поиск предмета, босса, НИПа или статьи Terraria Wiki..." autocomplete="off" />
+        <kbd class="glass-kbd">Esc</kbd>
+      </div>
+      <div class="cmd-results" id="cmdResults"></div>
+    </div>
+  </div>
+
+  <!-- Modal Container -->
+  <div class="modal-backdrop" id="modalBackdrop">
+    <div class="modal-card" id="modalCard">
+      <div class="modal-header">
+        <h3 id="modalTitle">Заголовок</h3>
+        <button class="icon-btn" id="modalClose"></button>
+      </div>
+      <div class="modal-body" id="modalBody"></div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <!-- 144Hz GPU-accelerated Hover Tooltip for Inventory & Chests -->
+  <div class="inv-tooltip" id="invTooltip" aria-hidden="true"></div>
+
+  <!-- Data Modules -->
+  <script src="/js/data/bosses.js"></script>
+  <script src="/js/data/crafts.js"></script>
+  <script src="/js/data/builds.js"></script>
+  <script src="/js/data/npcs.js"></script>
+  <script src="/js/data/guides.js"></script>
+
+  <!-- Core Modules -->
+  <script src="/js/icons.js"></script>
+  <script src="/js/wiki.js"></script>
+  <script src="/js/views.js"></script>
+  <script src="/js/app.js"></script>
+</body>
+</html>
