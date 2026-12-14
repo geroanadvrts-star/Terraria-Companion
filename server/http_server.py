@@ -358,11 +358,23 @@ class CompanionServer:
                 act = sess.get("active")
                 if act and act.get("path"):
                     msig = (str(act["path"]), int(act.get("mtime") or 0))
+                    auto_on = bool(state.get("autoDetectWorld", True))
+                    act_plr = act.get("playerPath")
+
                     if last_seen_map is None:
                         last_seen_map = msig
+                        # On startup, if Terraria is already running and no player is linked yet, auto-link active .plr
+                        if auto_on and sess.get("terrariaRunning") and not state.get("linkedPlayerPath") and act_plr and Path(act_plr).is_file():
+                            try:
+                                parsed_plr = parse_player_file(act_plr)
+                                self.state_store.apply_player_sync(parsed_plr)
+                                pst = Path(act_plr).stat()
+                                last_seen_player = (str(Path(act_plr)), pst.st_mtime, pst.st_size)
+                            except Exception:
+                                pass
                     elif msig != last_seen_map:
                         last_seen_map = msig
-                        if state.get("autoDetectWorld", True):
+                        if auto_on:
                             local_parsed = None
                             lwp = act.get("localWorldPath")
                             if lwp and Path(lwp).is_file():
@@ -376,6 +388,17 @@ class CompanionServer:
                                 local_world_parsed=local_parsed,
                                 is_auto=True,
                             )
+                            # Also auto-link/switch active .plr character owning this .map
+                            if act_plr and Path(act_plr).is_file():
+                                cur_plr = str(state.get("linkedPlayerPath") or "").lower()
+                                if cur_plr != str(act_plr).lower():
+                                    try:
+                                        parsed_plr = parse_player_file(act_plr)
+                                        self.state_store.apply_player_sync(parsed_plr)
+                                        pst = Path(act_plr).stat()
+                                        last_seen_player = (str(Path(act_plr)), pst.st_mtime, pst.st_size)
+                                    except Exception:
+                                        pass
             except Exception:
                 pass
 
@@ -742,6 +765,7 @@ class CompanionServer:
                         wname = str(body.get("worldName") or "").strip()
                         wid = body.get("worldId")
                         lwp = body.get("localWorldPath")
+                        plr_path = body.get("playerPath")
                         local_parsed = None
                         if lwp and Path(str(lwp)).is_file():
                             local_parsed = parse_world_file(str(lwp))
@@ -751,6 +775,12 @@ class CompanionServer:
                             local_world_parsed=local_parsed,
                             is_auto=False,
                         )
+                        if plr_path and Path(str(plr_path)).is_file():
+                            try:
+                                parsed_plr = parse_player_file(str(plr_path))
+                                updated = server_ref.state_store.apply_player_sync(parsed_plr)
+                            except Exception:
+                                pass
                         self._send_json(updated)
                         return
 

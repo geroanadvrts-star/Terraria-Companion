@@ -133,19 +133,25 @@ window.App = (() => {
         body: JSON.stringify({
           worldName: entry.worldName,
           worldId: entry.worldId,
-          localWorldPath: entry.localWorldPath || null
+          localWorldPath: entry.localWorldPath || null,
+          playerPath: entry.playerPath || null
         })
       });
       const data = await resp.json();
       if (!resp.ok) throw new Error(data.error || "Ошибка переключения");
       state = data;
       const w = getActiveWorld();
+      const pName = state.playerMeta && state.playerMeta.name;
       lastSyncStamp = w.updatedAt || 0;
       if (w.lastSyncNotice && w.lastSyncNotice.id) lastNoticeId = w.lastSyncNotice.id;
       await refreshCraftMatches();
       updateChrome();
       window.ViewsModule.renderAll();
-      toast(`Активный мир: «${w.name}»`);
+      toast(
+        entry.isRemoteCoop
+          ? `Мир друга «${w.name}»${pName ? ` • персонаж ${pName} привязан` : ""}`
+          : `Активный мир: «${w.name}»${pName ? ` • ${pName}` : ""}`
+      );
     } catch (err) {
       toast("Ошибка: " + err.message);
     }
@@ -185,10 +191,20 @@ window.App = (() => {
                 <span class="tag num">${fmtDate(w.mtime)}</span>
               </div>
             </div>
-            <button class="btn btn-sm ${isCurrent ? "" : "btn-primary"}" data-pick-detected="${idx}">${isCurrent ? "Активен" : "Открыть"}</button>
+            <button class="btn btn-sm ${isCurrent ? "" : "btn-primary"}" data-pick-detected="${idx}">
+              ${isCurrent ? "Активен" : (w.isLocalWorld ? "Выбрать .wld" : "Выбрать + .plr")}
+            </button>
           </div>
         `;
       }).join("") : `<div class="tag">Файлы .map пока не найдены. Зайдите в любой мир в Terraria и привяжите персонажа .plr.</div>`}
+
+      <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--glass-border);display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;">
+        <span style="font-size:11.5px;color:var(--text-dim);">Для мира друга боссы синхронизируются через «Кооператив».</span>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn btn-sm" id="btnDetOpenPlr">Персонаж (.plr)</button>
+          <button class="btn btn-sm btn-primary" id="btnDetOpenCoop">Кооператив</button>
+        </div>
+      </div>
     `);
 
     const toggleAuto = document.getElementById("btnModalAutoDetect");
@@ -200,6 +216,10 @@ window.App = (() => {
         toast(!autoOn ? "Автопереключение миров включено" : "Автопереключение миров выключено");
       });
     }
+    const openPlrBtn = document.getElementById("btnDetOpenPlr");
+    if (openPlrBtn) openPlrBtn.addEventListener("click", () => showSyncHubModal("player"));
+    const openCoopBtn = document.getElementById("btnDetOpenCoop");
+    if (openCoopBtn) openCoopBtn.addEventListener("click", showCoopModal);
     document.querySelectorAll("[data-pick-detected]").forEach(btn => {
       btn.addEventListener("click", async () => {
         const entry = recent[Number(btn.dataset.pickDetected)];
@@ -1007,6 +1027,20 @@ window.App = (() => {
         <p style="margin-top:0;font-size:12.5px;color:var(--text-dim);">
           Чтение файла мира <code>.wld</code> (безопасно, только чтение). Автоматически обновляет всех боссов, сложность, зло, руды и сундуки мира каждые 2–3 секунды.
         </p>
+        ${currentWorld.isRemoteCoop && !currentWorld.linkedSavePath ? `
+          <div class="save-world-item" style="flex-direction:column;align-items:stretch;gap:8px;border-color:rgba(167,139,250,0.45);background:rgba(167,139,250,0.08);margin-bottom:10px;">
+            <div style="font-size:12.5px;color:#fff;">
+              <strong>«${esc(currentWorld.name)}» — это мир друга по Steam</strong>
+            </div>
+            <div style="font-size:12px;color:var(--text-dim);">
+              Его файла <code>.wld</code> нет на вашем ПК (он лежит у хоста). Вы можете привязать своего персонажа <code>.plr</code> для инвентаря и рецептов, а боссов мира получить от друга через «Кооператив».
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button class="btn btn-sm btn-primary" id="btnHubJumpPlayer">Перейти к персонажу (.plr)</button>
+              <button class="btn btn-sm" id="btnHubJumpCoop">Открыть «Кооператив»</button>
+            </div>
+          </div>
+        ` : ""}
         ${currentWorld.linkedSavePath ? `
           <div class="save-world-item linked">
             <div style="font-size:12px;overflow:hidden;text-overflow:ellipsis;"><strong>Привязан:</strong> ${esc(currentWorld.linkedSavePath)}</div>
@@ -1068,6 +1102,10 @@ window.App = (() => {
         const p = body.querySelector("#customWldPath").value.trim().replace(/^"|"$/g, "");
         if (p) doLinkWorld(p);
       });
+      const jp = body.querySelector("#btnHubJumpPlayer");
+      if (jp) jp.addEventListener("click", () => showSyncHubModal("player"));
+      const jc = body.querySelector("#btnHubJumpCoop");
+      if (jc) jc.addEventListener("click", showCoopModal);
       const sb = body.querySelector("#btnHubSyncWorld");
       if (sb) sb.addEventListener("click", async () => { await syncLinkedWorldNow(); closeModal(); });
       const ub = body.querySelector("#btnHubUnlinkWorld");

@@ -155,6 +155,12 @@ window.ViewsModule = (() => {
       (curWid && detAct.worldId && curWid !== detAct.worldId) ||
       (!curWid && (world.name || "").toLowerCase() !== detAct.worldName.toLowerCase())
     ));
+    const isRemoteWorld = !world.linkedSavePath && !!(world.isRemoteCoop || (detAct && detAct.isRemoteCoop && !detDiffers));
+    const syncBtnLabel = world.linkedSavePath
+      ? "Синхронизирован"
+      : (isRemoteWorld
+          ? (s.linkedPlayerPath && pMeta && pMeta.name ? `Персонаж: ${pMeta.name}` : "Подключить .plr")
+          : "Подключить");
 
     el.innerHTML = `
       <div class="home-stack">
@@ -166,22 +172,27 @@ window.ViewsModule = (() => {
               <button class="world-badge-pill diff-${diff}" id="homePillDiff" title="Нажмите, чтобы сменить сложность">${diffLabels[diff]}</button>
               <button class="world-badge-pill evil-${evil}" id="homePillEvil" title="Нажмите, чтобы сменить Зло мира">${evilLabels[evil]}</button>
               ${meta ? `<span class="tag">${meta.hardMode ? "Хардмод" : "Дохардмод"}</span>` : ""}
+              ${isRemoteWorld ? `<span class="tag tag-purple" title="Файл .wld лежит на ПК у хоста — боссы синхронизируются через «Кооператив», а инвентарь из .plr">Мир друга (Steam)</span>` : ""}
             </div>
             <div class="world-banner-actions">
-              <button class="btn btn-connect" id="dashBtnSync">${world.linkedSavePath ? "Синхронизирован" : "Подключить"}</button>
+              <button class="btn btn-connect" id="dashBtnSync">${esc(syncBtnLabel)}</button>
               <button class="btn" id="dashBtnBackup" title="Сделать бэкап .wld и .plr">${window.Icons.svg("save")} Бэкап</button>
-              <button class="btn" id="dashBtnCoop">Кооператив</button>
+              <button class="btn ${isRemoteWorld ? "btn-primary" : ""}" id="dashBtnCoop" title="${isRemoteWorld ? "Получить боссов и прогресс мира друга (код TC1 или LAN)" : "Кооператив (Steam / LAN)"}">Кооператив</button>
             </div>
           </div>
 
           <div class="world-banner-meta">
             <span>Прогресс боссов: <strong class="num" style="color:#fff;">${doneCount} / ${bosses.length} (${pct}%)</strong>${meta && meta.ores && meta.ores.length ? ` • Руды: ${esc(meta.ores.join(", "))}` : ""}</span>
             <span style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              ${sess.terrariaRunning
-                ? `<span style="color:var(--accent-bright);">● Terraria запущена${detAct ? ` • «${esc(detAct.worldName)}»` : ""}</span>`
-                : (world.linkedSavePath
-                    ? `<span style="color:var(--accent-bright);">● Автосинк .wld активен</span>`
-                    : (detAct ? `<span>Последний мир: «${esc(detAct.worldName)}»</span>` : `<span>Нажмите «Подключить», чтобы привязать .wld файл</span>`))}
+              ${isRemoteWorld
+                ? (sess.terrariaRunning
+                    ? `<span style="color:var(--accent-bright);">● В игре (мир друга): «${esc(detAct ? detAct.worldName : world.name)}» • боссы через «Кооператив»</span>`
+                    : `<span>Мир друга (Steam) • инвентарь из .plr, боссы через «Кооператив»</span>`)
+                : (sess.terrariaRunning
+                    ? `<span style="color:var(--accent-bright);">● Terraria запущена${detAct ? ` • «${esc(detAct.worldName)}»` : ""}</span>`
+                    : (world.linkedSavePath
+                        ? `<span style="color:var(--accent-bright);">● Автосинк .wld активен</span>`
+                        : (detAct ? `<span>Последний мир: «${esc(detAct.worldName)}»</span>` : `<span>Нажмите «Подключить», чтобы привязать .wld файл</span>`)))}
               ${detDiffers ? `<button type="button" class="btn btn-sm btn-primary" id="dashSwitchDetectedBtn" style="padding:2px 9px;font-size:11.5px;">Перейти в «${esc(detAct.worldName)}»</button>` : ""}
             </span>
           </div>
@@ -429,7 +440,7 @@ window.ViewsModule = (() => {
     });
     el.querySelector("#homePillDiff").addEventListener("click", () => window.App.cycleDifficulty());
     el.querySelector("#homePillEvil").addEventListener("click", () => window.App.toggleEvil());
-    el.querySelector("#dashBtnSync").addEventListener("click", () => window.App.showSyncHubModal("world"));
+    el.querySelector("#dashBtnSync").addEventListener("click", () => window.App.showSyncHubModal(isRemoteWorld ? "player" : "world"));
     el.querySelector("#dashBtnBackup").addEventListener("click", () => window.App.showSyncHubModal("backup"));
     el.querySelector("#dashBtnCoop").addEventListener("click", () => window.App.showCoopModal());
     const swDetBtn = el.querySelector("#dashSwitchDetectedBtn");
