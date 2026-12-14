@@ -1,14 +1,17 @@
 from __future__ import annotations
 
+import ctypes
+import ctypes.wintypes as wintypes
 import json
 import struct
+import sys
 from pathlib import Path
 from typing import Any
 
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
 from .search_engine import get_search_engine
-from .terraria_save import _BinReader, get_documents_dir, get_steam_dir
+from .terraria_save import _BinReader, discover_world_files, get_documents_dir, get_steam_dir
 
 
 TERRARIA_PLR_KEY = "h3y_gUyZ".encode("utf-16le")
@@ -356,4 +359,195 @@ def parse_player_file(path: Path | str) -> dict[str, Any]:
         "itemLocations": {str(k): v for k, v in item_locations.items()},
         "items": detailed_items,
         "totalUniqueItems": len(item_totals),
+    }
+
+
+def parse_map_header(path: Path | str) -> dict[str, Any] | None:
+    """Fast read-only header parser for Terraria .map files (works for both local and Steam multiplayer worlds)."""
+    p = Path(path)
+    if not p.is_file():
+        return None
+    try:
+        st = p.stat()
+        with p.open("rb") as f:
+            head = f.read(512)
+        if len(head) < 32:
+            return None
+        r = _BinReader(head)
+        version = r.read_int32()
+        if version >= 135:
+            magic = r.read_bytes(7)
+            if magic != b"relogic":
+                return None
+            file_type = r.read_byte()
+            if file_type not in (1, 4):
+                return None
+            _rev = r.read_uint32()
+            _flags = r.read_uint64()
+        world_name = r.read_string().strip()
+        world_id = r.read_int32()
+        tiles_y = r.read_int32() if r.pos + 4 <= len(head) else 0
+        tiles_x = r.read_int32() if r.pos + 4 <= len(head) else 0
+        if not world_name:
+            return None
+        return {
+            "path": str(p.resolve()),
+            "fileName": p.name,
+            "worldGuid": p.stem,
+            "worldName": world_name,
+            "worldId": world_id,
+            "version": version,
+            "tilesX": tiles_x,
+            "tilesY": tiles_y,
+            "mtime": int(st.st_mtime),
+            "size": int(st.st_size),
+        }
+    except Exception:
+        return None
+
+
+def is_terraria_running() -> bool:
+    """Fast, zero-subprocess Win32 check for Terraria.exe / TerrariaServer.exe."""
+    if sys.platform != "win32":
+        return False
+    try:
+        TH32CS_SNAPPROCESS = 0x00000002
+
+        class PROCESSENTRY32W(ctypes.Structure):
+            _fields_ = [
+                ("dwSize", wintypes.DWORD),
+                ("cntUsage", wintypes.DWORD),
+                ("th32ProcessID", wintypes.DWORD),
+                ("th32DefaultHeapID", ctypes.c_void_p),
+                ("th32ModuleID", wintypes.DWORD),
+                ("cntThreads", wintypes.DWORD),
+                ("th32ParentProcessID", wintypes.DWORD),
+                ("pcPriClassBase", ctypes.c_long),
+                ("dwFlags", wintypes.DWORD),
+                ("szExeFile", wintypes.WCHAR * 260),
+            ]
+
+        kernel32 = ctypes.windll.kernel32
+        snap = kernel32.CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
+        if not snap or snap == ctypes.c_void_p(-1).value:
+            return False
+        try:
+            entry = PROCESSENTRY32W()
+            entry.dwSize = ctypes.sizeof(PROCESSENTRY32W)
+            ok = kernel32.Process32FirstW(snap, ctypes.byref(entry))
+            while ok:
+                exe = (entry.szExeFile or "").lower()
+                if exe in ("terraria.exe", "terrariaserver.exe"):
+                    return True
+                ok = kernel32.Process32NextW(snap, ctypes.byref(entry))
+        finally:
+            kernel32.CloseHandle(snap)
+    except Exception:
+        pass
+    return False
+
+
+def _collect_player_map_dirs(linked_player_path: str | None = None) -> list[tuple[Path, str, str]]:
+    """Return list of (map_dir, player_name, player_path_str)."""
+    dirs: list[tuple[Path, str, str]] = []
+    seen: set[str] = set()
+
+    def _add_plr(plr_path: Path) -> None:
+        mdir = plr_path.with_suffix("")
+        if not mdir.is_dir():
+            return
+        k = str(mdir.resolve()).lower()
+        if k in seen:
+            return
+        seen.add(k)
+        dirs.append((mdir, plr_path.stem, str(plr_path.resolve())))
+
+    if linked_player_path:
+        lp = Path(linked_player_path)
+        if lp.exists():
+            _add_plr(lp)
+
+    docs = get_documents_dir()
+    if docs:
+        pdir = docs / "My Games" / "Terraria" / "Players"
+        if pdir.is_dir():
+            for plr in pdir.glob("*.plr"):
+                _add_plr(plr)
+
+    steam = get_steam_dir()
+    if steam:
+        ud = steam / "userdata"
+        if ud.is_dir():
+            for plr in ud.glob("*/105600/remote/players/*.plr"):
+                _add_plr(plr)
+
+    return dirs
+
+
+def detect_active_session(linked_player_path: str | None = None) -> dict[str, Any]:
+    """Detect the currently played / most recently visited Terraria world via .map + .wld files."""
+    running = is_terraria_running()
+
+    # Build fast lookup of local .wld files by worldId and lowercase title
+    local_by_id: dict[int, dict[str, Any]] = {}
+    local_by_name: dict[str, dict[str, Any]] = {}
+    try:
+        for w in discover_world_files():
+            if w.get("error"):
+                continue
+            wid = w.get("worldId")
+            if isinstance(wid, int) and wid > 0 and wid not in local_by_id:
+                local_by_id[wid] = w
+            t = (w.get("title") or "").strip().lower()
+            if t and t not in local_by_name:
+                local_by_name[t] = w
+    except Exception:
+        pass
+
+    map_entries: list[dict[str, Any]] = []
+    for mdir, p_name, p_path in _collect_player_map_dirs(linked_player_path):
+        is_linked_plr = bool(linked_player_path and Path(linked_player_path).resolve().as_posix().lower() == Path(p_path).resolve().as_posix().lower())
+        try:
+            for mf in mdir.glob("*.map"):
+                parsed = parse_map_header(mf)
+                if not parsed:
+                    continue
+                wid = parsed["worldId"]
+                wname = parsed["worldName"]
+                local_match = local_by_id.get(wid) or local_by_name.get(wname.lower())
+                map_entries.append(
+                    {
+                        **parsed,
+                        "playerName": p_name,
+                        "playerPath": p_path,
+                        "isLinkedPlayer": is_linked_plr,
+                        "isLocalWorld": bool(local_match),
+                        "isRemoteCoop": not bool(local_match),
+                        "localWorldPath": local_match["path"] if local_match else None,
+                        "localDifficulty": local_match.get("difficulty") if local_match else None,
+                        "localEvil": local_match.get("evil") if local_match else None,
+                    }
+                )
+        except Exception:
+            continue
+
+    map_entries.sort(key=lambda x: x["mtime"], reverse=True)
+
+    # Deduplicate recent worlds by (worldId or worldName.lower()) keeping newest visit
+    recent_worlds: list[dict[str, Any]] = []
+    seen_worlds: set[Any] = set()
+    for e in map_entries:
+        key = e["worldId"] if e["worldId"] else e["worldName"].lower()
+        if key in seen_worlds:
+            continue
+        seen_worlds.add(key)
+        recent_worlds.append(e)
+        if len(recent_worlds) >= 8:
+            break
+
+    active = recent_worlds[0] if recent_worlds else None
+    return {
+        "terrariaRunning": running,
+        "active": active,
+        "recentWorlds": recent_worlds,
     }

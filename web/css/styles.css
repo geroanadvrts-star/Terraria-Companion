@@ -3895,3 +3895,51 @@ body.snow-off .top-snow-cap {
   color: var(--text-dim);
   line-height: 1.45;
 }
+
+/* Live Active Terraria World Pill (Header) */
+.live-game-pill-wrap {
+  display: inline-flex;
+  align-items: center;
+}
+.live-game-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  max-width: 230px;
+  padding: 0 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: var(--text-dim);
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.16s ease;
+}
+.live-game-pill:hover {
+  background: rgba(255, 255, 255, 0.11);
+  color: #fff;
+  transform: translateY(-1px);
+}
+.live-game-pill.is-running {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(52, 211, 153, 0.48);
+  color: #ecfdf5;
+}
+.live-game-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.45);
+  flex-shrink: 0;
+}
+.live-game-pill.is-running .live-game-dot {
+  background: #34d399;
+  box-shadow: 0 0 9px #34d399;
+}
+.live-game-txt {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

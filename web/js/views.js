@@ -148,6 +148,13 @@ window.ViewsModule = (() => {
     const pUp = (pMeta && pMeta.upgrades) || {};
     const shimmerKeys = ["usedAegisCrystal", "usedArcaneCrystal", "usedAegisFruit", "usedAmbrosia", "usedGummyWorm", "usedGalaxyPearl"];
     const shimmerDone = shimmerKeys.filter(k => pUp[k]).length;
+    const sess = window.App.getActiveSession ? window.App.getActiveSession() : { terrariaRunning: false, active: null };
+    const detAct = sess && sess.active;
+    const curWid = (meta && meta.worldId) || world.detectedWorldId || null;
+    const detDiffers = !!(detAct && detAct.worldName && (
+      (curWid && detAct.worldId && curWid !== detAct.worldId) ||
+      (!curWid && (world.name || "").toLowerCase() !== detAct.worldName.toLowerCase())
+    ));
 
     el.innerHTML = `
       <div class="home-stack">
@@ -169,7 +176,14 @@ window.ViewsModule = (() => {
 
           <div class="world-banner-meta">
             <span>Прогресс боссов: <strong class="num" style="color:#fff;">${doneCount} / ${bosses.length} (${pct}%)</strong>${meta && meta.ores && meta.ores.length ? ` • Руды: ${esc(meta.ores.join(", "))}` : ""}</span>
-            ${world.linkedSavePath ? `<span style="color:var(--accent-bright);">● Автосинк .wld активен</span>` : `<span>Нажмите «Подключить», чтобы привязать .wld файл</span>`}
+            <span style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              ${sess.terrariaRunning
+                ? `<span style="color:var(--accent-bright);">● Terraria запущена${detAct ? ` • «${esc(detAct.worldName)}»` : ""}</span>`
+                : (world.linkedSavePath
+                    ? `<span style="color:var(--accent-bright);">● Автосинк .wld активен</span>`
+                    : (detAct ? `<span>Последний мир: «${esc(detAct.worldName)}»</span>` : `<span>Нажмите «Подключить», чтобы привязать .wld файл</span>`))}
+              ${detDiffers ? `<button type="button" class="btn btn-sm btn-primary" id="dashSwitchDetectedBtn" style="padding:2px 9px;font-size:11.5px;">Перейти в «${esc(detAct.worldName)}»</button>` : ""}
+            </span>
           </div>
           <div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>
         </section>
@@ -418,6 +432,10 @@ window.ViewsModule = (() => {
     el.querySelector("#dashBtnSync").addEventListener("click", () => window.App.showSyncHubModal("world"));
     el.querySelector("#dashBtnBackup").addEventListener("click", () => window.App.showSyncHubModal("backup"));
     el.querySelector("#dashBtnCoop").addEventListener("click", () => window.App.showCoopModal());
+    const swDetBtn = el.querySelector("#dashSwitchDetectedBtn");
+    if (swDetBtn && detAct) {
+      swDetBtn.addEventListener("click", () => window.App.switchToDetectedWorld(detAct));
+    }
     const addGoalNow = () => {
       const nameInp = el.querySelector("#dashGoalName");
       const qtyInp = el.querySelector("#dashGoalQty");

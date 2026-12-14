@@ -12,6 +12,8 @@ window.App = (() => {
     uniqueCount: 0,
     updatedAt: 0
   };
+  let activeSession = { terrariaRunning: false, active: null, recentWorlds: [], autoDetectWorld: true };
+  let lastSessionRenderSig = "";
   const activeTimers = new Map();
   let timerTickInterval = 0;
 
@@ -83,6 +85,131 @@ window.App = (() => {
 
   function getAutoCraftMatches() { return autoCraftMatches; }
   function getOwnedSummary() { return ownedSummary; }
+  function getActiveSession() { return activeSession; }
+
+  async function refreshActiveSession() {
+    try {
+      const resp = await fetch("/api/game/active-session");
+      if (resp.ok) {
+        activeSession = await resp.json();
+        renderLiveGamePill();
+      }
+    } catch (_) {}
+  }
+
+  function renderLiveGamePill() {
+    const host = document.getElementById("liveGamePill");
+    if (!host) return;
+    const running = !!activeSession.terrariaRunning;
+    const act = activeSession.active;
+    const sig = `${running ? 1 : 0}|${act ? act.worldName : ""}|${act ? (act.isRemoteCoop ? 1 : 0) : 0}`;
+    if (sig === lastSessionRenderSig) return;
+    lastSessionRenderSig = sig;
+
+    if (!running && !act) {
+      host.innerHTML = "";
+      return;
+    }
+    const label = act ? act.worldName : "Terraria";
+    const tip = running
+      ? `Terraria запущена • Мир «${label}» (${act && act.isRemoteCoop ? "Steam / мир друга" : "Локальный .wld"}) — клик, чтобы переключить мир`
+      : `Последний мир в Terraria: «${label}» — клик, чтобы выбрать недавний мир`;
+    host.innerHTML = `
+      <button type="button" class="live-game-pill ${running ? "is-running" : ""}" id="btnLiveGamePill" title="${esc(tip)}">
+        <span class="live-game-dot"></span>
+        <span class="live-game-txt">${running ? "В игре: " : ""}${esc(label)}</span>
+      </button>
+    `;
+    const btn = host.querySelector("#btnLiveGamePill");
+    if (btn) btn.addEventListener("click", showDetectedWorldsModal);
+  }
+
+  async function switchToDetectedWorld(entry) {
+    if (!entry || !entry.worldName) return;
+    try {
+      const resp = await fetch("/api/game/switch-detected", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          worldName: entry.worldName,
+          worldId: entry.worldId,
+          localWorldPath: entry.localWorldPath || null
+        })
+      });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.error || "Ошибка переключения");
+      state = data;
+      const w = getActiveWorld();
+      lastSyncStamp = w.updatedAt || 0;
+      if (w.lastSyncNotice && w.lastSyncNotice.id) lastNoticeId = w.lastSyncNotice.id;
+      await refreshCraftMatches();
+      updateChrome();
+      window.ViewsModule.renderAll();
+      toast(`Активный мир: «${w.name}»`);
+    } catch (err) {
+      toast("Ошибка: " + err.message);
+    }
+  }
+
+  async function showDetectedWorldsModal() {
+    await refreshActiveSession();
+    const s = getState();
+    const autoOn = s.autoDetectWorld !== false;
+    const running = !!activeSession.terrariaRunning;
+    const recent = activeSession.recentWorlds || [];
+    const curW = getActiveWorld();
+    const curWid = (curW.gameMeta && curW.gameMeta.worldId) || curW.detectedWorldId || null;
+    const fmtDate = (ts) => ts ? new Date(ts * 1000).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
+
+    openModal("Отслеживание мира Terraria", `
+      <div class="save-world-item ${running ? "linked" : ""}" style="margin-bottom:12px;">
+        <div>
+          <strong style="color:#fff;">${running ? "● Terraria сейчас запущена" : "Terraria сейчас не запущена"}</strong>
+          <div style="font-size:12px;color:var(--text-dim);margin-top:2px;">
+            Определяет мир по <code>.map</code> файлам персонажа — работает даже в коопе по Steam на сервере друга!
+          </div>
+        </div>
+        <button class="chip ${autoOn ? "active" : ""}" id="btnModalAutoDetect" style="margin:0;flex-shrink:0;">Автопереключение: ${autoOn ? "Вкл" : "Выкл"}</button>
+      </div>
+
+      <div style="font-size:12px;color:var(--text-dim);margin-bottom:8px;">Недавние миры (из .map файлов):</div>
+      ${recent.length ? recent.map((w, idx) => {
+        const isCurrent = (curWid && w.worldId && curWid === w.worldId) || (curW.name || "").toLowerCase() === (w.worldName || "").toLowerCase();
+        return `
+          <div class="save-world-item ${isCurrent ? "linked" : ""}">
+            <div style="min-width:0;">
+              <div style="font-weight:700;color:#fff;">${esc(w.worldName)}</div>
+              <div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:4px;">
+                <span class="tag ${w.isLocalWorld ? "tag-accent" : "tag-purple"}">${w.isLocalWorld ? "Локальный .wld" : "Steam / мир друга"}</span>
+                <span class="tag">Персонаж: ${esc(w.playerName)}</span>
+                <span class="tag num">${fmtDate(w.mtime)}</span>
+              </div>
+            </div>
+            <button class="btn btn-sm ${isCurrent ? "" : "btn-primary"}" data-pick-detected="${idx}">${isCurrent ? "Активен" : "Открыть"}</button>
+          </div>
+        `;
+      }).join("") : `<div class="tag">Файлы .map пока не найдены. Зайдите в любой мир в Terraria и привяжите персонажа .plr.</div>`}
+    `);
+
+    const toggleAuto = document.getElementById("btnModalAutoDetect");
+    if (toggleAuto) {
+      toggleAuto.addEventListener("click", async () => {
+        await saveStatePatch({ autoDetectWorld: !autoOn });
+        await refreshActiveSession();
+        showDetectedWorldsModal();
+        toast(!autoOn ? "Автопереключение миров включено" : "Автопереключение миров выключено");
+      });
+    }
+    document.querySelectorAll("[data-pick-detected]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const entry = recent[Number(btn.dataset.pickDetected)];
+        if (entry) {
+          await switchToDetectedWorld(entry);
+          closeModal();
+        }
+      });
+    });
+  }
 
   function normItemName(s) {
     return String(s || "")
@@ -427,7 +554,7 @@ window.App = (() => {
     const w = getActiveWorld();
     lastSyncStamp = w.updatedAt || 0;
     if (w.lastSyncNotice && w.lastSyncNotice.id) lastNoticeId = w.lastSyncNotice.id;
-    await refreshCraftMatches();
+    await Promise.all([refreshCraftMatches(), refreshActiveSession()]);
   }
 
   async function saveStatePatch(patch) {
@@ -589,6 +716,14 @@ window.App = (() => {
         </div>
       </div>
 
+      <div class="form-field">
+        <label>Автоопределение мира (.map / .wld)</label>
+        <div class="chip-row" style="margin:0;">
+          <button class="chip ${s.autoDetectWorld !== false ? "active" : ""}" id="btnSettingsAutoDetectOn">Автопереключение: Вкл</button>
+          <button class="chip ${s.autoDetectWorld === false ? "active" : ""}" id="btnSettingsAutoDetectOff">Выкл</button>
+        </div>
+      </div>
+
       ${isDesktop ? `
         <div class="form-field">
           <label>Окно приложения</label>
@@ -644,6 +779,16 @@ window.App = (() => {
     document.getElementById("btnSettingsSnowOff").addEventListener("click", () => {
       setSnowEnabled(false);
       showSettingsModal();
+    });
+    document.getElementById("btnSettingsAutoDetectOn").addEventListener("click", async () => {
+      await saveStatePatch({ autoDetectWorld: true });
+      showSettingsModal();
+      toast("Автоопределение мира включено");
+    });
+    document.getElementById("btnSettingsAutoDetectOff").addEventListener("click", async () => {
+      await saveStatePatch({ autoDetectWorld: false });
+      showSettingsModal();
+      toast("Автоопределение мира выключено");
     });
     document.querySelectorAll("[data-set-lang]").forEach(btn => {
       btn.addEventListener("click", async () => {
@@ -1258,9 +1403,24 @@ window.App = (() => {
     setInterval(async () => {
       if (document.hidden) return;
       try {
-        const fresh = await (await fetch("/api/state")).json();
+        const [freshResp, sessResp] = await Promise.all([
+          fetch("/api/state"),
+          fetch("/api/game/active-session")
+        ]);
+        if (sessResp.ok) {
+          const prevRun = activeSession.terrariaRunning;
+          const prevName = activeSession.active && activeSession.active.worldName;
+          activeSession = await sessResp.json();
+          renderLiveGamePill();
+          const nextName = activeSession.active && activeSession.active.worldName;
+          if ((prevRun !== activeSession.terrariaRunning || prevName !== nextName) && activeTab === "home") {
+            window.ViewsModule.renderHome();
+          }
+        }
+        const fresh = await freshResp.json();
         const freshWorld = fresh.worlds[fresh.activeWorldId];
-        if (freshWorld && freshWorld.updatedAt && freshWorld.updatedAt !== lastSyncStamp) {
+        const worldSwitched = state && fresh.activeWorldId !== state.activeWorldId;
+        if (freshWorld && (worldSwitched || (freshWorld.updatedAt && freshWorld.updatedAt !== lastSyncStamp))) {
           state = fresh;
           lastSyncStamp = freshWorld.updatedAt;
           if (freshWorld.lastSyncNotice && freshWorld.lastSyncNotice.id !== lastNoticeId) {
@@ -1954,6 +2114,9 @@ window.App = (() => {
     getOwnedSummary,
     getOwnedInfo,
     getOwnedCount,
+    getActiveSession,
+    switchToDetectedWorld,
+    showDetectedWorldsModal,
     refreshOwnedSummary,
     getFarmGoals,
     hasFarmGoal,

@@ -173,6 +173,7 @@ def discover_world_files() -> list[dict[str, Any]]:
                     "mtime": int(stat.st_mtime),
                     "sizeBytes": stat.st_size,
                     "title": parsed["title"],
+                    "worldId": parsed.get("worldId"),
                     "version": parsed["version"],
                     "difficulty": parsed["difficulty"],
                     "gameModeLabel": parsed["gameModeLabel"],

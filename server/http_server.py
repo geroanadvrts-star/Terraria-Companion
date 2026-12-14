@@ -17,7 +17,7 @@ from typing import Any
 
 from .search_engine import get_search_engine
 from .state_store import StateStore
-from .terraria_player import discover_player_files, parse_player_file
+from .terraria_player import detect_active_session, discover_player_files, parse_player_file
 from .terraria_save import (
     compute_auto_craft_matches,
     discover_world_files,
@@ -63,6 +63,19 @@ class CompanionServer:
         self._watcher_thread: threading.Thread | None = None
         self._owned_cache_key: tuple[Any, ...] | None = None
         self._owned_cache_data: dict[str, Any] | None = None
+        self._session_cache_ts: float = 0.0
+        self._session_cache_data: dict[str, Any] | None = None
+
+    def get_active_session(self, force: bool = False) -> dict[str, Any]:
+        now = time.time()
+        if not force and self._session_cache_data is not None and (now - self._session_cache_ts) < 2.2:
+            return self._session_cache_data
+        st = self.state_store.get_state()
+        data = detect_active_session(st.get("linkedPlayerPath"))
+        data["autoDetectWorld"] = bool(st.get("autoDetectWorld", True))
+        self._session_cache_data = data
+        self._session_cache_ts = now
+        return data
 
     @staticmethod
     def _norm_item_key(text: str) -> str:
@@ -290,9 +303,10 @@ class CompanionServer:
         return {"ok": True, "backupsDir": str(bdir)}
 
     def _watch_linked_saves(self) -> None:
-        """Background watcher: polls linked .wld & .plr mtimes every 2.5s and auto-syncs."""
+        """Background watcher: polls linked .wld, .plr & player .map mtimes every 2.5s and auto-syncs."""
         last_seen_worlds: dict[str, tuple[float, int]] = {}
         last_seen_player: tuple[str, float, int] | None = None
+        last_seen_map: tuple[str, int] | None = None
 
         while not self._stop_event.wait(2.5):
             try:
@@ -338,6 +352,30 @@ class CompanionServer:
                             pst2 = pp.stat()
                             last_seen_player = (str(pp), pst2.st_mtime, pst2.st_size)
                             self.state_store.apply_player_sync(parse_player_file(pp))
+
+                # 3. Watch active Terraria world via .map files (works for BOTH local and Steam multiplayer worlds!)
+                sess = self.get_active_session(force=True)
+                act = sess.get("active")
+                if act and act.get("path"):
+                    msig = (str(act["path"]), int(act.get("mtime") or 0))
+                    if last_seen_map is None:
+                        last_seen_map = msig
+                    elif msig != last_seen_map:
+                        last_seen_map = msig
+                        if state.get("autoDetectWorld", True):
+                            local_parsed = None
+                            lwp = act.get("localWorldPath")
+                            if lwp and Path(lwp).is_file():
+                                try:
+                                    local_parsed = parse_world_file(lwp)
+                                except Exception:
+                                    local_parsed = None
+                            self.state_store.switch_or_create_detected_world(
+                                world_name=str(act.get("worldName") or ""),
+                                world_id=act.get("worldId"),
+                                local_world_parsed=local_parsed,
+                                is_auto=True,
+                            )
             except Exception:
                 pass
 
@@ -433,6 +471,10 @@ class CompanionServer:
 
                     if path == "/api/game/backups":
                         self._send_json(server_ref.list_backups())
+                        return
+
+                    if path == "/api/game/active-session":
+                        self._send_json(server_ref.get_active_session())
                         return
 
                     if path == "/api/game/craft-matches":
@@ -694,6 +736,22 @@ class CompanionServer:
                     if path == "/api/game/backups/open":
                         res = server_ref.open_backups_folder()
                         self._send_json(res)
+                        return
+
+                    if path == "/api/game/switch-detected":
+                        wname = str(body.get("worldName") or "").strip()
+                        wid = body.get("worldId")
+                        lwp = body.get("localWorldPath")
+                        local_parsed = None
+                        if lwp and Path(str(lwp)).is_file():
+                            local_parsed = parse_world_file(str(lwp))
+                        updated = server_ref.state_store.switch_or_create_detected_world(
+                            world_name=wname,
+                            world_id=int(wid) if wid is not None else None,
+                            local_world_parsed=local_parsed,
+                            is_auto=False,
+                        )
+                        self._send_json(updated)
                         return
 
                     if path == "/api/coop/export":

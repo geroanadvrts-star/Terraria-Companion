@@ -51,6 +51,8 @@ def _default_world(world_id: str = DEFAULT_WORLD_ID, name: str = "Наш мир"
         "npcChecklist": [],
         "notes": "",
         "linkedSavePath": None,
+        "detectedWorldId": None,
+        "isRemoteCoop": False,
         "autoSync": True,
         "gameMeta": None,
         "lastSyncNotice": None,
@@ -63,6 +65,7 @@ def _default_state() -> dict[str, Any]:
         "activeWorldId": DEFAULT_WORLD_ID,
         "lang": "ru",
         "overlayHotkey": "alt_t",
+        "autoDetectWorld": True,
         "bookmarks": [
             {"title": "Зенит", "lang": "ru"},
             {"title": "Терра-ботинки", "lang": "ru"},
@@ -121,6 +124,9 @@ class StateStore:
 
             if "overlayHotkey" in patch and patch["overlayHotkey"] in ("alt_t", "f9", "f10", "off"):
                 self._state["overlayHotkey"] = patch["overlayHotkey"]
+
+            if "autoDetectWorld" in patch:
+                self._state["autoDetectWorld"] = bool(patch["autoDetectWorld"])
 
             if "activeWorldId" in patch and patch["activeWorldId"] in self._state["worlds"]:
                 self._state["activeWorldId"] = patch["activeWorldId"]
@@ -283,6 +289,7 @@ class StateStore:
             world["gameMeta"] = {
                 "fileName": parsed.get("fileName"),
                 "title": parsed.get("title"),
+                "worldId": parsed.get("worldId"),
                 "version": parsed.get("version"),
                 "seed": parsed.get("seed"),
                 "sizeLabel": parsed.get("sizeLabel"),
@@ -329,6 +336,84 @@ class StateStore:
                 world["gameMeta"] = None
                 world["updatedAt"] = int(time.time())
                 self._save_unlocked(self._state)
+            return json.loads(json.dumps(self._state))
+
+    def switch_or_create_detected_world(
+        self,
+        world_name: str,
+        world_id: int | None = None,
+        local_world_parsed: dict[str, Any] | None = None,
+        is_auto: bool = True,
+    ) -> dict[str, Any]:
+        """Switch active profile to a detected world (local .wld or remote Steam co-op .map), creating one if needed."""
+        clean_name = (world_name or "").strip() or "Обнаруженный мир"
+        local_path = (local_world_parsed or {}).get("path")
+        with self._lock:
+            matched_id: str | None = None
+            worlds = self._state["worlds"]
+            # 1. Exact match by worldId
+            if world_id:
+                for wid, w in worlds.items():
+                    meta_wid = (w.get("gameMeta") or {}).get("worldId")
+                    if meta_wid == world_id or w.get("detectedWorldId") == world_id:
+                        matched_id = wid
+                        break
+            # 2. Exact match by linkedSavePath
+            if matched_id is None and local_path:
+                lp_low = str(local_path).lower()
+                for wid, w in worlds.items():
+                    if w.get("linkedSavePath") and str(w["linkedSavePath"]).lower() == lp_low:
+                        matched_id = wid
+                        break
+            # 3. Match by name
+            if matched_id is None:
+                cn_low = clean_name.lower()
+                for wid, w in worlds.items():
+                    meta_title = ((w.get("gameMeta") or {}).get("title") or "").strip().lower()
+                    if (w.get("name") or "").strip().lower() == cn_low or meta_title == cn_low:
+                        matched_id = wid
+                        break
+
+            now = int(time.time())
+            if matched_id is None:
+                matched_id = f"world-{uuid.uuid4().hex[:8]}"
+                new_w = _default_world(matched_id, clean_name)
+                new_w["detectedWorldId"] = world_id
+                new_w["isRemoteCoop"] = not bool(local_world_parsed)
+                worlds[matched_id] = new_w
+            else:
+                w = worlds[matched_id]
+                if world_id:
+                    w["detectedWorldId"] = world_id
+                w["isRemoteCoop"] = not bool(local_world_parsed or w.get("linkedSavePath"))
+
+            switched = self._state["activeWorldId"] != matched_id
+            self._state["activeWorldId"] = matched_id
+
+            if local_world_parsed is not None:
+                res = self.apply_world_sync(local_world_parsed, world_id=matched_id, sync_name=True, is_auto=is_auto)
+                if switched:
+                    w = self._state["worlds"][matched_id]
+                    w["lastSyncNotice"] = {
+                        "id": f"detect-{now}-{matched_id}",
+                        "message": f"🌍 Автопереключение на мир «{w.get('name', clean_name)}»",
+                        "timestamp": now,
+                    }
+                    w["updatedAt"] = now
+                    self._save_unlocked(self._state)
+                    return json.loads(json.dumps(self._state))
+                return res
+
+            w = worlds[matched_id]
+            if switched or not is_auto:
+                mode_tag = "Steam / кооп" if w.get("isRemoteCoop") else "мир"
+                w["lastSyncNotice"] = {
+                    "id": f"detect-{now}-{matched_id}",
+                    "message": f"🌍 Мир «{w.get('name', clean_name)}» ({mode_tag})",
+                    "timestamp": now,
+                }
+            w["updatedAt"] = now
+            self._save_unlocked(self._state)
             return json.loads(json.dumps(self._state))
 
     def apply_player_sync(self, parsed: dict[str, Any]) -> dict[str, Any]:
