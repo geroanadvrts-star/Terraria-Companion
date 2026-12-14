@@ -464,29 +464,57 @@ class WikiClient:
         if not q:
             return {"query": q, "lang": lang, "results": [], "fallbackUsed": False}
 
-        cache_key = f"search:v3:{lang}:{limit}:{q.lower()}"
+        cache_key = f"search:v4:{lang}:{limit}:{q.lower()}"
         cached = self._cache_get(cache_key, SEARCH_TTL_SECONDS)
         if cached is not None:
             return cached
+
+        # Prepend high-confidence category/section matches (e.g. "Булавы"/"Цепы" -> "Кистени", "Крюки" -> "Крюки-кошки")
+        prefixed: list[dict[str, Any]] = []
+        seen_titles: set[str] = set()
+        for hit in get_search_engine().search(q, limit=4):
+            if hit.get("kind") in ("Раздел", "Механика", "Босс") and hit.get("score", 0) >= 85.0:
+                t_val = hit["en"] if lang == "en" and hit.get("en") else hit["ru"]
+                if t_val and t_val.lower() not in seen_titles:
+                    seen_titles.add(t_val.lower())
+                    sub_en = hit.get("en") or ""
+                    prefixed.append(
+                        {
+                            "title": t_val,
+                            "snippet": f"{hit['kind']}" + (f" • {sub_en}" if sub_en and sub_en.lower() != t_val.lower() else ""),
+                            "lang": lang,
+                            "url": WIKI_BASE_URLS[lang] + urllib.parse.quote(t_val.replace(" ", "_")),
+                            "exact": hit.get("score", 0) >= 95.0,
+                        }
+                    )
 
         # Single combined MediaWiki API call (instead of 2 sequential roundtrips!)
         results = self._search_single_lang(q, lang, limit)
         fallback_used = False
 
-        if not results:
+        if not results and not prefixed:
             other_lang = "en" if lang == "ru" else "ru"
             alt_results = self._search_single_lang(q, other_lang, limit)
             if alt_results:
                 results = alt_results
                 fallback_used = True
 
+        merged: list[dict[str, Any]] = list(prefixed)
+        for item in results:
+            if item["title"].lower() not in seen_titles:
+                seen_titles.add(item["title"].lower())
+                merged.append(item)
+            if len(merged) >= limit:
+                break
+
         payload = {
             "query": q,
             "lang": lang,
-            "results": results,
+            "results": merged,
             "fallbackUsed": fallback_used,
         }
-        self._cache_set(cache_key, payload)
+        if merged:
+            self._cache_set(cache_key, payload)
         return payload
 
     def _search_single_lang(self, q: str, lang: str, limit: int) -> list[dict[str, Any]]:
@@ -514,9 +542,21 @@ class WikiClient:
             ps_items = qobj.get("prefixsearch", [])
             snippet_map = {item["title"]: self._clean_snippet(item.get("snippet", "")) for item in sr_items}
 
+            def _is_junk_page(t: str) -> bool:
+                low = t.lower()
+                return (
+                    low.startswith("устаревшее:")
+                    or low.startswith("legacy:")
+                    or low.endswith("/row")
+                    or low.endswith("/ряд")
+                    or low.endswith("/table")
+                    or low.endswith("/doc")
+                    or "/row/" in low
+                )
+
             for item in ps_items:
                 title = item["title"]
-                if title not in seen:
+                if title not in seen and not _is_junk_page(title):
                     seen.add(title)
                     disp_title = self._rename_crimtane(title) if lang == "ru" else title
                     disp_snip = self._rename_crimtane(snippet_map.get(title, "")) if lang == "ru" else snippet_map.get(title, "")
@@ -532,7 +572,7 @@ class WikiClient:
 
             for item in sr_items:
                 title = item["title"]
-                if title not in seen and len(results) < limit:
+                if title not in seen and not _is_junk_page(title) and len(results) < limit:
                     seen.add(title)
                     disp_title = self._rename_crimtane(title) if lang == "ru" else title
                     raw_snip = self._clean_snippet(item.get("snippet", ""))

@@ -13,9 +13,49 @@ window.WikiModule = (() => {
     { label: "Перековка", title: "Перековка" }
   ];
 
+  const WIKI_CATEGORIES = [
+    {
+      group: "Оружие ближнего боя",
+      items: [
+        { label: "Мечи", title: "Мечи", icon: "Терра-клинок" },
+        { label: "Кистени (Булавы)", title: "Кистени", icon: "Булава" },
+        { label: "Йо-йо", title: "Йо-йо", icon: "Террарианец" },
+        { label: "Копья", title: "Копья", icon: "Копьё" },
+        { label: "Бумеранги", title: "Бумеранги", icon: "Зачарованный бумеранг" }
+      ]
+    },
+    {
+      group: "Дальний бой, магия и призыв",
+      items: [
+        { label: "Луки", title: "Луки", icon: "Лук бури Дедала" },
+        { label: "Самострелы", title: "Самострелы", icon: "Освящённый самострел" },
+        { label: "Огнестрельное", title: "Огнестрельное оружие", icon: "Мегаакула" },
+        { label: "Ракетное", title: "Ракетное оружие", icon: "Снегомётная пушка" },
+        { label: "Магия", title: "Магическое оружие", icon: "Последняя призма" },
+        { label: "Призыв", title: "Оружие для призыва", icon: "Террапризма" },
+        { label: "Хлысты", title: "Хлысты", icon: "Калейдоскоп" }
+      ]
+    },
+    {
+      group: "Снаряжение и мир",
+      items: [
+        { label: "Броня", title: "Броня", icon: "Броня солнечной вспышки" },
+        { label: "Аксессуары", title: "Аксессуары", icon: "Щит анха" },
+        { label: "Крылья", title: "Крылья", icon: "Крылья гарпии" },
+        { label: "Крюки-кошки", title: "Крюки-кошки", icon: "Крюк-кошка" },
+        { label: "Маунты", title: "Средства передвижения", icon: "Космические ключи от машины" },
+        { label: "Кирки", title: "Кирки", icon: "Литая кирка" },
+        { label: "Рабочие места", title: "Рабочие места", icon: "Мастерская инженера" },
+        { label: "Зелья", title: "Зелья", icon: "Зелье железной кожи" },
+        { label: "Биомы", title: "Биомы", icon: "Лесной пилон" }
+      ]
+    }
+  ];
+
   let openTabs = [];
   let activeTabId = null;
   let tabSeq = 1;
+  let showCategoriesDrawer = false;
   let lastResults = [];
   let showResultsStrip = true;
   let currentArticle = null;
@@ -164,9 +204,14 @@ window.WikiModule = (() => {
       </div>
 
       <div class="wiki-top-bar">
-        <input id="wikiSearchInput" class="wiki-search-input" type="text" placeholder="Поиск статьи на русском или английском (например: Мерцание, Zenith, Крылья)..." autocomplete="off" />
+        <input id="wikiSearchInput" class="wiki-search-input" type="text" placeholder="Поиск статьи или раздела (например: Булавы, Мечи, Крылья, Мерцание)..." autocomplete="off" />
         <button id="wikiSearchSubmit" class="btn btn-primary">${window.Icons.svg("search")} Найти</button>
+        <button id="btnToggleCategories" class="btn btn-sm ${showCategoriesDrawer ? "btn-primary" : ""}">${window.Icons.svg("list")} Разделы</button>
         <button id="btnToggleResults" class="btn btn-sm" style="display:none;">Результаты</button>
+      </div>
+
+      <div id="wikiCategoriesDrawer" class="glass-card wiki-cats-drawer" style="display:${showCategoriesDrawer ? "block" : "none"};">
+        ${renderCategoriesGrid()}
       </div>
 
       <div class="chip-row" id="wikiQuickChips">
@@ -200,20 +245,38 @@ window.WikiModule = (() => {
     `).join("");
   }
 
+  function renderCategoriesGrid() {
+    return `
+      <div class="wiki-cats-groups">
+        ${WIKI_CATEGORIES.map(gr => `
+          <div class="wiki-cats-group">
+            <div class="wiki-cats-group-title">${escapeHtml(gr.group)}</div>
+            <div class="wiki-cats-chips">
+              ${gr.items.map(it => `
+                <button class="wiki-cat-btn" type="button" data-quick-wiki="${escapeHtml(it.title)}">
+                  <span class="wiki-cat-ico">${window.Icons.titleSprite(it.icon, 20, true)}</span>
+                  <span>${escapeHtml(it.label)}</span>
+                </button>
+              `).join("")}
+            </div>
+          </div>
+        `).join("")}
+      </div>
+    `;
+  }
+
   function renderEmptyReader() {
     return `
       <div class="wiki-reader-card">
-        <div class="empty-state" style="padding:60px 24px;">
-          <div style="margin-bottom:14px;">${window.Icons.sprite("Zenith.png", 48, "Terraria Wiki")}</div>
+        <div class="empty-state" style="padding:36px 24px 20px;">
+          <div style="margin-bottom:12px;">${window.Icons.sprite("Zenith.png", 44, "Terraria Wiki")}</div>
           <h3 style="margin:0 0 8px;color:#fff;font-size:18px;">Чистая Terraria Wiki прямо в приложении</h3>
-          <p style="max-width:480px;margin:0 auto 18px;">
-            Все ссылки внутри статей открываются мгновенно прямо здесь, картинки кэшируются на диск, а искать можно как по-русски, так и по-английски.
+          <p style="max-width:520px;margin:0 auto 16px;">
+            Ищите предметы или целые разделы («Булавы», «Копья», «Луки», «Крылья», «Маунты») — или выберите категорию ниже:
           </p>
-          <div style="display:flex;justify-content:center;gap:8px;flex-wrap:wrap;">
-            <button class="btn btn-primary" data-quick-wiki="История версий/1.4.5">Что нового в 1.4.5</button>
-            <button class="btn" data-quick-wiki="Мерцание">Гайд по Мерцанию</button>
-            <button class="btn" data-quick-wiki="Хлысты">Все хлысты 1.4.5</button>
-          </div>
+        </div>
+        <div style="padding:0 22px 24px;">
+          ${renderCategoriesGrid()}
         </div>
       </div>
     `;
@@ -314,8 +377,23 @@ window.WikiModule = (() => {
         createEmptyTab();
         return;
       }
+      if (e.target.closest("#btnToggleCategories")) {
+        showCategoriesDrawer = !showCategoriesDrawer;
+        const dr = document.getElementById("wikiCategoriesDrawer");
+        const b = document.getElementById("btnToggleCategories");
+        if (dr) dr.style.display = showCategoriesDrawer ? "block" : "none";
+        if (b) b.classList.toggle("btn-primary", showCategoriesDrawer);
+        return;
+      }
       const quick = e.target.closest("[data-quick-wiki]");
       if (quick) {
+        if (showCategoriesDrawer) {
+          showCategoriesDrawer = false;
+          const dr = document.getElementById("wikiCategoriesDrawer");
+          const b = document.getElementById("btnToggleCategories");
+          if (dr) dr.style.display = "none";
+          if (b) b.classList.remove("btn-primary");
+        }
         openArticle(quick.dataset.quickWiki, window.App.getLang(), { newTab: wantNewTab });
         return;
       }
