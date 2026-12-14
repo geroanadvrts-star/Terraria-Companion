@@ -7,7 +7,7 @@ window.WikiModule = (() => {
     { label: "Пилоны", title: "Пилоны", sprite: "Forest_Pylon.png" },
     { label: "Рыбалка", title: "Рыбалка", sprite: "Golden_Fishing_Rod.png" },
     { label: "Зелья", title: "Зелья", sprite: "Ironskin_Potion.png" },
-    { label: "Щит Анкха", title: "Щит Анкха", sprite: "Ankh_Shield.png" },
+    { label: "Щит анха", title: "Щит анха", sprite: "Ankh_Shield.png" },
     { label: "Ракушкофон", title: "Ракушкофон", sprite: "Shellphone.png" },
     { label: "Крылья", title: "Крылья" },
     { label: "Перековка", title: "Перековка" }
@@ -652,16 +652,23 @@ window.WikiModule = (() => {
 
     try {
       const url = `/api/wiki/article?title=${encodeURIComponent(title)}&lang=${useLang}&refresh=${refresh ? 1 : 0}`;
-      const ctrl = new AbortController();
-      const tId = setTimeout(() => ctrl.abort(), 35000);
       let resp;
-      try {
-        resp = await fetch(url, { signal: ctrl.signal });
-      } finally {
-        clearTimeout(tId);
+      let article;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const ctrl = new AbortController();
+        const tId = setTimeout(() => ctrl.abort(), 45000);
+        try {
+          resp = await fetch(url, { signal: ctrl.signal });
+          article = await resp.json();
+          if (resp.ok || resp.status === 404 || attempt === 1) break;
+        } catch (netErr) {
+          if (attempt === 1) throw netErr;
+        } finally {
+          clearTimeout(tId);
+        }
+        await new Promise(r => setTimeout(r, 450));
       }
-      const article = await resp.json();
-      if (!resp.ok) throw new Error(article.error || "Статья не найдена");
+      if (!resp || !resp.ok) throw new Error((article && article.error) || "Статья не найдена");
 
       memArticleCache.set(memKey, article);
       memArticleCache.set(`${article.lang}:${article.title.toLowerCase()}`, article);

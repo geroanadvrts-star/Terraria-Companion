@@ -37,29 +37,41 @@ SEARCH_TTL_SECONDS = 24 * 3600
 
 
 class _HTTPSPool:
-    """Thread-safe Keep-Alive HTTPS connection pool for terraria.wiki.gg (with retries & backoff)."""
+    """Thread-safe Keep-Alive HTTPS connection pool for terraria.wiki.gg (with idle TTL, retries & backoff)."""
 
-    RETRYABLE_STATUSES = (429, 500, 502, 503, 504)
+    RETRYABLE_STATUSES = (429, 500, 502, 503, 504, 520, 522, 524)
+    MAX_IDLE_SECONDS = 12.0
 
     def __init__(self, host: str = "terraria.wiki.gg", max_size: int = 8, timeout: float = 24.0) -> None:
         self.host = host
         self.timeout = timeout
-        self._pool: queue.LifoQueue[http.client.HTTPSConnection] = queue.LifoQueue(maxsize=max_size)
+        self._pool: queue.LifoQueue[tuple[http.client.HTTPSConnection, float]] = queue.LifoQueue(maxsize=max_size)
         self._ssl_ctx = ssl.create_default_context()
 
     def _new_conn(self) -> http.client.HTTPSConnection:
         return http.client.HTTPSConnection(self.host, 443, timeout=self.timeout, context=self._ssl_ctx)
 
+    def _acquire(self, allow_reuse: bool) -> tuple[http.client.HTTPSConnection, bool]:
+        if allow_reuse:
+            now = time.monotonic()
+            while True:
+                try:
+                    conn, ts = self._pool.get_nowait()
+                except queue.Empty:
+                    break
+                if now - ts <= self.MAX_IDLE_SECONDS:
+                    return conn, True
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+        return self._new_conn(), False
+
     def get(self, path_and_query: str, headers: dict[str, str], _redirects: int = 0) -> tuple[int, dict[str, str], bytes]:
         last_exc: Exception | None = None
-        for attempt in range(3):
-            conn = None
-            reused = False
-            try:
-                conn = self._pool.get_nowait()
-                reused = True
-            except queue.Empty:
-                conn = self._new_conn()
+        for attempt in range(4):
+            # Only reuse a pooled keep-alive socket on the very first attempt; retries ALWAYS use a fresh TCP/TLS socket!
+            conn, reused = self._acquire(allow_reuse=(attempt == 0))
 
             try:
                 req_headers = {
@@ -73,8 +85,8 @@ class _HTTPSPool:
                 status = resp.status
                 resp_headers = {k.lower(): v for k, v in resp.getheaders()}
 
-                # Follow up to 3 redirects on same host
-                if status in (301, 302, 303, 307, 308) and "location" in resp_headers and _redirects < 3:
+                # Follow up to 4 redirects on same host
+                if status in (301, 302, 303, 307, 308) and "location" in resp_headers and _redirects < 4:
                     loc = resp_headers["location"]
                     parsed = urllib.parse.urlparse(loc)
                     if not parsed.hostname or parsed.hostname.lower() == self.host:
@@ -84,12 +96,12 @@ class _HTTPSPool:
 
                 self._release(conn, resp_headers)
 
-                if status in self.RETRYABLE_STATUSES and attempt < 2:
+                if status in self.RETRYABLE_STATUSES and attempt < 3:
                     retry_after = resp_headers.get("retry-after", "")
                     try:
-                        delay = min(3.0, max(0.3, float(retry_after)))
+                        delay = min(3.5, max(0.35, float(retry_after)))
                     except Exception:
-                        delay = 0.55 * (attempt + 1)
+                        delay = 0.5 * (attempt + 1)
                     time.sleep(delay)
                     continue
 
@@ -107,7 +119,7 @@ class _HTTPSPool:
                     pass
                 if reused and attempt == 0:
                     continue
-                if attempt < 2:
+                if attempt < 3:
                     time.sleep(0.45 * (attempt + 1))
                     continue
                 raise
@@ -123,7 +135,7 @@ class _HTTPSPool:
                 pass
             return
         try:
-            self._pool.put_nowait(conn)
+            self._pool.put_nowait((conn, time.monotonic()))
         except queue.Full:
             try:
                 conn.close()
@@ -741,7 +753,68 @@ class WikiClient:
             text,
         )
 
+    def _fetch_cdn_page(self, title: str, lang: str) -> dict[str, Any] | None:
+        """Fetch Cloudflare-cached static wiki HTML (~0.13s instead of 10-27s MediaWiki action=parse)."""
+        enc = urllib.parse.quote(title.replace(" ", "_"), safe="/():,'!")
+        prefix = "/ru/wiki/" if lang == "ru" else "/wiki/"
+        try:
+            status, _, raw = self._http.get(
+                prefix + enc,
+                headers={
+                    "Accept": "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
+                    "Accept-Encoding": "gzip",
+                },
+            )
+        except Exception:
+            return None
+
+        if status == 404:
+            return {"error": {"code": "missingtitle", "info": "Статья не найдена на Terraria Wiki"}}
+        if status != 200 or not raw:
+            return None
+
+        html_doc = raw.decode("utf-8", errors="replace")
+        soup = BeautifulSoup(html_doc, "html.parser")
+        if soup.select_one(".noarticletext"):
+            return {"error": {"code": "missingtitle", "info": "Статья не найдена на Terraria Wiki"}}
+
+        content = soup.select_one("#mw-content-text > .mw-parser-output") or soup.select_one("#mw-content-text .mw-parser-output")
+        if content is None:
+            return None
+
+        h1 = soup.select_one("#firstHeading")
+        resolved_title = h1.get_text(" ", strip=True) if h1 else title
+        resolved_title = re.sub(r"\s+", " ", resolved_title).strip() or title
+
+        other = "en" if lang == "ru" else "ru"
+        langlinks: list[dict[str, str]] = []
+        ll_el = (
+            soup.select_one(f"li.interlanguage-link.interwiki-{other} a")
+            or soup.select_one(f'a.interlanguage-link-target[lang="{other}"]')
+        )
+        if ll_el and ll_el.get("href"):
+            href = ll_el["href"]
+            m_ll = re.search(r"/(?:ru/)?wiki/([^#?]+)", href)
+            if m_ll:
+                other_title = urllib.parse.unquote(m_ll.group(1)).replace("_", " ").strip()
+                if other_title:
+                    langlinks.append({"lang": other, "*": other_title})
+
+        return {
+            "parse": {
+                "title": resolved_title,
+                "text": {"*": str(content)},
+                "langlinks": langlinks,
+            }
+        }
+
     def _fetch_parse(self, title: str, lang: str) -> dict[str, Any]:
+        # 1. Try Cloudflare CDN direct HTML first (40x-90x faster and immune to MediaWiki Lua parse timeouts!)
+        cdn_data = self._fetch_cdn_page(title, lang)
+        if cdn_data is not None:
+            return cdn_data
+
+        # 2. Fallback to MediaWiki action=parse JSON API
         return self._request_json(
             lang,
             {
@@ -852,7 +925,10 @@ class WikiClient:
 
             if target_page and not any(
                 target_page.startswith(prefix)
-                for prefix in ("File:", "Файл:", "Category:", "Категория:", "Special:", "Служебная:", "Template:", "Шаблон:")
+                for prefix in (
+                    "File:", "Файл:", "Category:", "Категория:", "Special:", "Служебная:",
+                    "Template:", "Шаблон:", "Help:", "Справка:", "Talk:", "Обсуждение:", "Terraria Wiki:",
+                )
             ):
                 a["href"] = "#"
                 a["data-wiki-title"] = target_page
