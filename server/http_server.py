@@ -15,6 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
+from .live_server import LiveServerManager
 from .search_engine import get_search_engine
 from .state_store import StateStore
 from .terraria_player import detect_active_session, discover_player_files, parse_player_file
@@ -49,6 +50,11 @@ def get_lan_ips() -> list[str]:
     return ips
 
 
+class _DaemonThreadingHTTPServer(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+
 class CompanionServer:
     def __init__(self, root_dir: Path, port: int = 8765, data_dir: Path | None = None) -> None:
         self.root_dir = root_dir
@@ -58,6 +64,11 @@ class CompanionServer:
         self.wiki_client = WikiClient(self.data_dir)
         self.port = port
         self.httpd: ThreadingHTTPServer | None = None
+        self.live_server = LiveServerManager(
+            on_boss_kill=lambda bid, lbl, wid: self.state_store.mark_live_defeat(boss_id=bid, label=lbl, world_id=wid),
+            on_event_kill=lambda eid, lbl, wid: self.state_store.mark_live_defeat(event_id=eid, label=lbl, world_id=wid),
+            on_world_saved=self._on_live_world_saved,
+        )
         self.thread: threading.Thread | None = None
         self._stop_event = threading.Event()
         self._watcher_thread: threading.Thread | None = None
@@ -302,13 +313,25 @@ class CompanionServer:
             os.startfile(str(bdir))  # type: ignore[attr-defined]
         return {"ok": True, "backupsDir": str(bdir)}
 
+    def _on_live_world_saved(self, world_id: str | None) -> None:
+        try:
+            st = self.state_store.get_state()
+            wid = world_id or st.get("activeWorldId")
+            w = (st.get("worlds") or {}).get(wid) or {}
+            sp = w.get("linkedSavePath")
+            if sp and Path(sp).is_file():
+                parsed = parse_world_file(sp)
+                self.state_store.apply_world_sync(parsed, world_id=wid, is_auto=True)
+        except Exception:
+            pass
+
     def _watch_linked_saves(self) -> None:
-        """Background watcher: polls linked .wld, .plr & player .map mtimes every 2.5s and auto-syncs."""
+        """Background watcher: polls linked .wld, .plr & player .map mtimes every 1.5s and auto-syncs."""
         last_seen_worlds: dict[str, tuple[float, int]] = {}
         last_seen_player: tuple[str, float, int] | None = None
         last_seen_map: tuple[str, int] | None = None
 
-        while not self._stop_event.wait(2.5):
+        while not self._stop_event.wait(1.5):
             try:
                 state = self.state_store.get_state()
                 # 1. Watch linked .wld files
@@ -363,15 +386,30 @@ class CompanionServer:
 
                     if last_seen_map is None:
                         last_seen_map = msig
-                        # On startup, if Terraria is already running and no player is linked yet, auto-link active .plr
-                        if auto_on and sess.get("terrariaRunning") and not state.get("linkedPlayerPath") and act_plr and Path(act_plr).is_file():
-                            try:
-                                parsed_plr = parse_player_file(act_plr)
-                                self.state_store.apply_player_sync(parsed_plr)
-                                pst = Path(act_plr).stat()
-                                last_seen_player = (str(Path(act_plr)), pst.st_mtime, pst.st_size)
-                            except Exception:
-                                pass
+                        if auto_on:
+                            # On first startup, if no world is linked yet and latest .map matches a local .wld, auto-link it!
+                            has_any_linked = any(bool(w.get("linkedSavePath")) for w in (state.get("worlds") or {}).values())
+                            lwp = act.get("localWorldPath")
+                            if not has_any_linked and lwp and Path(lwp).is_file():
+                                try:
+                                    local_parsed = parse_world_file(lwp)
+                                    self.state_store.switch_or_create_detected_world(
+                                        world_name=str(act.get("worldName") or ""),
+                                        world_id=act.get("worldId"),
+                                        local_world_parsed=local_parsed,
+                                        is_auto=True,
+                                    )
+                                except Exception:
+                                    pass
+                            # If Terraria is running and no player is linked yet, auto-link active .plr
+                            if sess.get("terrariaRunning") and not state.get("linkedPlayerPath") and act_plr and Path(act_plr).is_file():
+                                try:
+                                    parsed_plr = parse_player_file(act_plr)
+                                    self.state_store.apply_player_sync(parsed_plr)
+                                    pst = Path(act_plr).stat()
+                                    last_seen_player = (str(Path(act_plr)), pst.st_mtime, pst.st_size)
+                                except Exception:
+                                    pass
                     elif msig != last_seen_map:
                         last_seen_map = msig
                         if auto_on:
@@ -498,6 +536,10 @@ class CompanionServer:
 
                     if path == "/api/game/active-session":
                         self._send_json(server_ref.get_active_session())
+                        return
+
+                    if path == "/api/live-server/status":
+                        self._send_json(server_ref.live_server.status())
                         return
 
                     if path == "/api/game/craft-matches":
@@ -784,10 +826,54 @@ class CompanionServer:
                         self._send_json(updated)
                         return
 
+                    if path == "/api/live-server/start":
+                        wp = str(body.get("worldPath") or "").strip()
+                        if not wp:
+                            raise ValueError("Выберите мир (.wld) для запуска")
+                        parsed_w = parse_world_file(wp)
+                        updated = server_ref.state_store.switch_or_create_detected_world(
+                            world_name=str(parsed_w.get("title") or Path(wp).stem),
+                            world_id=parsed_w.get("worldId"),
+                            local_world_parsed=parsed_w,
+                            is_auto=False,
+                        )
+                        wid = updated.get("activeWorldId")
+                        st_live = server_ref.live_server.start(
+                            world_path=wp,
+                            world_id=wid,
+                            world_name=str(parsed_w.get("title") or Path(wp).stem),
+                            port=int(body.get("port") or 7777),
+                            password=str(body.get("password") or ""),
+                            max_players=int(body.get("maxPlayers") or 8),
+                            steam=bool(body.get("steam", True)),
+                        )
+                        self._send_json({"live": st_live, "state": updated})
+                        return
+
+                    if path == "/api/live-server/save":
+                        ok = server_ref.live_server.save_now()
+                        self._send_json({"ok": ok, "live": server_ref.live_server.status()})
+                        return
+
+                    if path == "/api/live-server/stop":
+                        st_live = server_ref.live_server.stop()
+                        self._send_json({"ok": True, "live": st_live})
+                        return
+
                     if path == "/api/coop/export":
                         wid = body.get("worldId")
-                        code = server_ref.state_store.export_share_code(world_id=wid)
-                        self._send_json({"code": code})
+                        # Re-read linked .wld right before export so TC1 code always carries the latest save
+                        st_now = server_ref.state_store.get_state()
+                        target_wid = wid or st_now.get("activeWorldId")
+                        target_w = (st_now.get("worlds") or {}).get(target_wid) or {}
+                        sp = target_w.get("linkedSavePath")
+                        if sp and Path(sp).is_file():
+                            try:
+                                server_ref.state_store.apply_world_sync(parse_world_file(sp), world_id=target_wid, is_auto=True)
+                            except Exception:
+                                pass
+                        bundle = server_ref.state_store.export_share_bundle(world_id=target_wid)
+                        self._send_json(bundle)
                         return
 
                     if path == "/api/coop/import":
@@ -819,7 +905,7 @@ class CompanionServer:
         bound_port = self.port
         for candidate in [self.port, self.port + 1, self.port + 2, 0]:
             try:
-                self.httpd = ThreadingHTTPServer(("0.0.0.0", candidate), RequestHandler)
+                self.httpd = _DaemonThreadingHTTPServer(("0.0.0.0", candidate), RequestHandler)
                 bound_port = self.httpd.server_address[1]
                 break
             except OSError:
@@ -838,7 +924,18 @@ class CompanionServer:
 
     def stop(self) -> None:
         self._stop_event.set()
+        try:
+            if self.live_server.is_running():
+                self.live_server.stop()
+        except Exception:
+            pass
         if self.httpd:
-            self.httpd.shutdown()
-            self.httpd.server_close()
+            httpd_ref = self.httpd
             self.httpd = None
+            t = threading.Thread(target=httpd_ref.shutdown, daemon=True)
+            t.start()
+            t.join(timeout=0.8)
+            try:
+                httpd_ref.server_close()
+            except Exception:
+                pass

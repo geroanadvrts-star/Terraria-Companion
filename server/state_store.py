@@ -448,25 +448,90 @@ class StateStore:
             self._save_unlocked(self._state)
             return json.loads(json.dumps(self._state))
 
-    def export_share_code(self, world_id: str | None = None) -> str:
+    def mark_live_defeat(
+        self,
+        boss_id: str | None = None,
+        event_id: str | None = None,
+        label: str = "",
+        world_id: str | None = None,
+    ) -> dict[str, Any]:
         with self._lock:
             wid = world_id or self._state["activeWorldId"]
             w = self._state["worlds"].get(wid) or next(iter(self._state["worlds"].values()))
+            now = int(time.time())
+            changed = False
+
+            if boss_id:
+                bosses = list(w.get("defeatedBosses") or [])
+                if boss_id not in bosses:
+                    bosses.append(boss_id)
+                    w["defeatedBosses"] = bosses
+                    changed = True
+                if boss_id == "wall_of_flesh":
+                    gm = dict(w.get("gameMeta") or {})
+                    if not gm.get("hardMode"):
+                        gm["hardMode"] = True
+                        w["gameMeta"] = gm
+                        changed = True
+                w["lastSyncNotice"] = {
+                    "id": f"live-boss-{now}-{boss_id}",
+                    "message": f"🏆 В прямом эфире повержен: {label or boss_id}!",
+                    "timestamp": now,
+                }
+                changed = True
+
+            if event_id:
+                events = list(w.get("defeatedEvents") or [])
+                if event_id not in events:
+                    events.append(event_id)
+                    w["defeatedEvents"] = events
+                    changed = True
+                w["lastSyncNotice"] = {
+                    "id": f"live-ev-{now}-{event_id}",
+                    "message": f"⚔️ В прямом эфире пройдено: {label or event_id}!",
+                    "timestamp": now,
+                }
+                changed = True
+
+            if changed:
+                w["updatedAt"] = now
+                self._save_unlocked(self._state)
+            return json.loads(json.dumps(self._state))
+
+    def export_share_code(self, world_id: str | None = None) -> str:
+        return self.export_share_bundle(world_id=world_id)["code"]
+
+    def export_share_bundle(self, world_id: str | None = None) -> dict[str, Any]:
+        with self._lock:
+            wid = world_id or self._state["activeWorldId"]
+            w = self._state["worlds"].get(wid) or next(iter(self._state["worlds"].values()))
+            gm = w.get("gameMeta") or {}
+            bosses = list(w.get("defeatedBosses") or [])
+            events = list(w.get("defeatedEvents") or [])
             payload = {
                 "v": 1,
                 "name": w.get("name", "Мир"),
                 "difficulty": w.get("difficulty", "expert"),
                 "evil": w.get("evil", "corruption"),
-                "defeatedBosses": w.get("defeatedBosses", []),
-                "defeatedEvents": w.get("defeatedEvents", []),
+                "hardMode": bool(gm.get("hardMode") or ("wall_of_flesh" in bosses)),
+                "defeatedBosses": bosses,
+                "defeatedEvents": events,
                 "collectedCraftItems": w.get("collectedCraftItems", {}),
                 "teamTasks": w.get("teamTasks", [])[:30],
                 "notes": w.get("notes", ""),
-                "ores": (w.get("gameMeta") or {}).get("ores", []),
+                "ores": gm.get("ores", []),
             }
             raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
             compressed = zlib.compress(raw, level=9)
-            return "TC1:" + base64.urlsafe_b64encode(compressed).decode("ascii")
+            code = "TC1:" + base64.urlsafe_b64encode(compressed).decode("ascii")
+            return {
+                "code": code,
+                "worldName": payload["name"],
+                "bossCount": len(bosses),
+                "eventCount": len(events),
+                "linkedWorld": bool(w.get("linkedSavePath")),
+                "hardMode": payload["hardMode"],
+            }
 
     def import_share_code(self, code: str, world_id: str | None = None) -> dict[str, Any]:
         clean = (code or "").strip()
@@ -494,6 +559,17 @@ class StateStore:
                 w["defeatedBosses"] = [str(x) for x in payload["defeatedBosses"]]
             if isinstance(payload.get("defeatedEvents"), list):
                 w["defeatedEvents"] = [str(x) for x in payload["defeatedEvents"]]
+            if not w.get("linkedSavePath"):
+                gm = dict(w.get("gameMeta") or {})
+                if "hardMode" in payload:
+                    gm["hardMode"] = bool(payload["hardMode"])
+                elif "wall_of_flesh" in (w.get("defeatedBosses") or []):
+                    gm["hardMode"] = True
+                if isinstance(payload.get("ores"), list) and payload["ores"]:
+                    gm["ores"] = [str(x) for x in payload["ores"]]
+                if gm:
+                    gm["fromCoop"] = True
+                    w["gameMeta"] = gm
             if isinstance(payload.get("teamTasks"), list):
                 existing = {t.get("id"): t for t in (w.get("teamTasks") or []) if isinstance(t, dict)}
                 for t in payload["teamTasks"][:30]:
@@ -518,4 +594,10 @@ class StateStore:
                 w["notes"] = payload["notes"]
             w["updatedAt"] = int(time.time())
             self._save_unlocked(self._state)
-            return json.loads(json.dumps(self._state))
+            out = json.loads(json.dumps(self._state))
+            out["_importSummary"] = {
+                "worldName": w.get("name", "Мир"),
+                "bossCount": len(w.get("defeatedBosses") or []),
+                "eventCount": len(w.get("defeatedEvents") or []),
+            }
+            return out

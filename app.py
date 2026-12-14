@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import ctypes
 import ctypes.wintypes as wintypes
+import os
 import sys
 import threading
 import time
@@ -266,7 +267,11 @@ class DesktopApi:
     def close_window(self) -> bool:
         self.stop_hotkey_listener()
         if self._window is not None:
-            self._window.destroy()
+            if not self._ui_invoke(lambda form: form.Close()):
+                try:
+                    self._window.destroy()
+                except Exception:
+                    pass
             return True
         return False
 
@@ -345,6 +350,8 @@ def main() -> None:
             pass
     finally:
         server.stop()
+    if not args.web:
+        os._exit(0)
 
 
 if __name__ == "__main__":

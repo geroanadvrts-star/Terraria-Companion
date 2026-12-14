@@ -13,6 +13,8 @@ window.App = (() => {
     updatedAt: 0
   };
   let activeSession = { terrariaRunning: false, active: null, recentWorlds: [], autoDetectWorld: true };
+  let liveServerStatus = { available: false, running: false, ready: false, events: [], players: [] };
+  let liveModalTimer = 0;
   let lastSessionRenderSig = "";
   const activeTimers = new Map();
   let timerTickInterval = 0;
@@ -89,25 +91,40 @@ window.App = (() => {
 
   async function refreshActiveSession() {
     try {
-      const resp = await fetch("/api/game/active-session");
-      if (resp.ok) {
-        activeSession = await resp.json();
-        renderLiveGamePill();
-      }
+      const [sessResp, liveResp] = await Promise.all([
+        fetch("/api/game/active-session"),
+        fetch("/api/live-server/status")
+      ]);
+      if (sessResp.ok) activeSession = await sessResp.json();
+      if (liveResp.ok) liveServerStatus = await liveResp.json();
+      renderLiveGamePill();
     } catch (_) {}
   }
 
   function renderLiveGamePill() {
     const host = document.getElementById("liveGamePill");
     if (!host) return;
+    const liveRun = !!(liveServerStatus && liveServerStatus.running);
     const running = !!activeSession.terrariaRunning;
     const act = activeSession.active;
-    const sig = `${running ? 1 : 0}|${act ? act.worldName : ""}|${act ? (act.isRemoteCoop ? 1 : 0) : 0}`;
+    const sig = `${liveRun ? 1 : 0}|${liveServerStatus?.worldName || ""}|${running ? 1 : 0}|${act ? act.worldName : ""}|${act ? (act.isRemoteCoop ? 1 : 0) : 0}`;
     if (sig === lastSessionRenderSig) return;
     lastSessionRenderSig = sig;
 
-    if (!running && !act) {
+    if (!liveRun && !running && !act) {
       host.innerHTML = "";
+      return;
+    }
+    if (liveRun) {
+      const lbl = liveServerStatus.worldName || "Live-сервер";
+      host.innerHTML = `
+        <button type="button" class="live-game-pill is-live-srv" id="btnLiveGamePill" title="Живой сервер запущен — мгновенное отслеживание убийств боссов. Клик, чтобы открыть ленту">
+          <span class="live-game-dot"></span>
+          <span class="live-game-txt">LIVE: ${esc(lbl)}</span>
+        </button>
+      `;
+      const btn = host.querySelector("#btnLiveGamePill");
+      if (btn) btn.addEventListener("click", () => showCoopModal("live"));
       return;
     }
     const label = act ? act.worldName : "Terraria";
@@ -906,6 +923,10 @@ window.App = (() => {
     document.getElementById("modalBackdrop").classList.add("open");
   }
   function closeModal() {
+    if (liveModalTimer) {
+      clearInterval(liveModalTimer);
+      liveModalTimer = 0;
+    }
     document.getElementById("modalBackdrop").classList.remove("open");
   }
 
@@ -1234,79 +1255,325 @@ window.App = (() => {
     }
   }
 
-  /* ==================== CO-OP MODAL ==================== */
-  async function showCoopModal() {
+  /* ==================== CO-OP & LIVE SERVER MODAL ==================== */
+  async function showCoopModal(tab = "sync") {
+    if (liveModalTimer) {
+      clearInterval(liveModalTimer);
+      liveModalTimer = 0;
+    }
     let net = { localUrl: location.origin, lanUrls: [] };
     try { net = await (await fetch("/api/network")).json(); } catch (_) {}
+    try { liveServerStatus = await (await fetch("/api/live-server/status")).json(); } catch (_) {}
 
-    openModal("Кооператив (Steam и локальная сеть)", `
-      <div class="card" style="background:var(--bg-2);margin-bottom:14px;">
-        <div style="font-weight:700;color:var(--accent);margin-bottom:6px;">Играете через Steam (без локалки / VPN)</div>
-        <p style="margin:0 0 10px;font-size:12.5px;color:var(--text-dim);">
-          У каждого друга локально работает его персонаж <code>.plr</code>, а прогресс мира (боссы и заметки) передаётся коротким кодом через чат Steam или Discord:
-        </p>
-        <div style="margin-bottom:10px;">
-          <button class="btn btn-primary btn-sm" id="btnExportShareCode">Скопировать код мира</button>
-        </div>
-        <div style="display:flex;gap:8px;">
-          <input id="importShareCodeInp" class="form-input" placeholder="Вставьте код TC1:... от друга" />
-          <button class="btn btn-sm" id="btnImportShareCode">Применить</button>
-        </div>
-      </div>
+    const activeWorld = getActiveWorld();
+    const bossCount = (activeWorld.defeatedBosses || []).length;
+    const totalBosses = window.TERRARIA_BOSSES.length;
 
-      <div class="card" style="background:var(--bg-2);margin-bottom:12px;">
-        <div style="font-weight:700;color:var(--blue);margin-bottom:6px;">Локальная сеть / Radmin VPN (живая синхронизация)</div>
-        <p style="margin:0 0 8px;font-size:12.5px;color:var(--text-dim);">
-          Друзья в одной сети просто открывают эту ссылку в браузере — боссы, заметки и сундуки хоста обновляются у всех автоматически:
-        </p>
-        ${net.lanUrls.length ? net.lanUrls.map(u => `
-          <div style="display:flex;gap:8px;margin-bottom:6px;">
-            <input class="form-input" readonly value="${esc(u)}" />
-            <button class="btn btn-primary btn-sm" data-copy-url="${esc(u)}">Копировать</button>
-          </div>
-        `).join("") : `<div class="tag">${esc(net.localUrl)}</div>`}
+    openModal("Кооператив и Живой эфир", `
+      <div class="chip-row" style="margin-bottom:12px;">
+        <button class="chip ${tab === "sync" ? "active" : ""}" id="coopTabSync">Синхронизация (Steam / LAN)</button>
+        <button class="chip ${tab === "live" ? "active" : ""}" id="coopTabLive">
+          ${liveServerStatus.running ? "● " : ""}Живой эфир (Live-сервер)
+        </button>
       </div>
-
-      <div style="display:flex;gap:8px;">
-        <input class="form-input" readonly value="${esc(net.localUrl)}" />
-        <button class="btn btn-sm" id="btnOpenLocalBrowser">В браузере</button>
-      </div>
+      <div id="coopModalBody"></div>
     `);
 
-    document.querySelectorAll("[data-copy-url]").forEach(btn => {
-      btn.addEventListener("click", () => {
-        navigator.clipboard?.writeText(btn.dataset.copyUrl);
-        toast("Адрес скопирован");
+    document.getElementById("coopTabSync").addEventListener("click", () => showCoopModal("sync"));
+    document.getElementById("coopTabLive").addEventListener("click", () => showCoopModal("live"));
+
+    const body = document.getElementById("coopModalBody");
+
+    if (tab === "sync") {
+      body.innerHTML = `
+        <div class="card" style="background:var(--bg-2);margin-bottom:14px;">
+          <div style="font-weight:700;color:var(--accent);margin-bottom:6px;">Играете через Steam (без локалки / VPN)</div>
+          <p style="margin:0 0 10px;font-size:12.5px;color:var(--text-dim);">
+            У каждого друга локально работает его персонаж <code>.plr</code>, а прогресс мира передаётся коротким кодом через чат Steam или Discord:
+          </p>
+          <div class="save-world-item ${activeWorld.linkedSavePath ? "linked" : ""}" style="margin-bottom:10px;padding:8px 10px;">
+            <div style="min-width:0;">
+              <div style="font-size:12.5px;color:#fff;font-weight:600;">В код попадёт: «${esc(activeWorld.name)}»</div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;">
+                <span class="tag ${bossCount > 0 ? "tag-accent" : "tag-gold"} num">Боссов: ${bossCount}/${totalBosses}</span>
+                <span class="tag">${activeWorld.linkedSavePath ? "● .wld привязан" : (activeWorld.isRemoteCoop ? "Мир друга (Steam)" : "⚠ .wld не привязан")}</span>
+              </div>
+            </div>
+            <button class="btn btn-primary btn-sm" id="btnExportShareCode">Скопировать код</button>
+          </div>
+          ${bossCount === 0 ? `
+            <div style="font-size:11.5px;color:var(--text-dim);margin-bottom:10px;line-height:1.4;">
+              Подсказка: в обычном режиме Terraria записывает убитых боссов в <code>.wld</code> только при <strong>Автосохранении</strong> (раз в 10 мин) или после <strong>«Сохранить и выйти»</strong>. Для отслеживания <strong>в реальном времени</strong> откройте вкладку <a href="#" id="coopJumpLiveLink" style="color:var(--accent-bright);">«Живой эфир»</a>.
+            </div>
+          ` : ""}
+          <div style="display:flex;gap:8px;">
+            <input id="importShareCodeInp" class="form-input" placeholder="Вставьте код TC1:... от друга" />
+            <button class="btn btn-sm" id="btnImportShareCode">Применить</button>
+          </div>
+        </div>
+
+        <div class="card" style="background:var(--bg-2);margin-bottom:12px;">
+          <div style="font-weight:700;color:var(--blue);margin-bottom:6px;">Локальная сеть / Radmin VPN (живая синхронизация)</div>
+          <p style="margin:0 0 8px;font-size:12.5px;color:var(--text-dim);">
+            Друзья в одной сети открывают эту ссылку в браузере — боссы, задачи и сундуки хоста обновляются у всех в реальном времени:
+          </p>
+          ${net.lanUrls.length ? net.lanUrls.map(u => `
+            <div style="display:flex;gap:8px;margin-bottom:6px;">
+              <input class="form-input" readonly value="${esc(u)}" />
+              <button class="btn btn-primary btn-sm" data-copy-url="${esc(u)}">Копировать</button>
+            </div>
+          `).join("") : `<div class="tag">${esc(net.localUrl)}</div>`}
+        </div>
+
+        <div style="display:flex;gap:8px;">
+          <input class="form-input" readonly value="${esc(net.localUrl)}" />
+          <button class="btn btn-sm" id="btnOpenLocalBrowser">В браузере</button>
+        </div>
+      `;
+
+      const jumpLive = body.querySelector("#coopJumpLiveLink");
+      if (jumpLive) jumpLive.addEventListener("click", (e) => { e.preventDefault(); showCoopModal("live"); });
+
+      body.querySelectorAll("[data-copy-url]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          navigator.clipboard?.writeText(btn.dataset.copyUrl);
+          toast("Адрес скопирован");
+        });
       });
-    });
-    document.getElementById("btnOpenLocalBrowser").addEventListener("click", () => openExternal(net.localUrl));
-    document.getElementById("btnExportShareCode").addEventListener("click", async () => {
-      const data = await (await fetch("/api/coop/export", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ worldId: getActiveWorld().id })
-      })).json();
-      if (data.code) {
-        navigator.clipboard?.writeText(data.code);
-        toast("Код прогресса скопирован — отправьте его другу!");
+      body.querySelector("#btnOpenLocalBrowser").addEventListener("click", () => openExternal(net.localUrl));
+      body.querySelector("#btnExportShareCode").addEventListener("click", async () => {
+        const data = await (await fetch("/api/coop/export", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ worldId: getActiveWorld().id })
+        })).json();
+        if (data.code) {
+          navigator.clipboard?.writeText(data.code);
+          await fetchState();
+          updateChrome();
+          window.ViewsModule.renderAll();
+          if (data.bossCount > 0) {
+            toast(`Код скопирован: «${data.worldName}» • Боссов: ${data.bossCount}/${totalBosses}`);
+          } else {
+            toast(`Код скопирован (0/${totalBosses} боссов) — сохрани мир в Terraria перед отправкой!`);
+          }
+        }
+      });
+      body.querySelector("#btnImportShareCode").addEventListener("click", async () => {
+        const code = body.querySelector("#importShareCodeInp").value.trim();
+        if (!code) return;
+        const resp = await fetch("/api/coop/import", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code, worldId: getActiveWorld().id })
+        });
+        const data = await resp.json();
+        if (!resp.ok) { toast("Ошибка: " + (data.error || "неверный код")); return; }
+        const sum = data._importSummary || { worldName: getActiveWorld().name, bossCount: 0 };
+        delete data._importSummary;
+        state = data;
+        lastSyncStamp = getActiveWorld().updatedAt || 0;
+        updateChrome();
+        window.ViewsModule.renderAll();
+        closeModal();
+        if (sum.bossCount > 0) {
+          toast(`Применено: «${sum.worldName}» • Боссов: ${sum.bossCount}/${totalBosses}`);
+        } else {
+          toast(`Код применён, но в нём 0 боссов — пусть друг сохранит мир в Terraria и скопирует код снова`);
+        }
+      });
+      return;
+    }
+
+    // LIVE SERVER TAB (Real-time official TerrariaServer.exe runner + Live Event Feed)
+    let localWorlds = [];
+    try { localWorlds = ((await (await fetch("/api/game/worlds")).json()).worlds || []).filter(w => !w.error); } catch (_) {}
+
+    const fmtTime = (ts) => ts ? new Date(ts * 1000).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "";
+    const kindIcon = (k) => ({
+      boss_kill: "🏆",
+      event_kill: "⚔️",
+      spawn: "⚡",
+      event: "🌙",
+      player_join: "🟢",
+      player_leave: "⚪",
+      saved: "💾",
+      ready: "✅"
+    }[k] || "•");
+
+    const renderLiveEvents = (ls) => {
+      const evs = (ls && ls.events) || [];
+      if (!evs.length) {
+        return `<div class="live-feed-empty">Событий пока нет — как только босс пробудится или падёт, запись появится здесь мгновенно.</div>`;
       }
-    });
-    document.getElementById("btnImportShareCode").addEventListener("click", async () => {
-      const code = document.getElementById("importShareCodeInp").value.trim();
-      if (!code) return;
-      const resp = await fetch("/api/coop/import", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code, worldId: getActiveWorld().id })
+      return evs.map(e => `
+        <div class="live-feed-row kind-${esc(e.kind || "info")}">
+          <span class="live-feed-ico">${kindIcon(e.kind)}</span>
+          <div class="live-feed-main">
+            <div class="live-feed-title">${esc(e.title)}</div>
+            <div class="live-feed-sub">${esc(e.text)}</div>
+          </div>
+          <span class="live-feed-ts num">${fmtTime(e.ts)}</span>
+        </div>
+      `).join("");
+    };
+
+    if (!liveServerStatus.available) {
+      body.innerHTML = `
+        <div class="card" style="background:var(--bg-2);">
+          <div style="font-weight:700;color:var(--gold);margin-bottom:6px;">TerrariaServer.exe не найден</div>
+          <p style="margin:0;font-size:12.5px;color:var(--text-dim);">
+            Этот режим использует официальный <code>TerrariaServer.exe</code> из папки Steam. Убедитесь, что Terraria установлена через Steam.
+          </p>
+        </div>
+      `;
+      return;
+    }
+
+    if (liveServerStatus.running) {
+      body.innerHTML = `
+        <div class="save-world-item linked" style="margin-bottom:12px;flex-direction:column;align-items:stretch;gap:10px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <div>
+              <strong style="color:#34d399;">${liveServerStatus.ready ? "● Живой сервер онлайн" : "⏳ Загрузка мира..."} — «${esc(liveServerStatus.worldName || "Мир")}»</strong>
+              <div style="font-size:12px;color:var(--text-dim);margin-top:2px;">
+                Каждое убийство босса и нашествия отмечается <strong>за 0.1 секунды</strong> и сразу сохраняется в <code>.wld</code>!
+              </div>
+            </div>
+            <span class="tag tag-accent num" id="livePlayersTag">Игроков: ${(liveServerStatus.players || []).length}</span>
+          </div>
+          <div style="font-size:12px;color:var(--text-dim);background:rgba(0,0,0,0.28);padding:8px 10px;border-radius:10px;line-height:1.45;">
+            <div><strong style="color:#fff;">Ты (хост):</strong> Terraria → Сетевая игра → Присоединиться по IP → <code>127.0.0.1</code> (порт <code>${liveServerStatus.port}</code>)</div>
+            <div><strong style="color:#fff;">Друзья:</strong> просто через <strong>Steam → Присоединиться к игре</strong> (или по LAN/Radmin)</div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-sm btn-primary" id="btnLiveSaveNow">💾 Сохранить мир сейчас</button>
+            <button class="btn btn-sm" id="btnLiveCopyCode">Скопировать код TC1</button>
+            <button class="btn btn-sm btn-danger" id="btnLiveStopSrv">Остановить и сохранить</button>
+          </div>
+        </div>
+
+        <div style="font-size:12px;color:var(--text-dim);margin-bottom:6px;">Живая лента событий:</div>
+        <div class="live-feed-box" id="liveFeedBox">${renderLiveEvents(liveServerStatus)}</div>
+      `;
+
+      body.querySelector("#btnLiveSaveNow").addEventListener("click", async () => {
+        await fetch("/api/live-server/save", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+        toast("Команда сохранения отправлена серверу!");
       });
-      const data = await resp.json();
-      if (!resp.ok) { toast("Ошибка: " + (data.error || "неверный код")); return; }
-      state = data;
-      updateChrome();
-      window.ViewsModule.renderAll();
-      closeModal();
-      toast("Прогресс мира от друга применён!");
-    });
+      body.querySelector("#btnLiveCopyCode").addEventListener("click", async () => {
+        const data = await (await fetch("/api/coop/export", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ worldId: getActiveWorld().id })
+        })).json();
+        if (data.code) {
+          navigator.clipboard?.writeText(data.code);
+          toast(`Код скопирован: «${data.worldName}» • Боссов: ${data.bossCount}/${totalBosses}`);
+        }
+      });
+      body.querySelector("#btnLiveStopSrv").addEventListener("click", async () => {
+        toast("Сохраняем мир и останавливаем сервер...");
+        const data = await (await fetch("/api/live-server/stop", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })).json();
+        liveServerStatus = data.live || { available: true, running: false, events: [] };
+        renderLiveGamePill();
+        showCoopModal("live");
+        toast("Живой сервер остановлен и сохранён");
+      });
+
+      liveModalTimer = setInterval(async () => {
+        try {
+          const r = await fetch("/api/live-server/status");
+          if (!r.ok) return;
+          liveServerStatus = await r.json();
+          renderLiveGamePill();
+          const box = document.getElementById("liveFeedBox");
+          const ptag = document.getElementById("livePlayersTag");
+          if (box) box.innerHTML = renderLiveEvents(liveServerStatus);
+          if (ptag) ptag.textContent = `Игроков: ${(liveServerStatus.players || []).length}${(liveServerStatus.players || []).length ? ` (${liveServerStatus.players.join(", ")})` : ""}`;
+          if (!liveServerStatus.running) {
+            clearInterval(liveModalTimer);
+            liveModalTimer = 0;
+            showCoopModal("live");
+          }
+        } catch (_) {}
+      }, 1400);
+    } else {
+      const linkedPath = (activeWorld.linkedSavePath || "").toLowerCase();
+      body.innerHTML = `
+        <div class="card" style="background:var(--bg-2);margin-bottom:12px;">
+          <div style="font-weight:700;color:var(--accent-bright);margin-bottom:6px;">⚡ Отслеживание убийств боссов в прямом эфире (для хоста)</div>
+          <p style="margin:0 0 12px;font-size:12.5px;color:var(--text-dim);line-height:1.45;">
+            Запускает твой мир через официальный <code>TerrariaServer.exe</code> (Steam Friends) — без модов и вмешательства в память игры.
+            Боссы и нашествия отмечаются <strong>мгновенно в секунду убийства</strong>, а мир сразу сохраняется на диск!
+          </p>
+          ${localWorlds.length ? `
+            <div class="form-field">
+              <label>Выберите мир (.wld) для запуска</label>
+              <select id="liveWorldSelect" class="form-input">
+                ${localWorlds.map(w => `
+                  <option value="${esc(w.path)}" ${w.path.toLowerCase() === linkedPath ? "selected" : ""}>
+                    ${esc(w.title || w.fileName)} (${esc(w.gameModeLabel)} • Боссов: ${w.bossCount})
+                  </option>
+                `).join("")}
+              </select>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 120px;gap:10px;margin-bottom:12px;">
+              <div class="form-field" style="margin:0;">
+                <label>Пароль сервера (необязательно)</label>
+                <input id="livePassInp" class="form-input" placeholder="Без пароля" />
+              </div>
+              <div class="form-field" style="margin:0;">
+                <label>Порт</label>
+                <input id="livePortInp" class="form-input" type="number" value="7777" />
+              </div>
+            </div>
+            <button class="btn btn-primary" id="btnStartLiveServer" style="width:100%;">▶ Запустить мир в Живом эфире (Steam Friends)</button>
+          ` : `
+            <div class="tag">На этом ПК не найдено локальных миров .wld — запускать Живой эфир должен хост (у кого лежит мир).</div>
+          `}
+        </div>
+        ${(liveServerStatus.events || []).length ? `
+          <div style="font-size:12px;color:var(--text-dim);margin-bottom:6px;">Последние события прошлого запуска:</div>
+          <div class="live-feed-box">${renderLiveEvents(liveServerStatus)}</div>
+        ` : ""}
+      `;
+
+      const startBtn = body.querySelector("#btnStartLiveServer");
+      if (startBtn) {
+        startBtn.addEventListener("click", async () => {
+          const wp = body.querySelector("#liveWorldSelect").value;
+          const pass = body.querySelector("#livePassInp").value || "";
+          const port = parseInt(body.querySelector("#livePortInp").value, 10) || 7777;
+          startBtn.disabled = true;
+          startBtn.textContent = "Запускаем TerrariaServer...";
+          try {
+            const resp = await fetch("/api/live-server/start", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ worldPath: wp, password: pass, port, steam: true })
+            });
+            const data = await resp.json();
+            if (!resp.ok) throw new Error(data.error || "Не удалось запустить сервер");
+            if (data.state) {
+              state = data.state;
+              lastSyncStamp = getActiveWorld().updatedAt || 0;
+              await refreshCraftMatches();
+              updateChrome();
+              window.ViewsModule.renderAll();
+            }
+            liveServerStatus = data.live || liveServerStatus;
+            renderLiveGamePill();
+            showCoopModal("live");
+            toast("Живой сервер запускается! Заходи в Terraria → 127.0.0.1");
+          } catch (err) {
+            toast("Ошибка: " + err.message);
+            startBtn.disabled = false;
+            startBtn.textContent = "▶ Запустить мир в Живом эфире (Steam Friends)";
+          }
+        });
+      }
+    }
   }
 
   /* ==================== COMMAND PALETTE (CTRL+K) ==================== */
@@ -1441,10 +1708,14 @@ window.App = (() => {
     setInterval(async () => {
       if (document.hidden) return;
       try {
-        const [freshResp, sessResp] = await Promise.all([
+        const [freshResp, sessResp, liveResp] = await Promise.all([
           fetch("/api/state"),
-          fetch("/api/game/active-session")
+          fetch("/api/game/active-session"),
+          fetch("/api/live-server/status")
         ]);
+        if (liveResp.ok) {
+          liveServerStatus = await liveResp.json();
+        }
         if (sessResp.ok) {
           const prevRun = activeSession.terrariaRunning;
           const prevName = activeSession.active && activeSession.active.worldName;
@@ -1477,7 +1748,7 @@ window.App = (() => {
           if (window.WikiModule.refreshCurrentArticle) window.WikiModule.refreshCurrentArticle();
         }
       } catch (_) {}
-    }, 2500);
+    }, 1800);
   }
 
   /* ==================== 144HZ LIQUID GLASS MOTION ==================== */
