@@ -386,34 +386,61 @@ window.ViewsModule = (() => {
   }
 
   /* =========================================================
-     1. BOSSES — MASTER-DETAIL VIEW
+     1. BOSSES & WORLD EVENTS — MASTER-DETAIL VIEW
      ========================================================= */
+  function getDefeatedEventSet(world) {
+    const set = new Set(world.defeatedEvents || []);
+    const meta = world.gameMeta || {};
+    for (const eid of (meta.defeatedEventIds || [])) set.add(eid);
+    // Backward compatibility with legacy Russian labels already saved in gameMeta
+    const legacyLabels = new Set(meta.defeatedEvents || []);
+    for (const ev of (window.TERRARIA_EVENTS || [])) {
+      if (ev.legacyLabel && legacyLabels.has(ev.legacyLabel)) set.add(ev.id);
+    }
+    if ((meta.downedPillars || []).length >= 4) set.add("lunar_events");
+    return set;
+  }
+
   function renderBosses() {
     const el = document.getElementById("view-bosses");
     const world = window.App.getActiveWorld();
     const defeated = new Set(world.defeatedBosses || []);
+    const defeatedEv = getDefeatedEventSet(world);
     const diff = world.difficulty || "expert";
     const evil = world.evil || "corruption";
     const diffLabels = { classic: "Классика", expert: "Эксперт", master: "Мастер" };
     const evilLabels = { corruption: "Искажение", crimson: "Багрянец" };
     const bosses = window.TERRARIA_BOSSES;
-    const doneCount = bosses.filter(b => defeated.has(b.id)).length;
-    const pct = Math.round((doneCount / bosses.length) * 100);
+    const events = window.TERRARIA_EVENTS || [];
+    const doneBossCount = bosses.filter(b => defeated.has(b.id)).length;
+    const doneEvCount = events.filter(ev => defeatedEv.has(ev.id)).length;
+    const pct = Math.round((doneBossCount / bosses.length) * 100);
 
-    const filtered = bosses.filter(b => {
-      if (bossFilter === "prehardmode") return b.stage === "prehardmode";
-      if (bossFilter === "hardmode") return b.stage === "hardmode";
-      if (bossFilter === "remaining") return !defeated.has(b.id);
+    const unified = [
+      ...bosses.map(b => ({ ...b, kind: "boss", key: `boss:${b.id}` })),
+      ...events.map(ev => ({ ...ev, kind: "event", key: `event:${ev.id}`, evil: "both" }))
+    ].sort((a, b) => a.order - b.order);
+
+    const isItemDone = (it) => (it.kind === "event" ? defeatedEv.has(it.id) : defeated.has(it.id));
+
+    const filtered = unified.filter(it => {
+      if (bossFilter === "bosses") return it.kind === "boss";
+      if (bossFilter === "events") return it.kind === "event";
+      if (bossFilter === "prehardmode") return it.stage === "prehardmode";
+      if (bossFilter === "hardmode") return it.stage === "hardmode";
+      if (bossFilter === "remaining") return !isItemDone(it);
       return true;
     });
 
-    if (!selectedBossId || !bosses.some(b => b.id === selectedBossId)) {
+    if (!selectedBossId || !unified.some(it => it.key === selectedBossId || it.id === selectedBossId)) {
       const next = bosses.find(b => !defeated.has(b.id) && (b.evil === "both" || b.evil === evil)) || bosses[0];
-      selectedBossId = next.id;
+      selectedBossId = `boss:${next.id}`;
     }
-    const current = bosses.find(b => b.id === selectedBossId) || bosses[0];
-    const currentDone = defeated.has(current.id);
+    const current = unified.find(it => it.key === selectedBossId || it.id === selectedBossId) || unified[0];
+    const isCurrentEvent = current.kind === "event";
+    const currentDone = isItemDone(current);
     const meta = world.gameMeta;
+    const remainingTotal = unified.filter(it => !isItemDone(it)).length;
 
     const liveBannerHtml = world.linkedSavePath && meta ? `
       <div class="live-meta-banner">
@@ -426,7 +453,7 @@ window.ViewsModule = (() => {
           </div>
           ${meta.defeatedEvents && meta.defeatedEvents.length ? `
             <div class="live-meta-group">
-              <span style="color:var(--text-dim);">События:</span>
+              <span style="color:var(--text-dim);">Пройдено в мире:</span>
               ${meta.defeatedEvents.map(ev => `<span class="tag tag-gold">${esc(ev)}</span>`).join("")}
             </div>
           ` : ""}
@@ -438,12 +465,19 @@ window.ViewsModule = (() => {
       </div>
     ` : "";
 
+    const renderEntrySprite = (it, size) => {
+      if (it.kind === "event") {
+        return window.Icons.titleSprite(it.spriteTitle || it.wiki, size, false);
+      }
+      return window.Icons.bossSprite(it.id, size, it.name);
+    };
+
     el.innerHTML = `
       <div class="page-header">
         <div>
-          <h2 class="page-title">Боссы и прогресс</h2>
+          <h2 class="page-title">Боссы и нашествия</h2>
           <p class="page-subtitle">
-            ${esc(world.name)} • ${diffLabels[diff]} • ${evilLabels[evil]} • Побеждено <strong class="num">${doneCount}/${bosses.length} (${pct}%)</strong>
+            ${esc(world.name)} • ${diffLabels[diff]} • ${evilLabels[evil]} • Боссов <strong class="num">${doneBossCount}/${bosses.length} (${pct}%)</strong> • Нашествий <strong class="num">${doneEvCount}/${events.length}</strong>
           </p>
         </div>
         <div style="display:flex;gap:8px;">
@@ -454,28 +488,33 @@ window.ViewsModule = (() => {
       ${liveBannerHtml}
 
       <div class="chip-row">
-        <button class="chip ${bossFilter === "all" ? "active" : ""}" data-boss-filter="all">Все (${bosses.length})</button>
+        <button class="chip ${bossFilter === "all" ? "active" : ""}" data-boss-filter="all">Все (${unified.length})</button>
+        <button class="chip ${bossFilter === "bosses" ? "active" : ""}" data-boss-filter="bosses">Боссы (${bosses.length})</button>
+        <button class="chip ${bossFilter === "events" ? "active" : ""}" data-boss-filter="events">Нашествия (${events.length})</button>
         <button class="chip ${bossFilter === "prehardmode" ? "active" : ""}" data-boss-filter="prehardmode">Дохардмод</button>
         <button class="chip ${bossFilter === "hardmode" ? "active" : ""}" data-boss-filter="hardmode">Хардмод</button>
-        <button class="chip ${bossFilter === "remaining" ? "active" : ""}" data-boss-filter="remaining">Осталось (${bosses.length - doneCount})</button>
+        <button class="chip ${bossFilter === "remaining" ? "active" : ""}" data-boss-filter="remaining">Осталось (${remainingTotal})</button>
       </div>
 
       <div class="boss-split">
         <div class="boss-list-panel">
-          ${filtered.map(b => {
-            const isDone = defeated.has(b.id);
-            const wrongEvil = b.evil !== "both" && b.evil !== evil;
+          ${filtered.map(it => {
+            const isDone = isItemDone(it);
+            const isEv = it.kind === "event";
+            const wrongEvil = !isEv && it.evil !== "both" && it.evil !== evil;
+            const toggleAttr = isEv ? `data-toggle-event="${it.id}"` : `data-toggle-boss="${it.id}"`;
             return `
-              <div class="boss-row ${isDone ? "defeated" : ""} ${b.id === current.id ? "selected" : ""} ${wrongEvil ? "dim-evil" : ""}" data-select-boss="${b.id}">
-                <div class="boss-row-check" data-toggle-boss="${b.id}" title="Отметить побеждённым">
+              <div class="boss-row ${isEv ? "is-event" : ""} ${isDone ? "defeated" : ""} ${it.key === current.key ? "selected" : ""} ${wrongEvil ? "dim-evil" : ""}" data-select-entry="${it.key}">
+                <div class="boss-row-check" ${toggleAttr} title="${isEv ? "Отметить событие пройденным" : "Отметить побеждённым"}">
                   ${isDone ? window.Icons.svg("check") : ""}
                 </div>
-                <div class="sprite-slot sm">${window.Icons.bossSprite(b.id, 22, b.name)}</div>
+                <div class="sprite-slot sm">${renderEntrySprite(it, 24)}</div>
                 <div style="flex:1;min-width:0;">
-                  <div class="boss-row-name">${b.order}. ${esc(b.name)}</div>
-                  <div style="font-size:11.5px;color:var(--text-dim);display:flex;gap:8px;margin-top:2px;">
-                    <span class="num" style="color:#fda4af;">${esc(b.hp[diff])} HP</span>
-                    <span>${esc(b.stageLabel)}</span>
+                  <div class="boss-row-name">${isEv ? esc(it.name) : `${it.order}. ${esc(it.name)}`}</div>
+                  <div style="font-size:11.5px;color:var(--text-dim);display:flex;gap:8px;align-items:center;margin-top:2px;">
+                    ${isEv
+                      ? `<span class="event-mini-badge">Нашествие</span><span>${esc(it.stageLabel)}</span>`
+                      : `<span class="num" style="color:#fda4af;">${esc(it.hp[diff])} HP</span><span>${esc(it.stageLabel)}</span>`}
                   </div>
                 </div>
               </div>
@@ -486,19 +525,26 @@ window.ViewsModule = (() => {
         <div class="card boss-detail-panel">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
             <div style="display:flex;align-items:center;gap:14px;">
-              <div class="sprite-slot lg">${window.Icons.bossSprite(current.id, 40, current.name)}</div>
+              <div class="sprite-slot lg">${renderEntrySprite(current, 40)}</div>
               <div>
                 <h3 style="margin:0;font-size:21px;font-weight:800;color:#fff;">${esc(current.name)}</h3>
                 <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:5px;">
                   <span class="tag tag-blue">${esc(current.stageLabel)}</span>
-                  <span class="tag tag-hp num">${esc(current.hp[diff])} HP (${diffLabels[diff]})</span>
-                  ${current.optional ? `<span class="tag tag-gold">Опциональный</span>` : `<span class="tag tag-accent">Сюжетный</span>`}
+                  ${isCurrentEvent ? `
+                    <span class="tag tag-purple">Нашествие / Событие</span>
+                    <span class="tag ${current.autoSync ? "tag-accent" : ""}">${current.autoSync ? "Автосинк .wld" : "Ручная отметка"}</span>
+                    ${current.id === "old_ones_army" && meta && meta.dd2Tiers && meta.dd2Tiers.length ? `<span class="tag tag-gold num">Тиры: ${meta.dd2Tiers.join(", ")}</span>` : ""}
+                    ${current.id === "lunar_events" && meta && meta.downedPillars && meta.downedPillars.length ? `<span class="tag tag-gold num">Столпы: ${meta.downedPillars.length}/4</span>` : ""}
+                  ` : `
+                    <span class="tag tag-hp num">${esc(current.hp[diff])} HP (${diffLabels[diff]})</span>
+                    ${current.optional ? `<span class="tag tag-gold">Опциональный</span>` : `<span class="tag tag-accent">Сюжетный</span>`}
+                  `}
                 </div>
               </div>
             </div>
             <div style="display:flex;gap:8px;">
-              <button class="btn btn-sm ${currentDone ? "" : "btn-primary"}" data-toggle-boss="${current.id}">
-                ${window.Icons.svg("check")} ${currentDone ? "Побеждён" : "Отметить победу"}
+              <button class="btn btn-sm ${currentDone ? "" : "btn-primary"}" ${isCurrentEvent ? `data-toggle-event="${current.id}"` : `data-toggle-boss="${current.id}"`}>
+                ${window.Icons.svg("check")} ${currentDone ? (isCurrentEvent ? "Пройдено" : "Побеждён") : (isCurrentEvent ? "Отметить пройденным" : "Отметить победу")}
               </button>
               <button class="btn btn-sm btn-wiki" data-open-wiki="${esc(current.wiki)}">${window.Icons.svg("book")} Вики</button>
             </div>
@@ -506,11 +552,11 @@ window.ViewsModule = (() => {
 
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
             <div style="background:var(--bg-2);border:1px solid var(--border);border-radius:10px;padding:11px 13px;">
-              <div style="font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--text-muted);font-weight:700;margin-bottom:4px;">Как призвать</div>
+              <div style="font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--text-muted);font-weight:700;margin-bottom:4px;">${isCurrentEvent ? "Как запустить" : "Как призвать"}</div>
               <div style="font-size:13px;color:var(--text);">${esc(current.summon)}</div>
             </div>
             <div style="background:var(--bg-2);border:1px solid var(--border);border-radius:10px;padding:11px 13px;">
-              <div style="font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--text-muted);font-weight:700;margin-bottom:4px;">Условия боя</div>
+              <div style="font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--text-muted);font-weight:700;margin-bottom:4px;">${isCurrentEvent ? "Условия и длительность" : "Условия боя"}</div>
               <div style="font-size:13px;color:var(--text);">${esc(current.condition)}</div>
             </div>
           </div>
@@ -527,7 +573,9 @@ window.ViewsModule = (() => {
           </div>
 
           ${(() => {
-            const prep = BOSS_PREP_MAP[current.id] || { hp: 300, summon: null };
+            const prep = isCurrentEvent
+              ? { hp: current.recommendedHp || 300, summon: current.summonItem || null }
+              : (BOSS_PREP_MAP[current.id] || { hp: 300, summon: null });
             const ownSum = window.App.getOwnedSummary ? window.App.getOwnedSummary() : null;
             const plrLinked = !!(ownSum && ownSum.player && ownSum.player.linked);
             const curHp = plrLinked ? (ownSum.player.statLifeMax || 0) : 0;
@@ -542,7 +590,7 @@ window.ViewsModule = (() => {
             return `
               <div class="boss-prep-box">
                 <div class="boss-prep-head">
-                  <span>Готовность к боссу</span>
+                  <span>${isCurrentEvent ? "Готовность к событию" : "Готовность к боссу"}</span>
                   ${plrLinked
                     ? `<span class="tag tag-accent num">Зелья: ${potsReady}/${potStatuses.length}</span>`
                     : `<button class="btn btn-sm" id="btnPrepLinkPlr" style="padding:3px 9px;font-size:11.5px;">Привязать .plr для автопроверки</button>`}
@@ -554,7 +602,7 @@ window.ViewsModule = (() => {
                   </div>
                   ${prep.summon ? `
                     <button class="prep-pill clickable ${summonHave > 0 ? "ok" : (plrLinked ? "warn" : "")}" type="button" data-open-wiki="${esc(prep.summon)}">
-                      <span>${summonHave > 0 ? "✓" : "•"} Призыв: ${esc(prep.summon)}</span>
+                      <span>${summonHave > 0 ? "✓" : "•"} Предмет: ${esc(prep.summon)}</span>
                       ${summonHave > 0 ? `<strong class="num">x${summonHave}</strong>` : `<span style="opacity:.65;">нет</span>`}
                     </button>
                   ` : ""}
@@ -581,10 +629,10 @@ window.ViewsModule = (() => {
         renderBosses();
       });
     });
-    el.querySelectorAll("[data-select-boss]").forEach(row => {
+    el.querySelectorAll("[data-select-entry]").forEach(row => {
       row.addEventListener("click", (e) => {
-        if (e.target.closest("[data-toggle-boss]")) return;
-        selectedBossId = row.dataset.selectBoss;
+        if (e.target.closest("[data-toggle-boss]") || e.target.closest("[data-toggle-event]")) return;
+        selectedBossId = row.dataset.selectEntry;
         renderBosses();
       });
     });
@@ -592,6 +640,12 @@ window.ViewsModule = (() => {
       node.addEventListener("click", (e) => {
         e.stopPropagation();
         window.App.toggleBoss(node.dataset.toggleBoss);
+      });
+    });
+    el.querySelectorAll("[data-toggle-event]").forEach(node => {
+      node.addEventListener("click", (e) => {
+        e.stopPropagation();
+        window.App.toggleEvent(node.dataset.toggleEvent);
       });
     });
     const syncBtn = el.querySelector("#btnBossSyncNow");
@@ -1578,6 +1632,7 @@ window.ViewsModule = (() => {
     renderNpcs,
     renderGuides,
     selectCraft(id) { activeCraftId = id; renderCrafts(); },
-    selectBoss(id) { selectedBossId = id; renderBosses(); }
+    selectBoss(id) { selectedBossId = `boss:${id}`; renderBosses(); },
+    selectEvent(id) { selectedBossId = `event:${id}`; renderBosses(); }
   };
 })();

@@ -508,26 +508,34 @@ window.WikiModule = (() => {
       const existing = openTabs.find(t =>
         t.title && t.title.toLowerCase() === title.toLowerCase() && (t.lang || "ru") === useLang
       );
-      if (existing && !refresh) {
+      if (existing && existing.article && !refresh) {
         switchWikiTab(existing.id);
         document.getElementById("mainContent").scrollTo({ top: 0, behavior: "smooth" });
         return;
       }
-      const id = `wtab-${tabSeq++}`;
-      tab = { id, title, lang: useLang, article: null, historyStack: [], historyIdx: -1 };
-      openTabs.push(tab);
-      if (openTabs.length > 10) {
-        const dropIdx = openTabs.findIndex(t => t.id !== id);
-        if (dropIdx >= 0) openTabs.splice(dropIdx, 1);
+      if (existing && !existing.article) {
+        tab = existing;
+        activeTabId = tab.id;
+      } else {
+        const id = `wtab-${tabSeq++}`;
+        tab = { id, title, lang: useLang, article: null, historyStack: [], historyIdx: -1, reqSeq: 0 };
+        openTabs.push(tab);
+        if (openTabs.length > 10) {
+          const dropIdx = openTabs.findIndex(t => t.id !== id);
+          if (dropIdx >= 0) openTabs.splice(dropIdx, 1);
+        }
+        activeTabId = id;
       }
-      activeTabId = id;
     } else {
       tab.title = title;
       tab.lang = useLang;
     }
+    tab.reqSeq = (tab.reqSeq || 0) + 1;
+    const mySeq = tab.reqSeq;
     renderTabsBar();
 
     const applyLoaded = (article) => {
+      if (tab.reqSeq !== mySeq) return;
       tab.article = article;
       tab.title = article.title;
       tab.lang = article.lang;
@@ -566,7 +574,14 @@ window.WikiModule = (() => {
 
     try {
       const url = `/api/wiki/article?title=${encodeURIComponent(title)}&lang=${useLang}&refresh=${refresh ? 1 : 0}`;
-      const resp = await fetch(url);
+      const ctrl = new AbortController();
+      const tId = setTimeout(() => ctrl.abort(), 35000);
+      let resp;
+      try {
+        resp = await fetch(url, { signal: ctrl.signal });
+      } finally {
+        clearTimeout(tId);
+      }
       const article = await resp.json();
       if (!resp.ok) throw new Error(article.error || "Статья не найдена");
 
@@ -574,13 +589,21 @@ window.WikiModule = (() => {
       memArticleCache.set(`${article.lang}:${article.title.toLowerCase()}`, article);
       applyLoaded(article);
     } catch (err) {
+      if (tab.reqSeq !== mySeq) return;
+      const msg = err && err.name === "AbortError"
+        ? "Сервер Terraria Wiki слишком долго отвечал. Попробуйте ещё раз."
+        : (err && err.message) || "Ошибка сети";
+      const safeTitleJs = escapeHtml(title).replace(/'/g, "\\'");
       if (mount && activeTabId === tab.id) {
         mount.innerHTML = `
           <div class="wiki-reader-card">
             <div class="empty-state">
               <h3 style="margin:0 0 8px;color:var(--red);">Не удалось открыть «${escapeHtml(title)}»</h3>
-              <p>${escapeHtml(err.message)}</p>
-              <button class="btn btn-primary" onclick="window.WikiModule.runSearch('${escapeHtml(title).replace(/'/g, "\\'")}', false)">Искать по слову</button>
+              <p>${escapeHtml(msg)}</p>
+              <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
+                <button class="btn btn-primary" onclick="window.WikiModule.openArticle('${safeTitleJs}', '${escapeHtml(useLang)}', { refresh: true, pushHistory: false })">Повторить</button>
+                <button class="btn" onclick="window.WikiModule.runSearch('${safeTitleJs}', false)">Искать по слову</button>
+              </div>
             </div>
           </div>
         `;

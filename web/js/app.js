@@ -592,6 +592,16 @@ window.App = (() => {
     window.ViewsModule.renderHome();
   }
 
+  async function toggleEvent(eventId) {
+    const world = getActiveWorld();
+    const set = new Set(world.defeatedEvents || []);
+    if (set.has(eventId)) set.delete(eventId);
+    else set.add(eventId);
+    await saveStatePatch({ world: { id: world.id, defeatedEvents: Array.from(set) } });
+    window.ViewsModule.renderBosses();
+    window.ViewsModule.renderHome();
+  }
+
   async function toggleCraftNodes(clickedId, subtreeIds) {
     const world = getActiveWorld();
     const map = { ...(world.collectedCraftItems || {}) };
@@ -1026,6 +1036,9 @@ window.App = (() => {
     const localIdx = [];
     for (const b of window.TERRARIA_BOSSES) {
       localIdx.push({ title: b.name, sub: `${b.stageLabel} • ${b.en}`, tag: "Босс", run: () => { window.ViewsModule.selectBoss(b.id); switchTab("bosses"); } });
+    }
+    for (const ev of (window.TERRARIA_EVENTS || [])) {
+      localIdx.push({ title: ev.name, sub: `${ev.stageLabel} • ${ev.en}`, tag: "Нашествие", run: () => { window.ViewsModule.selectEvent(ev.id); switchTab("bosses"); } });
     }
     for (const c of window.TERRARIA_CRAFTS) {
       localIdx.push({ title: c.name, sub: `${c.category} • ${c.en}`, tag: "Крафт", run: () => { window.ViewsModule.selectCraft(c.id); switchTab("crafts"); } });
@@ -1770,6 +1783,7 @@ window.App = (() => {
     cycleDifficulty,
     toggleEvil,
     toggleBoss,
+    toggleEvent,
     toggleCraftNodes,
     clearCraftNodes,
     openExternal,

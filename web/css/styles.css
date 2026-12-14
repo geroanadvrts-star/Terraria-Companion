@@ -3387,3 +3387,20 @@ body.snow-off .top-snow-cap {
   color: var(--accent);
   flex-shrink: 0;
 }
+
+/* World Events / Invasions rows inside Bosses view */
+.boss-row.is-event {
+  background: linear-gradient(90deg, rgba(167, 139, 250, 0.08) 0%, rgba(255, 255, 255, 0.025) 45%, rgba(255, 255, 255, 0.03) 100%);
+}
+.event-mini-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(167, 139, 250, 0.18);
+  border: 1px solid rgba(167, 139, 250, 0.38);
+  color: #ddd6fe;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.3;
+}

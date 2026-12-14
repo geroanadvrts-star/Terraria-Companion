@@ -43,6 +43,7 @@ def _default_world(world_id: str = DEFAULT_WORLD_ID, name: str = "Наш мир"
         "difficulty": "expert",  # classic | expert | master
         "evil": "corruption",    # corruption | crimson
         "defeatedBosses": [],
+        "defeatedEvents": [],
         "collectedCraftItems": {},
         "farmGoals": [],
         "npcChecklist": [],
@@ -145,6 +146,8 @@ class StateStore:
                         world[key] = world_patch[key]
                 if "defeatedBosses" in world_patch and isinstance(world_patch["defeatedBosses"], list):
                     world["defeatedBosses"] = [str(x) for x in world_patch["defeatedBosses"]]
+                if "defeatedEvents" in world_patch and isinstance(world_patch["defeatedEvents"], list):
+                    world["defeatedEvents"] = [str(x) for x in world_patch["defeatedEvents"]]
                 if "collectedCraftItems" in world_patch and isinstance(world_patch["collectedCraftItems"], dict):
                     world["collectedCraftItems"] = {
                         str(k): bool(v) for k, v in world_patch["collectedCraftItems"].items()
@@ -235,6 +238,12 @@ class StateStore:
             world["difficulty"] = parsed.get("difficulty", world.get("difficulty", "expert"))
             world["evil"] = parsed.get("evil", world.get("evil", "corruption"))
             world["defeatedBosses"] = new_bosses_list
+            # Sync .wld-tracked events while preserving manual-only events (blood_moon, slime_rain, solar_eclipse)
+            auto_event_ids = set(parsed.get("defeatedEventIds") or [])
+            manual_only_events = {"blood_moon", "slime_rain", "solar_eclipse"}
+            prev_events = [e for e in (world.get("defeatedEvents") or []) if e in manual_only_events]
+            merged_events = list(dict.fromkeys(prev_events + sorted(auto_event_ids)))
+            world["defeatedEvents"] = merged_events
             world["linkedSavePath"] = parsed.get("path")
             world["autoSync"] = True
             world["gameMeta"] = {
@@ -248,6 +257,8 @@ class StateStore:
                 "ores": parsed.get("ores", []),
                 "savedNpcs": parsed.get("savedNpcs", []),
                 "defeatedEvents": parsed.get("defeatedEvents", []),
+                "defeatedEventIds": list(auto_event_ids),
+                "dd2Tiers": parsed.get("dd2Tiers", []),
                 "downedPillars": parsed.get("downedPillars", []),
                 "specialSeeds": parsed.get("specialSeeds", []),
                 "worldUpgrades": parsed.get("worldUpgrades", {}),
@@ -328,6 +339,7 @@ class StateStore:
                 "difficulty": w.get("difficulty", "expert"),
                 "evil": w.get("evil", "corruption"),
                 "defeatedBosses": w.get("defeatedBosses", []),
+                "defeatedEvents": w.get("defeatedEvents", []),
                 "collectedCraftItems": w.get("collectedCraftItems", {}),
                 "notes": w.get("notes", ""),
                 "ores": (w.get("gameMeta") or {}).get("ores", []),
@@ -360,6 +372,8 @@ class StateStore:
                 w["evil"] = payload["evil"]
             if isinstance(payload.get("defeatedBosses"), list):
                 w["defeatedBosses"] = [str(x) for x in payload["defeatedBosses"]]
+            if isinstance(payload.get("defeatedEvents"), list):
+                w["defeatedEvents"] = [str(x) for x in payload["defeatedEvents"]]
             if isinstance(payload.get("collectedCraftItems"), dict):
                 merged = dict(w.get("collectedCraftItems") or {})
                 for k, v in payload["collectedCraftItems"].items():

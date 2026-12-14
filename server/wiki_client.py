@@ -37,18 +37,22 @@ SEARCH_TTL_SECONDS = 24 * 3600
 
 
 class _HTTPSPool:
-    """Thread-safe Keep-Alive HTTPS connection pool for terraria.wiki.gg (eliminates repeated TLS handshakes)."""
+    """Thread-safe Keep-Alive HTTPS connection pool for terraria.wiki.gg (with retries & backoff)."""
 
-    def __init__(self, host: str = "terraria.wiki.gg", max_size: int = 8) -> None:
+    RETRYABLE_STATUSES = (429, 500, 502, 503, 504)
+
+    def __init__(self, host: str = "terraria.wiki.gg", max_size: int = 8, timeout: float = 24.0) -> None:
         self.host = host
+        self.timeout = timeout
         self._pool: queue.LifoQueue[http.client.HTTPSConnection] = queue.LifoQueue(maxsize=max_size)
         self._ssl_ctx = ssl.create_default_context()
 
     def _new_conn(self) -> http.client.HTTPSConnection:
-        return http.client.HTTPSConnection(self.host, 443, timeout=12, context=self._ssl_ctx)
+        return http.client.HTTPSConnection(self.host, 443, timeout=self.timeout, context=self._ssl_ctx)
 
-    def get(self, path_and_query: str, headers: dict[str, str]) -> tuple[int, dict[str, str], bytes]:
-        for attempt in range(2):
+    def get(self, path_and_query: str, headers: dict[str, str], _redirects: int = 0) -> tuple[int, dict[str, str], bytes]:
+        last_exc: Exception | None = None
+        for attempt in range(3):
             conn = None
             reused = False
             try:
@@ -69,31 +73,46 @@ class _HTTPSPool:
                 status = resp.status
                 resp_headers = {k.lower(): v for k, v in resp.getheaders()}
 
-                # Follow single redirect if on same host
-                if status in (301, 302, 303, 307, 308) and "location" in resp_headers:
+                # Follow up to 3 redirects on same host
+                if status in (301, 302, 303, 307, 308) and "location" in resp_headers and _redirects < 3:
                     loc = resp_headers["location"]
                     parsed = urllib.parse.urlparse(loc)
                     if not parsed.hostname or parsed.hostname.lower() == self.host:
                         next_path = parsed.path + (f"?{parsed.query}" if parsed.query else "")
                         self._release(conn, resp_headers)
-                        return self.get(next_path, headers)
+                        return self.get(next_path, headers, _redirects=_redirects + 1)
 
                 self._release(conn, resp_headers)
+
+                if status in self.RETRYABLE_STATUSES and attempt < 2:
+                    retry_after = resp_headers.get("retry-after", "")
+                    try:
+                        delay = min(3.0, max(0.3, float(retry_after)))
+                    except Exception:
+                        delay = 0.55 * (attempt + 1)
+                    time.sleep(delay)
+                    continue
+
                 if resp_headers.get("content-encoding", "").lower() == "gzip":
                     try:
                         raw = gzip.decompress(raw)
                     except Exception:
                         pass
                 return status, resp_headers, raw
-            except Exception:
+            except Exception as exc:
+                last_exc = exc
                 try:
                     conn.close()
                 except Exception:
                     pass
-                if attempt == 0 and reused:
+                if reused and attempt == 0:
                     continue
-                if attempt == 1:
-                    raise
+                if attempt < 2:
+                    time.sleep(0.45 * (attempt + 1))
+                    continue
+                raise
+        if last_exc is not None:
+            raise last_exc
         raise RuntimeError("Не удалось выполнить HTTPS-запрос")
 
     def _release(self, conn: http.client.HTTPSConnection, resp_headers: dict[str, str]) -> None:
@@ -120,7 +139,11 @@ class WikiClient:
         self.img_cache_dir.mkdir(parents=True, exist_ok=True)
         self.db_path = self.data_dir / "wiki_cache.db"
         self._lock = threading.RLock()
-        self._http = _HTTPSPool("terraria.wiki.gg", max_size=8)
+        self._http = _HTTPSPool("terraria.wiki.gg", max_size=6, timeout=28.0)
+        self._img_http = _HTTPSPool("terraria.wiki.gg", max_size=6, timeout=16.0)
+        self._img_sem = threading.Semaphore(6)
+        self._inflight_lock = threading.Lock()
+        self._inflight_articles: dict[str, dict[str, Any]] = {}
         self._local_titles: list[tuple[str, str]] | None = None  # (clean_title, lower_title)
         self._sprite_miss_cache: dict[str, float] = {}
         self._init_db()
@@ -159,7 +182,7 @@ class WikiClient:
                 conn = sqlite3.connect(self.db_path)
                 try:
                     rows = conn.execute(
-                        "SELECT cache_key FROM cache WHERE cache_key LIKE 'article:v7:%' LIMIT 400"
+                        "SELECT cache_key FROM cache WHERE cache_key LIKE 'article:v11:%' LIMIT 400"
                     ).fetchall()
                 finally:
                     conn.close()
@@ -229,13 +252,14 @@ class WikiClient:
                 pass
 
         path_q = parsed.path + (f"?{parsed.query}" if parsed.query else "")
-        status, resp_headers, content = self._http.get(
-            path_q,
-            headers={
-                "Referer": "https://terraria.wiki.gg/",
-                "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
-            },
-        )
+        with self._img_sem:
+            status, resp_headers, content = self._img_http.get(
+                path_q,
+                headers={
+                    "Referer": "https://terraria.wiki.gg/",
+                    "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+                },
+            )
         if status >= 400:
             raise FileNotFoundError(f"HTTP {status}")
 
@@ -295,7 +319,8 @@ class WikiClient:
         for fname in variants:
             enc = urllib.parse.quote(fname.replace(" ", "_"))
             try:
-                st, hdrs, raw = self._http.get(f"/images/{enc}", headers={"Referer": "https://terraria.wiki.gg/"})
+                with self._img_sem:
+                    st, hdrs, raw = self._img_http.get(f"/images/{enc}", headers={"Referer": "https://terraria.wiki.gg/"})
                 if st == 200 and len(raw) > 50 and "image" in hdrs.get("content-type", "image/png"):
                     content = raw
                     ct = hdrs.get("content-type", "image/png").split(";")[0].strip()
@@ -321,7 +346,8 @@ class WikiClient:
                             and not any(bad in low for bad in ("demo", "only", "old", "map icon", "achievement", "banner", "trophy", "relic"))
                         ):
                             enc = urllib.parse.quote(fn.replace(" ", "_"))
-                            st, hdrs, raw = self._http.get(f"/images/{enc}", headers={"Referer": "https://terraria.wiki.gg/"})
+                            with self._img_sem:
+                                st, hdrs, raw = self._img_http.get(f"/images/{enc}", headers={"Referer": "https://terraria.wiki.gg/"})
                             if st == 200 and len(raw) > 50:
                                 content = raw
                                 ct = hdrs.get("content-type", "image/png").split(";")[0].strip()
@@ -537,6 +563,43 @@ class WikiClient:
             if cached is not None:
                 return {**cached, "cached": True}
 
+        # Deduplicate concurrent requests for the same article (e.g., hover-prefetch + immediate click)
+        slot: dict[str, Any] | None = None
+        is_owner = False
+        if not refresh:
+            with self._inflight_lock:
+                existing = self._inflight_articles.get(cache_key)
+                if existing is not None:
+                    slot = existing
+                else:
+                    slot = {"event": threading.Event(), "result": None, "error": None}
+                    self._inflight_articles[cache_key] = slot
+                    is_owner = True
+
+            if not is_owner and slot is not None:
+                slot["event"].wait(timeout=35.0)
+                if slot["error"] is not None:
+                    raise slot["error"]
+                if slot["result"] is not None:
+                    return {**slot["result"], "cached": True}
+
+        try:
+            result = self._load_article_uncached(clean_title, lang, cache_key)
+            if is_owner and slot is not None:
+                slot["result"] = result
+            return result
+        except Exception as exc:
+            if is_owner and slot is not None:
+                slot["error"] = exc
+            raise
+        finally:
+            if is_owner and slot is not None:
+                slot["event"].set()
+                with self._inflight_lock:
+                    if self._inflight_articles.get(cache_key) is slot:
+                        del self._inflight_articles[cache_key]
+
+    def _load_article_uncached(self, clean_title: str, lang: str, cache_key: str) -> dict[str, Any]:
         data = self._fetch_parse(clean_title, lang)
 
         # Direct Кримтан -> Багротан fallback for Russian Wiki pages lacking a redirect

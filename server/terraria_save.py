@@ -539,17 +539,22 @@ def parse_world_file(path: Path | str) -> dict[str, Any]:
             saved_npcs.append(label)
 
     defeated_events = []
-    for flag, label in (
-        (downed_goblins, "Нашествие гоблинов"),
-        (downed_pirates, "Нашествие пиратов"),
-        (downed_frost_legion, "Морозный легион"),
-        (downed_pumpkin_king, "Тыквенная луна"),
-        (downed_ice_queen, "Морозная луна"),
-        (downed_martians, "Марсианское безумие"),
-        (downed_dd2_t1 or downed_dd2_t2 or downed_dd2_t3, "Армия Древних"),
+    defeated_event_ids = []
+    for flag, eid, label in (
+        (downed_goblins, "goblin_army", "Нашествие гоблинов"),
+        (downed_pirates, "pirate_invasion", "Нашествие пиратов"),
+        (downed_frost_legion, "frost_legion", "Морозный легион"),
+        (downed_pumpkin_king, "pumpkin_moon", "Тыквенная луна"),
+        (downed_ice_queen, "frost_moon", "Морозная луна"),
+        (downed_martians, "martian_madness", "Марсианское безумие"),
+        (downed_dd2_t1 or downed_dd2_t2 or downed_dd2_t3, "old_ones_army", "Армия Древних"),
     ):
         if flag:
             defeated_events.append(label)
+            defeated_event_ids.append(eid)
+    if len(downed_pillars) >= 4:
+        defeated_event_ids.append("lunar_events")
+    dd2_tiers = [t for t, f in ((1, downed_dd2_t1), (2, downed_dd2_t2), (3, downed_dd2_t3)) if f]
 
     return {
         "path": str(p.resolve()),
@@ -573,6 +578,8 @@ def parse_world_file(path: Path | str) -> dict[str, Any]:
         "defeatedBosses": defeated_bosses,
         "savedNpcs": saved_npcs,
         "defeatedEvents": defeated_events,
+        "defeatedEventIds": defeated_event_ids,
+        "dd2Tiers": dd2_tiers,
         "downedPillars": downed_pillars,
         "ores": ores,
         "worldUpgrades": {
