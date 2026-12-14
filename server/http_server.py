@@ -584,6 +584,13 @@ class CompanionServer:
                         self._send_json(article)
                         return
 
+                    if path == "/api/wiki/recipes":
+                        title = (qs.get("title") or [""])[0]
+                        lang = (qs.get("lang") or ["ru"])[0]
+                        data = server_ref.wiki_client.get_item_recipes(title, lang=lang)
+                        self._send_json(data)
+                        return
+
                     if path.startswith("/api/"):
                         self._send_json({"error": "Неизвестный API-маршрут"}, status=404)
                         return

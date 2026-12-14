@@ -3,6 +3,13 @@ window.ViewsModule = (() => {
   let selectedBossId = null;
   let activeCraftId = "zenith";
   let craftOnlyMissing = false;
+  let craftSearchQuery = "";
+  let craftSearchResults = [];
+  let craftSearchTimer = null;
+  let craftSearchAbort = null;
+  let craftRecipeLoading = false;
+  let craftRecipeError = "";
+  let craftRecipeData = null;
   let activeBuildClass = "melee";
   let activeBuildStage = "pre_boss";
   let lastBuildTrackPct = 0;
@@ -851,7 +858,92 @@ window.ViewsModule = (() => {
     `;
   }
 
+  function annotateCraftOwnedSlots(container) {
+    if (!container || !window.App || !window.App.getOwnedInfo) return;
+    container.querySelectorAll(".recipe-slot").forEach(slot => {
+      const lookup = slot.dataset.openWiki || slot.dataset.itemName || "";
+      const info = window.App.getOwnedInfo(lookup);
+      if (!info || info.count <= 0) return;
+      const req = parseInt(slot.dataset.itemCount, 10) || 1;
+      const full = info.count >= req;
+      slot.classList.add(full ? "is-owned-full" : "is-owned-part");
+      const locNote = info.locations && info.locations.length ? ` (${info.locations.slice(0, 2).join(", ")})` : "";
+      const baseLoc = slot.dataset.itemLoc || "";
+      slot.dataset.itemLoc = `${baseLoc ? baseLoc + " • " : ""}У тебя: x${info.count}${locNote}`;
+      if (!slot.querySelector(".recipe-own-dot")) {
+        const dot = document.createElement("span");
+        dot.className = `recipe-own-dot ${full ? "full" : "partial"}`;
+        dot.textContent = full ? "✓" : String(info.count);
+        slot.appendChild(dot);
+      }
+    });
+  }
+
+  async function lookupCraftRecipe(title, lang = null) {
+    const clean = String(title || "").trim();
+    if (!clean) return;
+    craftSearchQuery = clean;
+    craftSearchResults = [];
+    craftRecipeLoading = true;
+    craftRecipeError = "";
+    craftRecipeData = null;
+    renderCrafts();
+
+    try {
+      const useLang = lang || window.App.getLang();
+      const resp = await fetch(`/api/wiki/recipes?title=${encodeURIComponent(clean)}&lang=${useLang}`);
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.error || "Предмет не найден");
+      craftRecipeData = data;
+    } catch (err) {
+      craftRecipeError = err.message || "Не удалось загрузить рецепт";
+    } finally {
+      craftRecipeLoading = false;
+      renderCrafts();
+    }
+  }
+
+  async function fetchCraftSuggest(query) {
+    const q = String(query || "").trim();
+    if (!q) {
+      craftSearchResults = [];
+      paintCraftSuggestDropdown();
+      return;
+    }
+    if (craftSearchAbort) craftSearchAbort.abort();
+    craftSearchAbort = new AbortController();
+    try {
+      const resp = await fetch(`/api/wiki/suggest?q=${encodeURIComponent(q)}&limit=10`, { signal: craftSearchAbort.signal });
+      const data = await resp.json();
+      // Filter out broad non-item guide categories where possible, keeping items & armor
+      craftSearchResults = (data.results || []).filter(r => !String(r.snippet || "").includes("Раздел")).slice(0, 8);
+      paintCraftSuggestDropdown();
+    } catch (_) {}
+  }
+
+  function paintCraftSuggestDropdown() {
+    const box = document.getElementById("craftSearchSuggest");
+    if (!box) return;
+    if (!craftSearchResults.length) {
+      box.style.display = "none";
+      box.innerHTML = "";
+      return;
+    }
+    box.style.display = "flex";
+    box.innerHTML = craftSearchResults.map(r => `
+      <button type="button" class="craft-sug-item" data-craft-pick="${esc(r.title)}" data-craft-lang="${esc(r.lang || "ru")}">
+        <span class="craft-sug-ico">${window.Icons.titleSprite(r.en || r.title, 22, true)}</span>
+        <span class="craft-sug-name">${esc(r.title)}</span>
+        ${r.en && r.en.toLowerCase() !== r.title.toLowerCase() ? `<span class="craft-sug-en">${esc(r.en)}</span>` : ""}
+      </button>
+    `).join("");
+    box.querySelectorAll("[data-craft-pick]").forEach(btn => {
+      btn.addEventListener("click", () => lookupCraftRecipe(btn.dataset.craftPick, btn.dataset.craftLang));
+    });
+  }
+
   function renderCrafts() {
+    ensureInventoryTooltip();
     const el = document.getElementById("view-crafts");
     const { merged: collected, autoMatches } = getMergedCraftMap();
     const crafts = window.TERRARIA_CRAFTS;
@@ -859,12 +951,96 @@ window.ViewsModule = (() => {
     const stats = computeCraftProgress(current, collected);
     const pMeta = window.App.getState().playerMeta;
 
+    const searchedRecipeHtml = (craftRecipeLoading || craftRecipeError || craftRecipeData) ? (() => {
+      if (craftRecipeLoading) {
+        return `
+          <div class="card craft-recipe-result-card" style="margin-bottom:14px;">
+            <div class="empty-state" style="padding:28px 16px;">
+              <div class="spinner" style="width:24px;height:24px;margin-bottom:10px;"></div>
+              <div>Ищем рецепты для «${esc(craftSearchQuery)}»...</div>
+            </div>
+          </div>
+        `;
+      }
+      if (craftRecipeError) {
+        return `
+          <div class="card craft-recipe-result-card" style="margin-bottom:14px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+              <div style="color:var(--red);">Ошибка: ${esc(craftRecipeError)}</div>
+              <button class="btn btn-sm" id="btnCloseCraftRecipe">Закрыть</button>
+            </div>
+          </div>
+        `;
+      }
+      const d = craftRecipeData;
+      const own = window.App.getOwnedInfo ? window.App.getOwnedInfo(d.title, d.otherLangTitle || "") : null;
+      const inGoals = window.App.hasFarmGoal ? window.App.hasFarmGoal(d.title) : false;
+      return `
+        <div class="card craft-recipe-result-card" id="craftRecipeMount" style="margin-bottom:14px;">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;">
+            <div style="display:flex;align-items:center;gap:12px;min-width:0;">
+              <div class="sprite-slot">
+                ${d.sprite ? `<img class="t-sprite" src="${esc(d.sprite)}" width="30" height="30" alt="${esc(d.title)}" />` : window.Icons.titleSprite(d.title, 30, false)}
+              </div>
+              <div style="min-width:0;">
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <h3 style="margin:0;font-size:18px;color:#fff;">${esc(d.title)}</h3>
+                  ${d.otherLangTitle ? `<span style="font-size:12.5px;color:var(--text-dim);">${esc(d.otherLangTitle)}</span>` : ""}
+                  ${own && own.count > 0 ? `<span class="tag tag-owned">✓ У тебя: x${own.count}</span>` : ""}
+                </div>
+                <div style="font-size:12px;color:var(--text-dim);margin-top:2px;">
+                  ${d.hasRecipes ? "Наведите на слот ингредиента, чтобы увидеть название и наличие • клик открывает Вики" : "У этого предмета нет рецепта создания (добывается дропом, покупкой или в сундуках)"}
+                </div>
+              </div>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn btn-sm ${inGoals ? "btn-primary" : ""}" id="btnCraftSearchGoal">${inGoals ? "✓ В целях" : "+ В цели"}</button>
+              <button class="btn btn-sm btn-wiki" data-open-wiki="${esc(d.title)}" data-wiki-lang="${esc(d.lang || "ru")}">${window.Icons.svg("book")} Вики</button>
+              <button class="btn btn-sm" id="btnCloseCraftRecipe">Скрыть</button>
+            </div>
+          </div>
+
+          ${d.hasRecipes ? `
+            <div class="craft-recipe-sec">
+              <div class="craft-recipe-sec-title">Рецепт создания</div>
+              <div class="wiki-article-body">${d.recipesHtml}</div>
+            </div>
+          ` : `
+            <div class="tip-box" style="margin-bottom:10px;">
+              «${esc(d.title)}» нельзя скрафтить напрямую. Нажмите <strong>«Вики»</strong> справа, чтобы увидеть все способы его получения и шансы дропа.
+            </div>
+          `}
+
+          ${d.hasTree ? `
+            <details class="craft-recipe-details" open>
+              <summary>Дерево рецептов ▾</summary>
+              <div class="wiki-article-body" style="margin-top:8px;">${d.treeHtml}</div>
+            </details>
+          ` : ""}
+
+          ${d.hasShimmer ? `
+            <details class="craft-recipe-details">
+              <summary>Мерцание (Shimmer) ▾</summary>
+              <div class="wiki-article-body" style="margin-top:8px;">${d.shimmerHtml}</div>
+            </details>
+          ` : ""}
+
+          ${d.hasUsedIn ? `
+            <details class="craft-recipe-details" ${!d.hasRecipes ? "open" : ""}>
+              <summary>Используется для создания ▾</summary>
+              <div class="wiki-article-body" style="margin-top:8px;">${d.usedInHtml}</div>
+            </details>
+          ` : ""}
+        </div>
+      `;
+    })() : "";
+
     el.innerHTML = `
       <div class="page-header">
         <div>
-          <h2 class="page-title">Деревья крафтов</h2>
+          <h2 class="page-title">Крафты и рецепты</h2>
           <p class="page-subtitle">
-            ${pMeta ? `Автосинхронизация по персонажу «${esc(pMeta.name)}» активна` : "Отмечайте найденное кликом или привяжите .plr для авто-отметки из инвентаря"}
+            ${pMeta ? `Автосинхронизация по персонажу «${esc(pMeta.name)}» активна` : "Ищите рецепт любого из 6 195+ предметов или собирайте главные деревья крафтов"}
           </p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -873,6 +1049,17 @@ window.ViewsModule = (() => {
           <button class="btn btn-sm btn-danger" id="btnResetCraft">Сбросить</button>
         </div>
       </div>
+
+      <!-- Universal Recipe Search Bar -->
+      <div class="craft-search-wrap">
+        <div class="craft-search-bar">
+          <input id="craftGlobalSearch" class="wiki-search-input" type="text" placeholder="Найти рецепт любого предмета (например: Грань ночи, Мегаакула, Крылья ангела, Зелье железной кожи)..." value="${esc(craftSearchQuery)}" autocomplete="off" />
+          <button id="btnCraftSearchGo" class="btn btn-primary">${window.Icons.svg("search")} Рецепт</button>
+        </div>
+        <div id="craftSearchSuggest" class="craft-suggest-dropdown" style="display:none;"></div>
+      </div>
+
+      ${searchedRecipeHtml}
 
       <div class="craft-layout">
         <div class="craft-list">
@@ -913,12 +1100,24 @@ window.ViewsModule = (() => {
           </div>
 
           ${stats.missing.length ? `
-            <div style="background:var(--bg-2);border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:14px;">
-              <div style="font-size:12px;font-weight:700;color:var(--gold);margin-bottom:7px;">Осталось добыть (${stats.missing.length}):</div>
-              <div style="display:flex;flex-wrap:wrap;gap:6px;">
-                ${stats.missing.map(m => `
-                  <button class="wiki-link-chip" data-open-wiki="${esc(m.wiki || m.name)}" title="${esc(m.source || "")}">${esc(m.name)}</button>
-                `).join("")}
+            <div class="craft-missing-box">
+              <div style="font-size:12px;font-weight:700;color:var(--gold);margin-bottom:8px;">Осталось добыть (${stats.missing.length}) — наведите на иконку:</div>
+              <div class="inv-slot-grid craft-missing-grid">
+                ${stats.missing.map(m => {
+                  const wk = m.wiki || cleanWikiName(m.name);
+                  const abbr = cleanWikiName(m.name).replace(/[^а-яА-Яa-zA-Z0-9]/g, "").slice(0, 2) || "?";
+                  return `
+                    <button class="inv-slot missing-craft-slot"
+                            type="button"
+                            data-open-wiki="${esc(wk)}"
+                            data-item-name="${esc(m.name)}"
+                            data-item-count="1"
+                            data-item-loc="${esc(m.source || "Нужен для крафта")}">
+                      ${window.Icons.titleSprite(wk, 34, false)}
+                      <span class="inv-slot-fallback">${esc(abbr)}</span>
+                    </button>
+                  `;
+                }).join("")}
               </div>
             </div>
           ` : `
@@ -931,6 +1130,51 @@ window.ViewsModule = (() => {
         </div>
       </div>
     `;
+
+    const rMount = el.querySelector("#craftRecipeMount");
+    if (rMount) annotateCraftOwnedSlots(rMount);
+
+    const searchInp = el.querySelector("#craftGlobalSearch");
+    const searchGo = el.querySelector("#btnCraftSearchGo");
+    if (searchInp) {
+      searchInp.addEventListener("input", () => {
+        craftSearchQuery = searchInp.value;
+        clearTimeout(craftSearchTimer);
+        craftSearchTimer = setTimeout(() => fetchCraftSuggest(craftSearchQuery), 140);
+      });
+      searchInp.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          const first = craftSearchResults[0];
+          lookupCraftRecipe(first ? first.title : searchInp.value, first ? first.lang : null);
+        } else if (e.key === "Escape") {
+          craftSearchResults = [];
+          paintCraftSuggestDropdown();
+        }
+      });
+    }
+    if (searchGo) {
+      searchGo.addEventListener("click", () => {
+        const first = craftSearchResults[0];
+        lookupCraftRecipe(first ? first.title : (searchInp ? searchInp.value : ""), first ? first.lang : null);
+      });
+    }
+    const closeRecBtn = el.querySelector("#btnCloseCraftRecipe");
+    if (closeRecBtn) {
+      closeRecBtn.addEventListener("click", () => {
+        craftRecipeData = null;
+        craftRecipeError = "";
+        craftRecipeLoading = false;
+        renderCrafts();
+      });
+    }
+    const recGoalBtn = el.querySelector("#btnCraftSearchGoal");
+    if (recGoalBtn && craftRecipeData) {
+      recGoalBtn.addEventListener("click", () => {
+        window.App.toggleFarmGoal(craftRecipeData.title, craftRecipeData.title, 1);
+        renderCrafts();
+      });
+    }
 
     el.querySelectorAll("[data-select-craft]").forEach(card => {
       card.addEventListener("click", () => {

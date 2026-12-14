@@ -1503,3 +1503,72 @@ class WikiClient:
             "craftStationText": craft_station_text,
             "shimmerFrom": shimmer_from,
         }
+
+    def get_item_recipes(self, title: str, lang: str = "ru") -> dict[str, Any]:
+        """Extract structured crafting recipes, crafting tree, and used-in recipes for ANY craftable item."""
+        article = self.get_article(title, lang=lang)
+        st = article.get("structured") or {}
+        blocks = st.get("blocks") or []
+
+        craft_block = None
+        for b in blocks:
+            bt = (b.get("title") or "").lower()
+            if any(k in bt for k in ("создан", "craft", "рецепт")):
+                craft_block = b
+                break
+
+        recipes_parts: list[str] = []
+        tree_parts: list[str] = []
+        used_in_parts: list[str] = []
+        shimmer_parts: list[str] = []
+
+        if craft_block and craft_block.get("html"):
+            bs = BeautifulSoup(craft_block["html"], "html.parser")
+            mode = "recipes"
+            for child in list(bs.children):
+                name = getattr(child, "name", None)
+                if not name:
+                    continue
+                if name in ("h3", "h4"):
+                    ht = re.sub(r"\s+", " ", child.get_text(" ", strip=True)).strip().lower()
+                    if any(k in ht for k in ("использует", "используют", "used in")):
+                        mode = "used_in"
+                    elif any(k in ht for k in ("дерев", "tree")):
+                        mode = "tree"
+                    elif any(k in ht for k in ("мерцан", "shimmer")):
+                        mode = "shimmer"
+                    elif any(k in ht for k in ("рецепт", "recipe")):
+                        mode = "recipes"
+                    continue
+
+                cls = set(child.get("class") or [])
+                if "crafting-tree" in cls or (hasattr(child, "select_one") and child.select_one(".crafting-tree")):
+                    tree_parts.append(str(child))
+                    continue
+
+                has_rlist = "recipe-list" in cls or (hasattr(child, "select_one") and child.select_one(".recipe-list"))
+                if has_rlist:
+                    if mode == "used_in":
+                        used_in_parts.append(str(child))
+                    elif mode == "shimmer":
+                        shimmer_parts.append(str(child))
+                    else:
+                        recipes_parts.append(str(child))
+
+        return {
+            "title": article.get("title") or title,
+            "otherLangTitle": article.get("otherLangTitle"),
+            "lang": article.get("lang") or lang,
+            "sprite": st.get("sprite") or "",
+            "itemType": st.get("itemType") or "",
+            "hasRecipes": bool(recipes_parts),
+            "hasTree": bool(tree_parts),
+            "hasUsedIn": bool(used_in_parts),
+            "hasShimmer": bool(shimmer_parts),
+            "recipesHtml": "".join(recipes_parts),
+            "treeHtml": "".join(tree_parts),
+            "usedInHtml": "".join(used_in_parts),
+            "shimmerHtml": "".join(shimmer_parts),
+            "obtainTags": st.get("obtainTags") or [],
+            "cached": bool(article.get("cached")),
+        }
