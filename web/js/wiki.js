@@ -13,8 +13,9 @@ window.WikiModule = (() => {
     { label: "Перековка", title: "Перековка" }
   ];
 
-  let historyStack = [];
-  let historyIdx = -1;
+  let openTabs = [];
+  let activeTabId = null;
+  let tabSeq = 1;
   let lastResults = [];
   let showResultsStrip = true;
   let currentArticle = null;
@@ -23,6 +24,120 @@ window.WikiModule = (() => {
   let suggestAbort = null;
   const memArticleCache = new Map();
   const prefetched = new Set();
+
+  function getActiveTab() {
+    return openTabs.find(t => t.id === activeTabId) || null;
+  }
+
+  function createEmptyTab() {
+    const id = `wtab-${tabSeq++}`;
+    const tab = { id, title: "Новая вкладка", lang: window.App.getLang(), article: null, historyStack: [], historyIdx: -1 };
+    openTabs.push(tab);
+    if (openTabs.length > 10) {
+      const idx = openTabs.findIndex(t => t.id !== id);
+      if (idx >= 0) openTabs.splice(idx, 1);
+    }
+    activeTabId = id;
+    currentArticle = null;
+    renderTabsBar();
+    const mount = document.getElementById("wikiReaderMount");
+    if (mount) mount.innerHTML = renderEmptyReader();
+    const input = document.getElementById("wikiSearchInput");
+    if (input) {
+      input.value = "";
+      input.focus();
+    }
+    return tab;
+  }
+
+  function switchWikiTab(tabId) {
+    const tab = openTabs.find(t => t.id === tabId);
+    if (!tab) return;
+    activeTabId = tab.id;
+    currentArticle = tab.article;
+    renderTabsBar();
+    const mount = document.getElementById("wikiReaderMount");
+    if (tab.article) {
+      renderArticle(tab.article);
+    } else if (mount) {
+      mount.innerHTML = renderEmptyReader();
+    }
+    if (lastResults.length) renderResults(lastResults);
+  }
+
+  function closeWikiTab(tabId) {
+    const idx = openTabs.findIndex(t => t.id === tabId);
+    if (idx < 0) return;
+    const wasActive = openTabs[idx].id === activeTabId;
+    openTabs.splice(idx, 1);
+    if (!openTabs.length) {
+      activeTabId = null;
+      currentArticle = null;
+      renderTabsBar();
+      const mount = document.getElementById("wikiReaderMount");
+      if (mount) mount.innerHTML = renderEmptyReader();
+      return;
+    }
+    if (wasActive) {
+      const next = openTabs[Math.min(idx, openTabs.length - 1)];
+      switchWikiTab(next.id);
+    } else {
+      renderTabsBar();
+    }
+  }
+
+  function renderTabsBar() {
+    const host = document.getElementById("wikiTabsMount");
+    if (!host) return;
+    if (!openTabs.length) {
+      host.innerHTML = "";
+      host.style.display = "none";
+      return;
+    }
+    host.style.display = "flex";
+    host.innerHTML = `
+      <div class="wiki-tabs-scroll">
+        ${openTabs.map(t => {
+          const sprite = t.article && t.article.structured && t.article.structured.sprite;
+          const active = t.id === activeTabId ? "active" : "";
+          return `
+            <div class="wiki-tab-pill ${active}" data-wiki-tab-id="${escapeHtml(t.id)}" title="${escapeHtml(t.title)} (СКМ — закрыть)">
+              ${sprite ? `<img class="t-sprite wiki-tab-ico" src="${escapeHtml(sprite)}" alt="" />` : ""}
+              <span class="wiki-tab-title">${escapeHtml(t.title)}</span>
+              <button class="wiki-tab-close" type="button" data-wiki-tab-close="${escapeHtml(t.id)}" title="Закрыть вкладку">×</button>
+            </div>
+          `;
+        }).join("")}
+      </div>
+      <button class="wiki-tab-add" type="button" data-wiki-tab-new title="Новая вкладка (Ctrl+клик или СКМ по ссылке тоже открывает новую вкладку)">+</button>
+    `;
+  }
+
+  function parseDropRate(rateStr) {
+    const s = String(rateStr || "").trim();
+    if (!s) return null;
+    const pct = s.match(/(\d+(?:[.,]\d+)?)\s*%/);
+    if (pct) {
+      const val = parseFloat(pct[1].replace(",", ".")) / 100;
+      if (val > 0 && val < 1) return val;
+      return null;
+    }
+    const frac = s.match(/(\d+(?:[.,]\d+)?)\s*\/\s*(\d+(?:[.,]\d+)?)/);
+    if (frac) {
+      const a = parseFloat(frac[1].replace(",", "."));
+      const b = parseFloat(frac[2].replace(",", "."));
+      if (b > 0 && a > 0 && a < b) return a / b;
+    }
+    return null;
+  }
+
+  function formatPct(p) {
+    const v = p * 100;
+    if (v >= 99.95) return "99.9%";
+    if (v >= 10) return `${v.toFixed(1)}%`;
+    if (v >= 1) return `${v.toFixed(2)}%`;
+    return `${v.toFixed(2)}%`;
+  }
 
   function escapeHtml(str) {
     return String(str || "")
@@ -66,10 +181,12 @@ window.WikiModule = (() => {
       <div id="wikiSearchMeta" style="font-size:12px;color:var(--text-dim);margin-bottom:8px;"></div>
       <div class="wiki-results-strip" id="wikiResultsList" style="display:none;"></div>
 
+      <div id="wikiTabsMount" class="wiki-tabs-bar" style="display:none;"></div>
       <div id="wikiReaderMount">${renderEmptyReader()}</div>
     `;
 
     bindEvents();
+    renderTabsBar();
     if (lastResults.length) renderResults(lastResults);
     if (currentArticle) renderArticle(currentArticle);
   }
@@ -145,21 +262,72 @@ window.WikiModule = (() => {
       }
     });
 
-    view.addEventListener("click", (e) => {
+    // Middle-click support: open links in new Wiki tab, or close a tab on middle-click
+    view.addEventListener("auxclick", (e) => {
+      if (e.button !== 1) return;
+      const tabEl = e.target.closest("[data-wiki-tab-id]");
+      if (tabEl) {
+        e.preventDefault();
+        closeWikiTab(tabEl.dataset.wikiTabId);
+        return;
+      }
+      const internalLink = e.target.closest("a.wiki-internal-link");
+      if (internalLink) {
+        e.preventDefault();
+        openArticle(internalLink.dataset.wikiTitle, internalLink.dataset.wikiLang || "ru", { newTab: true });
+        return;
+      }
+      const res = e.target.closest("[data-wiki-result]");
+      if (res) {
+        e.preventDefault();
+        openArticle(res.dataset.wikiResult, res.dataset.wikiLang || "ru", { newTab: true });
+        return;
+      }
       const quick = e.target.closest("[data-quick-wiki]");
       if (quick) {
-        openArticle(quick.dataset.quickWiki, window.App.getLang());
+        e.preventDefault();
+        openArticle(quick.dataset.quickWiki, window.App.getLang(), { newTab: true });
         return;
       }
       const bm = e.target.closest("[data-open-bookmark]");
       if (bm) {
-        openArticle(bm.dataset.openBookmark, bm.dataset.bookmarkLang || "ru");
+        e.preventDefault();
+        openArticle(bm.dataset.openBookmark, bm.dataset.bookmarkLang || "ru", { newTab: true });
+      }
+    });
+
+    view.addEventListener("click", (e) => {
+      const wantNewTab = Boolean(e.ctrlKey || e.metaKey);
+
+      const closeTabBtn = e.target.closest("[data-wiki-tab-close]");
+      if (closeTabBtn) {
+        e.stopPropagation();
+        closeWikiTab(closeTabBtn.dataset.wikiTabClose);
+        return;
+      }
+      const switchTabEl = e.target.closest("[data-wiki-tab-id]");
+      if (switchTabEl) {
+        switchWikiTab(switchTabEl.dataset.wikiTabId);
+        return;
+      }
+      if (e.target.closest("[data-wiki-tab-new]")) {
+        createEmptyTab();
+        return;
+      }
+      const quick = e.target.closest("[data-quick-wiki]");
+      if (quick) {
+        openArticle(quick.dataset.quickWiki, window.App.getLang(), { newTab: wantNewTab });
+        return;
+      }
+      const bm = e.target.closest("[data-open-bookmark]");
+      if (bm) {
+        openArticle(bm.dataset.openBookmark, bm.dataset.bookmarkLang || "ru", { newTab: wantNewTab });
         return;
       }
       const res = e.target.closest("[data-wiki-result]");
       if (res) {
         showResultsStrip = false;
-        openArticle(res.dataset.wikiResult, res.dataset.wikiLang || "ru");
+        openArticle(res.dataset.wikiResult, res.dataset.wikiLang || "ru", { newTab: wantNewTab });
         return;
       }
       if (e.target.closest("#btnToggleResults")) {
@@ -170,7 +338,7 @@ window.WikiModule = (() => {
       const internalLink = e.target.closest("a.wiki-internal-link");
       if (internalLink) {
         e.preventDefault();
-        openArticle(internalLink.dataset.wikiTitle, internalLink.dataset.wikiLang || "ru");
+        openArticle(internalLink.dataset.wikiTitle, internalLink.dataset.wikiLang || "ru", { newTab: wantNewTab });
         return;
       }
       const tocLink = e.target.closest("[data-toc-target]");
@@ -182,16 +350,23 @@ window.WikiModule = (() => {
         }
         return;
       }
-      if (e.target.closest("#btnWikiBack") && historyIdx > 0) {
-        historyIdx--;
-        const h = historyStack[historyIdx];
+      const activeTab = getActiveTab();
+      if (e.target.closest("#btnWikiBack") && activeTab && activeTab.historyIdx > 0) {
+        activeTab.historyIdx--;
+        const h = activeTab.historyStack[activeTab.historyIdx];
         openArticle(h.title, h.lang, { pushHistory: false });
         return;
       }
-      if (e.target.closest("#btnWikiFwd") && historyIdx < historyStack.length - 1) {
-        historyIdx++;
-        const h = historyStack[historyIdx];
+      if (e.target.closest("#btnWikiFwd") && activeTab && activeTab.historyIdx < activeTab.historyStack.length - 1) {
+        activeTab.historyIdx++;
+        const h = activeTab.historyStack[activeTab.historyIdx];
         openArticle(h.title, h.lang, { pushHistory: false });
+        return;
+      }
+      if (e.target.closest("#btnWikiGoal") && currentArticle) {
+        if (window.App.toggleFarmGoal) {
+          window.App.toggleFarmGoal(currentArticle.title, currentArticle.title, 1);
+        }
         return;
       }
       if (e.target.closest("#btnWikiBookmark") && currentArticle) {
@@ -208,6 +383,27 @@ window.WikiModule = (() => {
       }
       if (e.target.closest("#btnWikiExternal") && currentArticle) {
         window.App.openExternal(currentArticle.url);
+        return;
+      }
+      const presetBtn = e.target.closest("[data-drop-preset]");
+      if (presetBtn) {
+        const inp = document.getElementById("wikiDropCalcKills");
+        if (inp) {
+          inp.value = presetBtn.dataset.dropPreset;
+          updateDropCalcDisplay();
+        }
+        return;
+      }
+    });
+
+    view.addEventListener("input", (e) => {
+      if (e.target && (e.target.id === "wikiDropCalcKills" || e.target.id === "wikiDropCalcSource")) {
+        updateDropCalcDisplay();
+      }
+    });
+    view.addEventListener("change", (e) => {
+      if (e.target && (e.target.id === "wikiDropCalcKills" || e.target.id === "wikiDropCalcSource")) {
+        updateDropCalcDisplay();
       }
     });
   }
@@ -300,27 +496,64 @@ window.WikiModule = (() => {
   }
 
   async function openArticle(title, lang = null, opts = {}) {
-    const { pushHistory = true, refresh = false } = opts;
+    const { pushHistory = true, refresh = false, newTab = false } = opts;
     const useLang = lang || window.App.getLang();
     const memKey = `${useLang}:${title.toLowerCase()}`;
 
     window.App.switchTab("wiki");
-    if (!refresh && memArticleCache.has(memKey)) {
-      const article = memArticleCache.get(memKey);
-      currentArticle = article;
-      if (pushHistory) {
-        historyStack = historyStack.slice(0, historyIdx + 1);
-        historyStack.push({ title: article.title, lang: article.lang });
-        historyIdx = historyStack.length - 1;
+
+    // Resolve target tab (new tab, existing duplicate tab, or current tab)
+    let tab = getActiveTab();
+    if (newTab || !tab) {
+      const existing = openTabs.find(t =>
+        t.title && t.title.toLowerCase() === title.toLowerCase() && (t.lang || "ru") === useLang
+      );
+      if (existing && !refresh) {
+        switchWikiTab(existing.id);
+        document.getElementById("mainContent").scrollTo({ top: 0, behavior: "smooth" });
+        return;
       }
-      renderArticle(article);
-      if (lastResults.length) renderResults(lastResults);
-      document.getElementById("mainContent").scrollTo({ top: 0, behavior: "smooth" });
+      const id = `wtab-${tabSeq++}`;
+      tab = { id, title, lang: useLang, article: null, historyStack: [], historyIdx: -1 };
+      openTabs.push(tab);
+      if (openTabs.length > 10) {
+        const dropIdx = openTabs.findIndex(t => t.id !== id);
+        if (dropIdx >= 0) openTabs.splice(dropIdx, 1);
+      }
+      activeTabId = id;
+    } else {
+      tab.title = title;
+      tab.lang = useLang;
+    }
+    renderTabsBar();
+
+    const applyLoaded = (article) => {
+      tab.article = article;
+      tab.title = article.title;
+      tab.lang = article.lang;
+      if (pushHistory) {
+        tab.historyStack = tab.historyStack.slice(0, tab.historyIdx + 1);
+        tab.historyStack.push({ title: article.title, lang: article.lang });
+        tab.historyIdx = tab.historyStack.length - 1;
+      }
+      if (activeTabId === tab.id) {
+        currentArticle = article;
+        renderTabsBar();
+        renderArticle(article);
+        if (lastResults.length) renderResults(lastResults);
+        document.getElementById("mainContent").scrollTo({ top: 0, behavior: "smooth" });
+      } else {
+        renderTabsBar();
+      }
+    };
+
+    if (!refresh && memArticleCache.has(memKey)) {
+      applyLoaded(memArticleCache.get(memKey));
       return;
     }
 
     const mount = document.getElementById("wikiReaderMount");
-    if (mount) {
+    if (mount && activeTabId === tab.id) {
       mount.innerHTML = `
         <div class="wiki-reader-card">
           <div class="empty-state" style="padding:70px 20px;">
@@ -339,18 +572,9 @@ window.WikiModule = (() => {
 
       memArticleCache.set(memKey, article);
       memArticleCache.set(`${article.lang}:${article.title.toLowerCase()}`, article);
-      currentArticle = article;
-      if (pushHistory) {
-        historyStack = historyStack.slice(0, historyIdx + 1);
-        historyStack.push({ title: article.title, lang: article.lang });
-        historyIdx = historyStack.length - 1;
-      }
-
-      renderArticle(article);
-      if (lastResults.length) renderResults(lastResults);
-      document.getElementById("mainContent").scrollTo({ top: 0, behavior: "smooth" });
+      applyLoaded(article);
     } catch (err) {
-      if (mount) {
+      if (mount && activeTabId === tab.id) {
         mount.innerHTML = `
           <div class="wiki-reader-card">
             <div class="empty-state">
@@ -391,10 +615,59 @@ window.WikiModule = (() => {
     el.innerHTML = renderBookmarkChips(window.App.getState().bookmarks || []);
   }
 
+  function updateDropCalcDisplay() {
+    const sel = document.getElementById("wikiDropCalcSource");
+    const killsInput = document.getElementById("wikiDropCalcKills");
+    const outEl = document.getElementById("wikiDropCalcOut");
+    const metaEl = document.getElementById("wikiDropCalcMeta");
+    if (!killsInput || !outEl) return;
+    const rate = parseFloat(sel ? sel.value : (killsInput.dataset.defaultRate || "0"));
+    const n = Math.max(1, Math.min(100000, parseInt(killsInput.value, 10) || 1));
+    if (!rate || rate <= 0 || rate >= 1) {
+      outEl.textContent = "—";
+      if (metaEl) metaEl.textContent = "";
+      return;
+    }
+    const prob = 1 - Math.pow(1 - rate, n);
+    outEl.textContent = formatPct(prob);
+    outEl.style.color = prob >= 0.8 ? "var(--accent)" : (prob >= 0.45 ? "var(--gold)" : "#fff");
+    if (metaEl) {
+      const k50 = Math.max(1, Math.ceil(Math.log(0.5) / Math.log(1 - rate)));
+      const k90 = Math.max(1, Math.ceil(Math.log(0.1) / Math.log(1 - rate)));
+      metaEl.textContent = `50% за ${k50} • 90% за ${k90}`;
+    }
+  }
+
+  function annotateOwnedRecipeSlots(mount) {
+    if (!mount || !window.App || !window.App.getOwnedInfo) return;
+    mount.querySelectorAll(".recipe-slot").forEach(slot => {
+      const lookup = slot.dataset.openWiki || slot.dataset.itemName || "";
+      const info = window.App.getOwnedInfo(lookup);
+      if (!info || info.count <= 0) return;
+      const req = parseInt(slot.dataset.itemCount, 10) || 1;
+      const full = info.count >= req;
+      slot.classList.add(full ? "is-owned-full" : "is-owned-part");
+      const locNote = info.locations && info.locations.length ? ` (${info.locations.slice(0, 2).join(", ")})` : "";
+      const baseLoc = slot.dataset.itemLoc || "";
+      slot.dataset.itemLoc = `${baseLoc ? baseLoc + " • " : ""}У тебя: x${info.count}${locNote}`;
+      if (!slot.querySelector(".recipe-own-dot")) {
+        const dot = document.createElement("span");
+        dot.className = `recipe-own-dot ${full ? "full" : "partial"}`;
+        dot.textContent = full ? "✓" : String(info.count);
+        slot.appendChild(dot);
+      }
+    });
+  }
+
   function renderArticle(article) {
     const mount = document.getElementById("wikiReaderMount");
     if (!mount) return;
+    const activeTab = getActiveTab();
+    const hIdx = activeTab ? activeTab.historyIdx : -1;
+    const hLen = activeTab ? activeTab.historyStack.length : 0;
     const bookmarked = isBookmarked(article.title, article.lang);
+    const inGoals = window.App.hasFarmGoal ? window.App.hasFarmGoal(article.title) : false;
+    const ownedInfo = window.App.getOwnedInfo ? window.App.getOwnedInfo(article.title, article.otherLangTitle) : null;
     const st = article.structured || {};
     const blocks = st.blocks || [];
     const stats = st.stats || [];
@@ -405,15 +678,23 @@ window.WikiModule = (() => {
     const obtainNoteHtml = st.obtainNoteHtml || "";
     const obtainTags = st.obtainTags || [];
 
+    const ownedLocTip = ownedInfo && ownedInfo.locations && ownedInfo.locations.length
+      ? `Есть в наличии: ${ownedInfo.locations.join(", ")}`
+      : "Есть в инвентаре / сундуках";
+
     const navBarHtml = `
       <div class="wiki-custom-topbar">
-        <div style="display:flex;align-items:center;gap:6px;">
-          <button class="icon-btn" id="btnWikiBack" ${historyIdx <= 0 ? "disabled style='opacity:.35'" : ""} title="Назад">${window.Icons.svg("arrowLeft")}</button>
-          <button class="icon-btn" id="btnWikiFwd" ${historyIdx >= historyStack.length - 1 ? "disabled style='opacity:.35'" : ""} title="Вперёд">${window.Icons.svg("arrowRight")}</button>
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <button class="icon-btn" id="btnWikiBack" ${hIdx <= 0 ? "disabled style='opacity:.35'" : ""} title="Назад">${window.Icons.svg("arrowLeft")}</button>
+          <button class="icon-btn" id="btnWikiFwd" ${hIdx >= hLen - 1 ? "disabled style='opacity:.35'" : ""} title="Вперёд">${window.Icons.svg("arrowRight")}</button>
           <span class="tag">${article.lang.toUpperCase()}${article.cached ? " • кэш" : ""}</span>
           ${st.itemType ? `<span class="tag tag-accent">${escapeHtml(st.itemType)}</span>` : ""}
+          ${ownedInfo && ownedInfo.count > 0 ? `<span class="tag tag-owned" title="${escapeHtml(ownedLocTip)}">✓ У тебя: x${ownedInfo.count}</span>` : ""}
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+          <button class="btn btn-sm ${inGoals ? "btn-primary" : ""}" id="btnWikiGoal" title="Добавить в список целей фарма на Главной">
+            ${inGoals ? "✓ В целях" : "+ В цели"}
+          </button>
           <button class="btn btn-sm ${bookmarked ? "btn-primary" : ""}" id="btnWikiBookmark">
             ${window.Icons.svg(bookmarked ? "starFilled" : "star")} ${bookmarked ? "В закладках" : "Закладка"}
           </button>
@@ -575,6 +856,44 @@ window.WikiModule = (() => {
       `);
     });
 
+    // Interactive Drop Chance Calculator when any drop has probability 0 < p < 1
+    const calcDrops = [];
+    drops.forEach((d) => {
+      const p = parseDropRate(d.rate);
+      if (p) {
+        const label = `${d.name}${d.mode ? ` (${d.mode})` : ""} — ${d.rate}`;
+        calcDrops.push({ label, rate: p });
+      }
+    });
+    const dropCalcHtml = calcDrops.length ? `
+      <div class="drop-calc-bar">
+        <div class="drop-calc-left">
+          <span class="drop-calc-lbl">Калькулятор шанса</span>
+          ${calcDrops.length > 1 ? `
+            <select id="wikiDropCalcSource" class="drop-calc-select">
+              ${calcDrops.map((cd, i) => `<option value="${cd.rate}" ${i === 0 ? "selected" : ""}>${escapeHtml(cd.label)}</option>`).join("")}
+            </select>
+          ` : `<span class="drop-calc-single">${escapeHtml(calcDrops[0].label)}</span>`}
+        </div>
+        <div class="drop-calc-controls">
+          <label class="drop-calc-field">
+            <span>Попыток:</span>
+            <input id="wikiDropCalcKills" class="drop-calc-kills" type="number" min="1" max="100000" value="50" data-default-rate="${calcDrops[0].rate}" />
+          </label>
+          <div class="drop-calc-presets">
+            <button type="button" class="chip drop-preset-btn" data-drop-preset="10">10</button>
+            <button type="button" class="chip drop-preset-btn" data-drop-preset="50">50</button>
+            <button type="button" class="chip drop-preset-btn" data-drop-preset="100">100</button>
+            <button type="button" class="chip drop-preset-btn" data-drop-preset="250">250</button>
+          </div>
+          <div class="drop-calc-result">
+            <strong id="wikiDropCalcOut" class="num">—</strong>
+            <span id="wikiDropCalcMeta" class="drop-calc-meta num"></span>
+          </div>
+        </div>
+      </div>
+    ` : "";
+
     const hasObtain = methodCards.length || obtainTags.length || obtainNoteHtml;
     const obtainHtml = hasObtain ? `
       <div class="glass-card wiki-obtain-card">
@@ -590,6 +909,7 @@ window.WikiModule = (() => {
           ` : ""}
         </div>
         ${methodCards.length ? `<div class="drop-grid">${methodCards.join("")}</div>` : ""}
+        ${dropCalcHtml}
         ${obtainNoteHtml ? `<div class="wiki-obtain-note">${obtainNoteHtml}</div>` : ""}
       </div>
     ` : "";
@@ -612,7 +932,13 @@ window.WikiModule = (() => {
         ` : "");
 
     mount.innerHTML = `<div class="wiki-custom-stack">${heroHtml}${obtainHtml}${sectionsHtml}</div>`;
+    if (calcDrops.length) updateDropCalcDisplay();
+    annotateOwnedRecipeSlots(mount);
   }
 
-  return { renderShell, runSearch, openArticle, refreshBookmarksUI };
+  function refreshCurrentArticle() {
+    if (currentArticle) renderArticle(currentArticle);
+  }
+
+  return { renderShell, runSearch, openArticle, refreshBookmarksUI, refreshCurrentArticle };
 })();

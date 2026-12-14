@@ -44,6 +44,7 @@ def _default_world(world_id: str = DEFAULT_WORLD_ID, name: str = "Наш мир"
         "evil": "corruption",    # corruption | crimson
         "defeatedBosses": [],
         "collectedCraftItems": {},
+        "farmGoals": [],
         "npcChecklist": [],
         "notes": "",
         "linkedSavePath": None,
@@ -148,6 +149,32 @@ class StateStore:
                     world["collectedCraftItems"] = {
                         str(k): bool(v) for k, v in world_patch["collectedCraftItems"].items()
                     }
+                if "farmGoals" in world_patch and isinstance(world_patch["farmGoals"], list):
+                    cleaned_goals = []
+                    seen_goals = set()
+                    for g in world_patch["farmGoals"][:40]:
+                        if not isinstance(g, dict):
+                            continue
+                        gname = str(g.get("name") or "").strip()
+                        gwiki = str(g.get("wiki") or gname).strip()
+                        if not gname:
+                            continue
+                        gid = str(g.get("id") or gwiki.lower()).strip()
+                        if gid in seen_goals:
+                            continue
+                        seen_goals.add(gid)
+                        try:
+                            target_qty = int(g.get("target") or 1)
+                        except Exception:
+                            target_qty = 1
+                        target_qty = max(1, min(9999, target_qty))
+                        cleaned_goals.append({
+                            "id": gid,
+                            "name": gname,
+                            "wiki": gwiki,
+                            "target": target_qty,
+                        })
+                    world["farmGoals"] = cleaned_goals
                 if "npcChecklist" in world_patch and isinstance(world_patch["npcChecklist"], list):
                     world["npcChecklist"] = [str(x) for x in world_patch["npcChecklist"]]
                 world["updatedAt"] = int(time.time())
@@ -272,6 +299,7 @@ class StateStore:
                 "anglerQuests": parsed.get("anglerQuests", 0),
                 "playTimeMinutes": parsed.get("playTimeMinutes", 0),
                 "upgrades": parsed.get("upgrades", {}),
+                "itemTotals": parsed.get("itemTotals", {}),
                 "itemLocations": parsed.get("itemLocations", {}),
                 "totalUniqueItems": parsed.get("totalUniqueItems", 0),
                 "fileMtime": parsed.get("mtime", 0),

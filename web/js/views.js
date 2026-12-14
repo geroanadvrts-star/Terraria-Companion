@@ -25,6 +25,43 @@ window.ViewsModule = (() => {
       .replace(/"/g, "&quot;");
   }
 
+  const BOSS_PREP_MAP = {
+    king_slime: { hp: 200, summon: "Корона слизня" },
+    eye_of_cthulhu: { hp: 240, summon: "Подозрительно выглядящий глаз" },
+    eater_of_worlds: { hp: 300, summon: "Корм для червей" },
+    brain_of_cthulhu: { hp: 300, summon: "Кровавый позвоночник" },
+    queen_bee: { hp: 340, summon: "Мерзкая масса" },
+    skeletron: { hp: 360, summon: null },
+    deerclops: { hp: 360, summon: "Оленья вещь" },
+    wall_of_flesh: { hp: 400, summon: "Кукла вуду гида" },
+    queen_slime: { hp: 400, summon: "Желатиновый кристалл" },
+    the_twins: { hp: 400, summon: "Механический глаз" },
+    the_destroyer: { hp: 400, summon: "Механический червь" },
+    skeletron_prime: { hp: 400, summon: "Механический череп" },
+    plantera: { hp: 500, summon: null },
+    golem: { hp: 500, summon: "Батарейка ящщеров" },
+    duke_fishron: { hp: 500, summon: "Трюфельный червь" },
+    empress_of_light: { hp: 500, summon: "Призматическая златоглазка" },
+    lunatic_cultist: { hp: 500, summon: null },
+    moon_lord: { hp: 500, summon: "Небесная печать" }
+  };
+
+  const CORE_BOSS_POTIONS = [
+    { name: "Железная кожа", wiki: "Зелье железной кожи" },
+    { name: "Регенерация", wiki: "Зелье регенерации" },
+    { name: "Стремительность", wiki: "Зелье стремительности" },
+    { name: "Выносливость", wiki: "Зелье выносливости" },
+    { name: "Ярость / Гнев", wiki: "Зелье ярости", alt: "Зелье гнева" },
+    { name: "Жизненная сила", wiki: "Зелье жизненной силы" }
+  ];
+
+  const BUFF_TIMER_PRESETS = [
+    { id: "buff_4m", label: "Боевые баффы (4 мин)", shortLabel: "Баффы 4м", seconds: 240, hint: "Ярость, Гнев, Выносливость, Маг. сила", wiki: "Зелье ярости" },
+    { id: "buff_8m", label: "Основные зелья (8 мин)", shortLabel: "Зелья 8м", seconds: 480, hint: "Железная кожа, Регенерация, Стремительность", wiki: "Зелье железной кожи" },
+    { id: "cycle_night", label: "Ночь до рассвета (9 мин)", shortLabel: "Ночь", seconds: 540, hint: "Бой с ночными боссами (19:30 → 04:30)", wiki: "Механический глаз" },
+    { id: "cycle_day", label: "Игровой день (15 мин)", shortLabel: "День", seconds: 900, hint: "От рассвета до заката (04:30 → 19:30)", wiki: "Солнечные часы" }
+  ];
+
   function cleanWikiName(label) {
     return label
       .replace(/\s*\([^)]*\)/g, "")
@@ -100,6 +137,7 @@ window.ViewsModule = (() => {
             </div>
             <div class="world-banner-actions">
               <button class="btn btn-connect" id="dashBtnSync">${world.linkedSavePath ? "Синхронизирован" : "Подключить"}</button>
+              <button class="btn" id="dashBtnBackup" title="Сделать бэкап .wld и .plr">${window.Icons.svg("save")} Бэкап</button>
               <button class="btn" id="dashBtnCoop">Кооператив</button>
             </div>
           </div>
@@ -228,6 +266,58 @@ window.ViewsModule = (() => {
             <textarea id="dashNotesArea" class="notes-glass-area" placeholder="Координаты Эфира, Храма джунглей, бутонов Плантеры или заметки для друзей...">${esc(world.notes || "")}</textarea>
           </section>
         </div>
+
+        <!-- 4. Farm Goals ("Список покупок / Цели фарма") -->
+        <section class="glass-card home-panel farm-goals-panel">
+          <div class="home-panel-head" style="flex-wrap:wrap;gap:10px;">
+            <div style="display:flex;align-items:center;gap:10px;">
+              <h2 class="home-panel-title">Цели фарма</h2>
+              <span class="tag num">${(world.farmGoals || []).length}</span>
+            </div>
+            <div class="farm-goal-add-row">
+              <input id="dashGoalName" class="form-input farm-goal-inp" placeholder="Предмет (например: Эссенция полёта)" />
+              <input id="dashGoalQty" class="form-input farm-goal-qty" type="number" min="1" max="9999" value="20" title="Сколько нужно" />
+              <button class="btn btn-sm btn-primary" id="dashAddGoalBtn">${window.Icons.svg("plus")} Добавить</button>
+            </div>
+          </div>
+
+          ${(world.farmGoals || []).length ? `
+            <div class="farm-goals-grid">
+              ${(world.farmGoals || []).map(g => {
+                const info = window.App.getOwnedInfo ? window.App.getOwnedInfo(g.wiki, g.name) : null;
+                const have = info ? info.count : 0;
+                const target = Math.max(1, parseInt(g.target, 10) || 1);
+                const gPct = Math.min(100, Math.round((have / target) * 100));
+                const done = have >= target;
+                const locTip = info && info.locations && info.locations.length ? info.locations.join(", ") : "Автоподсчёт из .plr и сундуков";
+                return `
+                  <div class="farm-goal-card ${done ? "is-done" : ""}" title="${esc(locTip)}">
+                    <button class="farm-goal-main" type="button" data-open-wiki="${esc(g.wiki || g.name)}">
+                      <span class="item-mini-slot">${window.Icons.titleSprite(g.wiki || g.name, 30, true)}</span>
+                      <span class="farm-goal-info">
+                        <span class="farm-goal-name">${esc(g.name)}</span>
+                        <span class="farm-goal-progress-row">
+                          <span class="num ${done ? "goal-done-txt" : ""}">${done ? "✓ " : ""}${have} / ${target}</span>
+                          <span class="num" style="opacity:.65;">${gPct}%</span>
+                        </span>
+                        <span class="craft-glass-bar" style="margin-top:4px;"><span class="craft-glass-fill" style="width:${gPct}%"></span></span>
+                      </span>
+                    </button>
+                    <div class="farm-goal-actions">
+                      <button class="goal-step-btn" type="button" data-goal-step="${esc(g.id)}" data-delta="-1" title="Уменьшить цель">−</button>
+                      <button class="goal-step-btn" type="button" data-goal-step="${esc(g.id)}" data-delta="1" title="Увеличить цель">+</button>
+                      <button class="goal-step-btn del" type="button" data-goal-del="${esc(g.id)}" title="Удалить цель">×</button>
+                    </div>
+                  </div>
+                `;
+              }).join("")}
+            </div>
+          ` : `
+            <div class="farm-goals-empty">
+              Добавляйте нужные предметы кнопкой <strong>«+ В цели»</strong> на странице Вики, в <strong>Сборках</strong> или через поле выше — прогресс обновится сам из <code>.plr</code> и подписанных сундуков.
+            </div>
+          `}
+        </section>
       </div>
     `;
 
@@ -244,7 +334,32 @@ window.ViewsModule = (() => {
     el.querySelector("#homePillDiff").addEventListener("click", () => window.App.cycleDifficulty());
     el.querySelector("#homePillEvil").addEventListener("click", () => window.App.toggleEvil());
     el.querySelector("#dashBtnSync").addEventListener("click", () => window.App.showSyncHubModal("world"));
+    el.querySelector("#dashBtnBackup").addEventListener("click", () => window.App.showSyncHubModal("backup"));
     el.querySelector("#dashBtnCoop").addEventListener("click", () => window.App.showCoopModal());
+    const addGoalNow = () => {
+      const nameInp = el.querySelector("#dashGoalName");
+      const qtyInp = el.querySelector("#dashGoalQty");
+      const name = (nameInp.value || "").trim();
+      const qty = Math.max(1, parseInt(qtyInp.value, 10) || 1);
+      if (!name) return;
+      window.App.toggleFarmGoal(name, name, qty);
+    };
+    el.querySelector("#dashAddGoalBtn").addEventListener("click", addGoalNow);
+    el.querySelector("#dashGoalName").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") addGoalNow();
+    });
+    el.querySelectorAll("[data-goal-step]").forEach(btn => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        window.App.updateFarmGoalTarget(btn.dataset.goalStep, parseInt(btn.dataset.delta, 10) || 1);
+      });
+    });
+    el.querySelectorAll("[data-goal-del]").forEach(btn => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        window.App.removeFarmGoal(btn.dataset.goalDel);
+      });
+    });
     el.querySelector("#dashPlrConfig").addEventListener("click", () => window.App.showSyncHubModal("player"));
     el.querySelector("#dashPlrPick").addEventListener("click", () => {
       if (pMeta) window.App.switchTab("inventory");
@@ -410,6 +525,52 @@ window.ViewsModule = (() => {
           <div class="tip-box">
             <strong>Тактика и арена:</strong> ${esc(current.tips)}
           </div>
+
+          ${(() => {
+            const prep = BOSS_PREP_MAP[current.id] || { hp: 300, summon: null };
+            const ownSum = window.App.getOwnedSummary ? window.App.getOwnedSummary() : null;
+            const plrLinked = !!(ownSum && ownSum.player && ownSum.player.linked);
+            const curHp = plrLinked ? (ownSum.player.statLifeMax || 0) : 0;
+            const hpOk = plrLinked && curHp >= prep.hp;
+            const summonInfo = prep.summon && window.App.getOwnedInfo ? window.App.getOwnedInfo(prep.summon) : null;
+            const summonHave = summonInfo ? summonInfo.count : 0;
+            const potStatuses = CORE_BOSS_POTIONS.map(p => {
+              const info = window.App.getOwnedInfo ? window.App.getOwnedInfo(p.wiki, p.alt || "") : null;
+              return { ...p, count: info ? info.count : 0 };
+            });
+            const potsReady = potStatuses.filter(p => p.count > 0).length;
+            return `
+              <div class="boss-prep-box">
+                <div class="boss-prep-head">
+                  <span>Готовность к боссу</span>
+                  ${plrLinked
+                    ? `<span class="tag tag-accent num">Зелья: ${potsReady}/${potStatuses.length}</span>`
+                    : `<button class="btn btn-sm" id="btnPrepLinkPlr" style="padding:3px 9px;font-size:11.5px;">Привязать .plr для автопроверки</button>`}
+                </div>
+                <div class="boss-prep-checks">
+                  <div class="prep-pill ${plrLinked ? (hpOk ? "ok" : "warn") : ""}">
+                    <span>${plrLinked ? (hpOk ? "✓" : "!") : "•"} Здоровье:</span>
+                    <strong class="num">${plrLinked ? `${curHp} / ${prep.hp} HP` : `реком. ${prep.hp} HP`}</strong>
+                  </div>
+                  ${prep.summon ? `
+                    <button class="prep-pill clickable ${summonHave > 0 ? "ok" : (plrLinked ? "warn" : "")}" type="button" data-open-wiki="${esc(prep.summon)}">
+                      <span>${summonHave > 0 ? "✓" : "•"} Призыв: ${esc(prep.summon)}</span>
+                      ${summonHave > 0 ? `<strong class="num">x${summonHave}</strong>` : `<span style="opacity:.65;">нет</span>`}
+                    </button>
+                  ` : ""}
+                </div>
+                <div class="boss-prep-potions">
+                  ${potStatuses.map(p => `
+                    <button class="prep-potion-chip ${p.count > 0 ? "ok" : ""}" type="button" data-open-wiki="${esc(p.wiki)}" title="${esc(p.wiki)}">
+                      <span class="prep-pot-ico">${window.Icons.titleSprite(p.wiki, 20, true)}</span>
+                      <span>${esc(p.name)}</span>
+                      <strong class="num">${p.count > 0 ? `x${p.count}` : "0"}</strong>
+                    </button>
+                  `).join("")}
+                </div>
+              </div>
+            `;
+          })()}
         </div>
       </div>
     `;
@@ -437,6 +598,8 @@ window.ViewsModule = (() => {
     if (syncBtn) syncBtn.addEventListener("click", () => window.App.syncLinkedWorldNow());
     const linkBtn = el.querySelector("#btnBossLinkSettings");
     if (linkBtn) linkBtn.addEventListener("click", () => window.App.showSyncHubModal("world"));
+    const prepPlrBtn = el.querySelector("#btnPrepLinkPlr");
+    if (prepPlrBtn) prepPlrBtn.addEventListener("click", () => window.App.showSyncHubModal("player"));
   }
 
   /* =========================================================
@@ -932,47 +1095,40 @@ window.ViewsModule = (() => {
         </div>
       </div>
 
-      <div class="build-grid">
-        <div class="card build-box">
-          <h4>Броня</h4>
-          <div class="build-items">
-            ${build.armor.map(item => {
-              const wk = cleanWikiName(item);
-              return `
-                <button class="build-item-btn" data-open-wiki="${esc(wk)}">
-                  <span class="item-mini-slot">${window.Icons.titleSprite(wk, 34, false)}</span>
-                  <span>${esc(item)}</span>
-                </button>`;
-            }).join("")}
+      ${(() => {
+        const renderBuildBtn = (item) => {
+          const wk = cleanWikiName(item);
+          const own = window.App.getOwnedInfo ? window.App.getOwnedInfo(item, wk) : null;
+          const pinned = window.App.hasFarmGoal ? window.App.hasFarmGoal(wk) : false;
+          const locTip = own && own.locations && own.locations.length ? `У тебя: x${own.count} (${own.locations.join(", ")})` : "";
+          return `
+            <div class="build-item-wrap ${own ? "is-owned" : ""}">
+              <button class="build-item-btn ${own ? "is-owned" : ""}" data-open-wiki="${esc(wk)}" ${locTip ? `title="${esc(locTip)}"` : ""}>
+                <span class="item-mini-slot">${window.Icons.titleSprite(wk, 34, false)}</span>
+                <span class="build-item-text">${esc(item)}</span>
+                ${own ? `<span class="build-own-badge num" title="${esc(locTip)}">✓${own.count > 1 ? ` x${own.count}` : ""}</span>` : ""}
+              </button>
+              <button class="build-pin-btn ${pinned ? "pinned" : ""}" type="button" data-pin-goal="${esc(wk)}" title="${pinned ? "Убрать из целей фарма" : "Добавить в цели фарма"}">${pinned ? "★" : "+"}</button>
+            </div>
+          `;
+        };
+        return `
+          <div class="build-grid">
+            <div class="card build-box">
+              <h4>Броня</h4>
+              <div class="build-items">${build.armor.map(renderBuildBtn).join("")}</div>
+            </div>
+            <div class="card build-box">
+              <h4>Оружие</h4>
+              <div class="build-items">${build.weapons.map(renderBuildBtn).join("")}</div>
+            </div>
+            <div class="card build-box">
+              <h4>Аксессуары</h4>
+              <div class="build-items">${build.accessories.map(renderBuildBtn).join("")}</div>
+            </div>
           </div>
-        </div>
-        <div class="card build-box">
-          <h4>Оружие</h4>
-          <div class="build-items">
-            ${build.weapons.map(item => {
-              const wk = cleanWikiName(item);
-              return `
-                <button class="build-item-btn" data-open-wiki="${esc(wk)}">
-                  <span class="item-mini-slot">${window.Icons.titleSprite(wk, 34, false)}</span>
-                  <span>${esc(item)}</span>
-                </button>`;
-            }).join("")}
-          </div>
-        </div>
-        <div class="card build-box">
-          <h4>Аксессуары</h4>
-          <div class="build-items">
-            ${build.accessories.map(item => {
-              const wk = cleanWikiName(item);
-              return `
-                <button class="build-item-btn" data-open-wiki="${esc(wk)}">
-                  <span class="item-mini-slot">${window.Icons.titleSprite(wk, 34, false)}</span>
-                  <span>${esc(item)}</span>
-                </button>`;
-            }).join("")}
-          </div>
-        </div>
-      </div>
+        `;
+      })()}
 
       <div class="tip-box" style="margin-top:14px;">
         <strong>Совет для этапа «${esc(stage.name)}»:</strong> ${esc(build.notes)}
@@ -994,6 +1150,13 @@ window.ViewsModule = (() => {
       activeBuildStage = recommendedStageId;
       renderBuilds();
       window.App.toast("Этап подобран по прогрессу мира");
+    });
+    el.querySelectorAll("[data-pin-goal]").forEach(btn => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const wk = btn.dataset.pinGoal;
+        window.App.toggleFarmGoal(wk, wk, 1);
+      });
     });
   }
 
@@ -1187,7 +1350,33 @@ window.ViewsModule = (() => {
         if (q && !p.name.toLowerCase().includes(q) && !p.effect.toLowerCase().includes(q) && !p.recipe.toLowerCase().includes(q)) return false;
         return true;
       });
+      const runningTimers = window.App.getActiveTimers ? window.App.getActiveTimers() : {};
+      const fmtMin = (sec) => `${Math.floor(sec / 60)}:${String(Math.ceil(sec) % 60).padStart(2, "0")}`;
       bodyHtml = `
+        <div class="card timer-bar-card" style="margin-bottom:14px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+            <strong style="color:#fff;">Таймеры баффов и времени суток</strong>
+            <span style="font-size:12px;color:var(--text-dim);">Активный таймер всегда виден в верхней панели и подаст сигнал по завершении</span>
+          </div>
+          <div class="timer-presets-grid">
+            ${BUFF_TIMER_PRESETS.map(tp => {
+              const act = runningTimers[tp.id];
+              const defTxt = fmtMin(tp.seconds);
+              const curTxt = act ? fmtMin(act.leftSec) : defTxt;
+              return `
+                <button class="timer-preset-card ${act ? "active" : ""}" type="button" data-start-timer="${esc(tp.id)}">
+                  <span class="item-mini-slot" style="width:36px;height:36px;">${window.Icons.titleSprite(tp.wiki, 26, true)}</span>
+                  <span class="timer-preset-info">
+                    <span class="timer-preset-name">${esc(tp.label)}</span>
+                    <span class="timer-preset-hint">${esc(tp.hint)}</span>
+                  </span>
+                  <strong class="timer-preset-time num" data-timer-live="${esc(tp.id)}" data-timer-default="${esc(defTxt)}">${curTxt}</strong>
+                </button>
+              `;
+            }).join("")}
+          </div>
+        </div>
+
         <div class="card" style="margin-bottom:14px;border-color:rgba(245,185,66,0.35);">
           <div style="font-weight:700;color:var(--gold);margin-bottom:8px;">Золотой набор зелий на сложного босса</div>
           <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:6px;font-size:12.5px;color:var(--text);">
@@ -1347,6 +1536,14 @@ window.ViewsModule = (() => {
     });
     el.querySelectorAll("[data-pot-cat]").forEach(btn => {
       btn.addEventListener("click", () => { potionFilter = btn.dataset.potCat; renderGuides(); });
+    });
+    el.querySelectorAll("[data-start-timer]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const tp = BUFF_TIMER_PRESETS.find(x => x.id === btn.dataset.startTimer);
+        if (!tp) return;
+        window.App.startTimer(tp.id, tp.label, tp.seconds, tp.shortLabel);
+        renderGuides();
+      });
     });
     const potInp = el.querySelector("#potionSearchInp");
     if (potInp) {

@@ -2,10 +2,14 @@ from __future__ import annotations
 
 import json
 import mimetypes
+import os
+import re
+import shutil
 import socket
 import threading
 import time
 import urllib.parse
+from datetime import datetime
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -57,6 +61,233 @@ class CompanionServer:
         self.thread: threading.Thread | None = None
         self._stop_event = threading.Event()
         self._watcher_thread: threading.Thread | None = None
+        self._owned_cache_key: tuple[Any, ...] | None = None
+        self._owned_cache_data: dict[str, Any] | None = None
+
+    @staticmethod
+    def _norm_item_key(text: str) -> str:
+        s = (text or "").strip().lower().replace("ё", "е")
+        s = re.sub(r"\s+", " ", s)
+        return s
+
+    def get_owned_summary(self) -> dict[str, Any]:
+        st = self.state_store.get_state()
+        plr_path_str = st.get("linkedPlayerPath")
+        active_w = (st.get("worlds") or {}).get(st.get("activeWorldId")) or {}
+        wld_path_str = active_w.get("linkedSavePath")
+
+        plr_sig: tuple[str, float, int] | None = None
+        if plr_path_str:
+            pp = Path(plr_path_str)
+            if pp.is_file():
+                pst = pp.stat()
+                plr_sig = (str(pp), pst.st_mtime, pst.st_size)
+
+        wld_sig: tuple[str, float, int] | None = None
+        if wld_path_str:
+            wp = Path(wld_path_str)
+            if wp.is_file():
+                wst = wp.stat()
+                wld_sig = (str(wp), wst.st_mtime, wst.st_size)
+
+        cache_key = (plr_sig, wld_sig)
+        if self._owned_cache_key == cache_key and self._owned_cache_data is not None:
+            return self._owned_cache_data
+
+        totals_by_id: dict[int, int] = {}
+        locs_by_id: dict[int, list[str]] = {}
+        player_info: dict[str, Any] = {
+            "linked": False,
+            "name": None,
+            "statLifeMax": 0,
+            "statManaMax": 0,
+            "anglerQuests": 0,
+        }
+        world_info: dict[str, Any] = {
+            "linked": False,
+            "title": None,
+            "namedChestsCount": 0,
+        }
+
+        if plr_sig:
+            try:
+                pl = parse_player_file(plr_sig[0])
+                player_info = {
+                    "linked": True,
+                    "name": pl.get("name"),
+                    "statLifeMax": int(pl.get("statLifeMax") or 0),
+                    "statManaMax": int(pl.get("statManaMax") or 0),
+                    "anglerQuests": int(pl.get("anglerQuests") or 0),
+                }
+                for k_id, cnt in (pl.get("itemTotals") or {}).items():
+                    iid = int(k_id)
+                    totals_by_id[iid] = totals_by_id.get(iid, 0) + int(cnt)
+                for k_id, llist in (pl.get("itemLocations") or {}).items():
+                    iid = int(k_id)
+                    locs_by_id.setdefault(iid, [])
+                    for loc in llist:
+                        if loc not in locs_by_id[iid]:
+                            locs_by_id[iid].append(loc)
+            except Exception:
+                pass
+
+        if wld_sig:
+            try:
+                ch_data = parse_world_chests(wld_sig[0])
+                named_count = 0
+                for ch in ch_data.get("chests") or []:
+                    if not ch.get("name"):
+                        continue
+                    named_count += 1
+                    lbl = f"Сундук «{ch['name']}»"
+                    for it in ch.get("items") or []:
+                        iid = int(it["id"])
+                        cnt = int(it.get("count") or 0)
+                        if cnt <= 0:
+                            continue
+                        totals_by_id[iid] = totals_by_id.get(iid, 0) + cnt
+                        locs_by_id.setdefault(iid, [])
+                        if lbl not in locs_by_id[iid] and len(locs_by_id[iid]) < 4:
+                            locs_by_id[iid].append(lbl)
+                world_info = {
+                    "linked": True,
+                    "title": ch_data.get("worldTitle"),
+                    "namedChestsCount": named_count,
+                }
+            except Exception:
+                pass
+
+        eng = get_search_engine()
+        by_id: dict[str, int] = {}
+        by_name: dict[str, dict[str, Any]] = {}
+
+        for iid, cnt in totals_by_id.items():
+            if cnt <= 0:
+                continue
+            by_id[str(iid)] = cnt
+            ent = eng.get_by_id(iid)
+            ru_name = (ent.get("ru") if ent else "") or ""
+            en_name = (ent.get("en") if ent else "") or ""
+            locs = locs_by_id.get(iid) or []
+            entry = {"count": cnt, "id": iid, "name": ru_name or en_name, "locations": locs}
+            if ru_name:
+                nk = self._norm_item_key(ru_name)
+                prev = by_name.get(nk)
+                if prev is None or cnt > prev["count"]:
+                    by_name[nk] = entry
+                if "кримтан" in nk:
+                    by_name.setdefault(nk.replace("кримтан", "багротан"), entry)
+            if en_name:
+                ek = self._norm_item_key(en_name)
+                if ek not in by_name:
+                    by_name[ek] = entry
+
+        result = {
+            "player": player_info,
+            "world": world_info,
+            "byId": by_id,
+            "byName": by_name,
+            "uniqueCount": len(by_id),
+            "updatedAt": int(time.time()),
+        }
+        self._owned_cache_key = cache_key
+        self._owned_cache_data = result
+        return result
+
+    def _backups_dir(self) -> Path:
+        bdir = self.data_dir / "backups"
+        bdir.mkdir(parents=True, exist_ok=True)
+        return bdir
+
+    def list_backups(self) -> dict[str, Any]:
+        bdir = self._backups_dir()
+        items: list[dict[str, Any]] = []
+        for sub in sorted(bdir.iterdir(), key=lambda p: p.name, reverse=True):
+            if not sub.is_dir():
+                continue
+            meta_file = sub / "meta.json"
+            meta: dict[str, Any] = {}
+            if meta_file.is_file():
+                try:
+                    meta = json.loads(meta_file.read_text(encoding="utf-8"))
+                except Exception:
+                    meta = {}
+            files = []
+            total_size = 0
+            for f in sorted(sub.iterdir(), key=lambda p: p.name):
+                if not f.is_file() or f.name == "meta.json":
+                    continue
+                sz = f.stat().st_size
+                total_size += sz
+                kind = "world" if f.suffix.lower() == ".wld" else ("player" if f.suffix.lower() == ".plr" else "file")
+                files.append({"name": f.name, "kind": kind, "size": sz})
+            if not files:
+                continue
+            items.append(
+                {
+                    "id": sub.name,
+                    "createdAt": int(meta.get("createdAt") or sub.stat().st_mtime),
+                    "label": str(meta.get("label") or ""),
+                    "worldName": meta.get("worldName"),
+                    "playerName": meta.get("playerName"),
+                    "files": files,
+                    "totalSize": total_size,
+                }
+            )
+        return {"backupsDir": str(bdir.resolve()), "backups": items[:30]}
+
+    def create_backup(self, label: str = "") -> dict[str, Any]:
+        st = self.state_store.get_state()
+        active_w = (st.get("worlds") or {}).get(st.get("activeWorldId")) or {}
+        wld_path_str = active_w.get("linkedSavePath")
+        plr_path_str = st.get("linkedPlayerPath")
+
+        to_copy: list[tuple[Path, str]] = []
+        if wld_path_str and Path(wld_path_str).is_file():
+            to_copy.append((Path(wld_path_str), "world"))
+        if plr_path_str and Path(plr_path_str).is_file():
+            to_copy.append((Path(plr_path_str), "player"))
+
+        if not to_copy:
+            raise ValueError("Нет привязанных файлов мира (.wld) или персонажа (.plr) для бэкапа")
+
+        bdir = self._backups_dir()
+        stamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+        dest = bdir / stamp
+        suffix = 1
+        while dest.exists():
+            dest = bdir / f"{stamp}_{suffix}"
+            suffix += 1
+        dest.mkdir(parents=True, exist_ok=True)
+
+        copied_files = []
+        total_size = 0
+        for src, kind in to_copy:
+            target = dest / src.name
+            shutil.copy2(src, target)
+            sz = target.stat().st_size
+            total_size += sz
+            copied_files.append({"name": src.name, "kind": kind, "size": sz})
+
+        now = int(time.time())
+        meta = {
+            "id": dest.name,
+            "createdAt": now,
+            "label": (label or "").strip()[:80],
+            "worldName": (active_w.get("gameMeta") or {}).get("title") or active_w.get("name"),
+            "playerName": (st.get("playerMeta") or {}).get("name"),
+            "files": copied_files,
+            "totalSize": total_size,
+        }
+        (dest / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+        listing = self.list_backups()
+        return {"ok": True, "backup": meta, **listing}
+
+    def open_backups_folder(self) -> dict[str, Any]:
+        bdir = self._backups_dir().resolve()
+        if hasattr(os, "startfile"):
+            os.startfile(str(bdir))  # type: ignore[attr-defined]
+        return {"ok": True, "backupsDir": str(bdir)}
 
     def _watch_linked_saves(self) -> None:
         """Background watcher: polls linked .wld & .plr mtimes every 2.5s and auto-syncs."""
@@ -194,6 +425,14 @@ class CompanionServer:
                     if path == "/api/game/players":
                         players = discover_player_files()
                         self._send_json({"players": players})
+                        return
+
+                    if path == "/api/game/owned-summary":
+                        self._send_json(server_ref.get_owned_summary())
+                        return
+
+                    if path == "/api/game/backups":
+                        self._send_json(server_ref.list_backups())
                         return
 
                     if path == "/api/game/craft-matches":
@@ -437,6 +676,17 @@ class CompanionServer:
                     if path == "/api/game/player/unlink":
                         updated = server_ref.state_store.unlink_player()
                         self._send_json(updated)
+                        return
+
+                    if path == "/api/game/backup":
+                        label = str(body.get("label") or "")
+                        res = server_ref.create_backup(label=label)
+                        self._send_json(res)
+                        return
+
+                    if path == "/api/game/backups/open":
+                        res = server_ref.open_backups_folder()
+                        self._send_json(res)
                         return
 
                     if path == "/api/coop/export":

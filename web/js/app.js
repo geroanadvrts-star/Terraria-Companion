@@ -4,6 +4,16 @@ window.App = (() => {
   let lastSyncStamp = 0;
   let lastNoticeId = null;
   let autoCraftMatches = {};
+  let ownedSummary = {
+    player: { linked: false, name: null, statLifeMax: 0, statManaMax: 0, anglerQuests: 0 },
+    world: { linked: false, title: null, namedChestsCount: 0 },
+    byId: {},
+    byName: {},
+    uniqueCount: 0,
+    updatedAt: 0
+  };
+  const activeTimers = new Map();
+  let timerTickInterval = 0;
 
   const DIFF_CYCLE = ["classic", "expert", "master"];
   const DIFF_LABELS = { classic: "Классика", expert: "Эксперт", master: "Мастер" };
@@ -72,12 +82,284 @@ window.App = (() => {
   }
 
   function getAutoCraftMatches() { return autoCraftMatches; }
+  function getOwnedSummary() { return ownedSummary; }
+
+  function normItemName(s) {
+    return String(s || "")
+      .trim()
+      .toLowerCase()
+      .replace(/ё/g, "е")
+      .replace(/\s+/g, " ");
+  }
+
+  function getOwnedInfo(name, altName = "") {
+    const map = (ownedSummary && ownedSummary.byName) || {};
+    const candidates = [];
+    const pushCandidates = (raw) => {
+      if (!raw) return;
+      const base = String(raw).trim();
+      if (!base) return;
+      candidates.push(base);
+      const noParen = base.replace(/\s*\([^)]*\)/g, "").trim();
+      if (noParen && noParen !== base) candidates.push(noParen);
+      if (noParen.includes("/") || noParen.includes("+")) {
+        noParen.split(/[/+]/).forEach(p => {
+          const t = p.trim();
+          if (t) candidates.push(t);
+        });
+      }
+    };
+    pushCandidates(name);
+    pushCandidates(altName);
+
+    let best = null;
+    for (const c of candidates) {
+      const hit = map[normItemName(c)];
+      if (hit && hit.count > 0 && (!best || hit.count > best.count)) {
+        best = hit;
+      }
+    }
+    return best;
+  }
+
+  function getOwnedCount(name, altName = "") {
+    const info = getOwnedInfo(name, altName);
+    return info ? info.count : 0;
+  }
+
+  async function refreshOwnedSummary() {
+    try {
+      const resp = await fetch("/api/game/owned-summary");
+      if (resp.ok) ownedSummary = await resp.json();
+    } catch (_) {}
+  }
 
   async function refreshCraftMatches() {
     try {
-      const resp = await fetch("/api/game/craft-matches");
+      const [cmResp, owResp] = await Promise.all([
+        fetch("/api/game/craft-matches"),
+        fetch("/api/game/owned-summary")
+      ]);
+      if (cmResp.ok) {
+        const data = await cmResp.json();
+        autoCraftMatches = data.matches || {};
+      }
+      if (owResp.ok) {
+        ownedSummary = await owResp.json();
+      }
+    } catch (_) {}
+  }
+
+  /* ==================== FARM GOALS (SHOPPING LIST) ==================== */
+  function getFarmGoals() {
+    const w = getActiveWorld();
+    return Array.isArray(w.farmGoals) ? w.farmGoals : [];
+  }
+
+  function hasFarmGoal(nameOrWiki) {
+    const key = normItemName(nameOrWiki);
+    if (!key) return false;
+    return getFarmGoals().some(g => normItemName(g.wiki) === key || normItemName(g.name) === key || normItemName(g.id) === key);
+  }
+
+  async function saveFarmGoals(nextGoals) {
+    const w = getActiveWorld();
+    await saveStatePatch({ world: { id: w.id, farmGoals: nextGoals } });
+    if (window.ViewsModule) {
+      window.ViewsModule.renderHome();
+      window.ViewsModule.renderBuilds();
+    }
+    if (window.WikiModule && window.WikiModule.refreshCurrentArticle) {
+      window.WikiModule.refreshCurrentArticle();
+    }
+  }
+
+  async function toggleFarmGoal(name, wiki = null, target = 1) {
+    const cleanName = String(name || "").trim();
+    const cleanWiki = String(wiki || cleanName).trim();
+    if (!cleanName) return;
+    const key = normItemName(cleanWiki);
+    const list = [...getFarmGoals()];
+    const idx = list.findIndex(g => normItemName(g.wiki) === key || normItemName(g.name) === normItemName(cleanName));
+    if (idx >= 0) {
+      list.splice(idx, 1);
+      await saveFarmGoals(list);
+      toast(`Убрано из целей: ${cleanName}`);
+    } else {
+      list.unshift({
+        id: key,
+        name: cleanName,
+        wiki: cleanWiki,
+        target: Math.max(1, Math.min(9999, parseInt(target, 10) || 1))
+      });
+      await saveFarmGoals(list);
+      toast(`Добавлено в цели фарма: ${cleanName}`);
+    }
+  }
+
+  async function updateFarmGoalTarget(id, delta) {
+    const list = getFarmGoals().map(g => {
+      if (g.id !== id) return g;
+      return { ...g, target: Math.max(1, Math.min(9999, (parseInt(g.target, 10) || 1) + delta)) };
+    });
+    await saveFarmGoals(list);
+  }
+
+  async function removeFarmGoal(id) {
+    const list = getFarmGoals().filter(g => g.id !== id);
+    await saveFarmGoals(list);
+    toast("Цель удалена");
+  }
+
+  /* ==================== BUFF & DAY/NIGHT TIMERS ==================== */
+  function playTimerChime() {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      const ctx = new Ctx();
+      const now = ctx.currentTime;
+      [587.33, 880].forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, now + idx * 0.14);
+        gain.gain.setValueAtTime(0.001, now + idx * 0.14);
+        gain.gain.exponentialRampToValueAtTime(0.08, now + idx * 0.14 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.14 + 0.34);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + idx * 0.14);
+        osc.stop(now + idx * 0.14 + 0.36);
+      });
+      setTimeout(() => { try { ctx.close(); } catch (_) {} }, 900);
+    } catch (_) {}
+  }
+
+  function formatCountdown(sec) {
+    const s = Math.max(0, Math.ceil(sec));
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return `${m}:${String(r).padStart(2, "0")}`;
+  }
+
+  function renderHeaderTimers() {
+    const wrap = document.getElementById("headerTimers");
+    if (!wrap) return;
+    if (!activeTimers.size) {
+      wrap.innerHTML = "";
+      return;
+    }
+    const now = Date.now();
+    wrap.innerHTML = Array.from(activeTimers.values()).map(t => {
+      const left = Math.max(0, (t.endsAt - now) / 1000);
+      const urgent = left <= 30;
+      return `
+        <button class="header-timer-pill ${urgent ? "urgent" : ""}" type="button" data-stop-timer="${esc(t.id)}" title="${esc(t.label)} — клик, чтобы остановить">
+          <span class="timer-dot"></span>
+          <span>${esc(t.shortLabel || t.label)}</span>
+          <strong class="num">${formatCountdown(left)}</strong>
+          <span class="timer-x">×</span>
+        </button>
+      `;
+    }).join("");
+    wrap.querySelectorAll("[data-stop-timer]").forEach(btn => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        stopTimer(btn.dataset.stopTimer);
+      });
+    });
+  }
+
+  function ensureTimerTicker() {
+    if (timerTickInterval) return;
+    timerTickInterval = setInterval(() => {
+      if (!activeTimers.size) {
+        clearInterval(timerTickInterval);
+        timerTickInterval = 0;
+        renderHeaderTimers();
+        return;
+      }
+      const now = Date.now();
+      let expiredAny = false;
+      for (const [id, t] of Array.from(activeTimers.entries())) {
+        if (now >= t.endsAt) {
+          activeTimers.delete(id);
+          expiredAny = true;
+          toast(`⏱ Таймер «${t.label}» закончился!`);
+          playTimerChime();
+        }
+      }
+      renderHeaderTimers();
+      if (expiredAny && activeTab === "guides" && window.ViewsModule) {
+        window.ViewsModule.renderGuides();
+      } else if (activeTab === "guides") {
+        // Update live countdown labels inside Guides timer cards without re-rendering whole tab
+        document.querySelectorAll("[data-timer-live]").forEach(el => {
+          const t = activeTimers.get(el.dataset.timerLive);
+          el.textContent = t ? formatCountdown((t.endsAt - now) / 1000) : el.dataset.timerDefault;
+        });
+      }
+    }, 500);
+  }
+
+  function startTimer(id, label, seconds, shortLabel = "") {
+    if (activeTimers.has(id)) {
+      stopTimer(id);
+      return false;
+    }
+    activeTimers.set(id, {
+      id,
+      label,
+      shortLabel: shortLabel || label,
+      duration: seconds,
+      endsAt: Date.now() + seconds * 1000
+    });
+    renderHeaderTimers();
+    ensureTimerTicker();
+    toast(`⏱ Таймер запущен: ${label} (${formatCountdown(seconds)})`);
+    return true;
+  }
+
+  function stopTimer(id) {
+    if (!activeTimers.has(id)) return;
+    const t = activeTimers.get(id);
+    activeTimers.delete(id);
+    renderHeaderTimers();
+    if (activeTab === "guides" && window.ViewsModule) window.ViewsModule.renderGuides();
+    toast(`Таймер «${t.label}» остановлен`);
+  }
+
+  function getActiveTimers() {
+    const now = Date.now();
+    const out = {};
+    for (const [id, t] of activeTimers.entries()) {
+      out[id] = { ...t, leftSec: Math.max(0, (t.endsAt - now) / 1000) };
+    }
+    return out;
+  }
+
+  /* ==================== SAVE BACKUPS ==================== */
+  async function createSaveBackup(label = "") {
+    try {
+      const resp = await fetch("/api/game/backup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ label })
+      });
       const data = await resp.json();
-      autoCraftMatches = data.matches || {};
+      if (!resp.ok) throw new Error(data.error || "Ошибка создания бэкапа");
+      const filesCount = (data.backup && data.backup.files && data.backup.files.length) || 0;
+      toast(`Бэкап создан (${filesCount} файл.) в data/backups/${data.backup.id}`);
+      return data;
+    } catch (err) {
+      toast("Ошибка бэкапа: " + err.message);
+      return null;
+    }
+  }
+
+  async function openBackupsFolder() {
+    try {
+      await fetch("/api/game/backups/open", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
     } catch (_) {}
   }
 
@@ -255,6 +537,7 @@ window.App = (() => {
 
       <div style="padding-top:12px;border-top:1px solid var(--glass-border);display:flex;gap:8px;flex-wrap:wrap;">
         <button class="btn btn-sm" id="btnSettingsSync">${window.Icons.svg("gamepad")} Файлы .wld / .plr</button>
+        <button class="btn btn-sm" id="btnSettingsBackup">${window.Icons.svg("save")} Бэкап сейвов</button>
         <button class="btn btn-sm" id="btnSettingsCoop">${window.Icons.svg("globe")} Кооператив</button>
       </div>
     `);
@@ -283,6 +566,7 @@ window.App = (() => {
       });
     });
     document.getElementById("btnSettingsSync").addEventListener("click", () => showSyncHubModal("world"));
+    document.getElementById("btnSettingsBackup").addEventListener("click", () => showSyncHubModal("backup"));
     document.getElementById("btnSettingsCoop").addEventListener("click", showCoopModal);
 
     if (isDesktop) {
@@ -444,14 +728,16 @@ window.App = (() => {
   async function showSyncHubModal(tab = "world") {
     openModal("Синхронизация с Terraria", `
       <div class="chip-row">
-        <button class="chip ${tab === "world" ? "active" : ""}" id="syncTabWorld">Мир (.wld) — боссы и сундуки</button>
-        <button class="chip ${tab === "player" ? "active" : ""}" id="syncTabPlayer">Персонаж (.plr) — инвентарь</button>
+        <button class="chip ${tab === "world" ? "active" : ""}" id="syncTabWorld">Мир (.wld)</button>
+        <button class="chip ${tab === "player" ? "active" : ""}" id="syncTabPlayer">Персонаж (.plr)</button>
+        <button class="chip ${tab === "backup" ? "active" : ""}" id="syncTabBackup">Бэкапы сейвов</button>
       </div>
       <div id="syncHubBody"><div class="empty-state" style="padding:26px;"><div class="spinner"></div></div></div>
     `);
 
     document.getElementById("syncTabWorld").addEventListener("click", () => showSyncHubModal("world"));
     document.getElementById("syncTabPlayer").addEventListener("click", () => showSyncHubModal("player"));
+    document.getElementById("syncTabBackup").addEventListener("click", () => showSyncHubModal("backup"));
 
     const body = document.getElementById("syncHubBody");
     const fmtDate = (ts) => ts ? new Date(ts * 1000).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
@@ -537,7 +823,7 @@ window.App = (() => {
         closeModal();
         toast("Мир отвязан");
       });
-    } else {
+    } else if (tab === "player") {
       const s = getState();
       let found = [];
       try { found = (await (await fetch("/api/game/players")).json()).players || []; } catch (_) {}
@@ -602,6 +888,55 @@ window.App = (() => {
         closeModal();
         toast("Персонаж отвязан");
       });
+    } else if (tab === "backup") {
+      const currentWorld = getActiveWorld();
+      const s = getState();
+      let bkData = { backupsDir: "", backups: [] };
+      try { bkData = await (await fetch("/api/game/backups")).json(); } catch (_) {}
+      const fmtSize = (sz) => sz >= 1048576 ? `${(sz / 1048576).toFixed(1)} МБ` : `${Math.max(1, Math.round(sz / 1024))} КБ`;
+      const canBackup = !!(currentWorld.linkedSavePath || s.linkedPlayerPath);
+
+      body.innerHTML = `
+        <p style="margin-top:0;font-size:12.5px;color:var(--text-dim);">
+          Делает безопасную копию привязанных <code>.wld</code> и <code>.plr</code> в папку <code>data/backups/</code> с датой и временем. Исходные сейвы игры никогда не изменяются.
+        </p>
+        <div class="save-world-item ${canBackup ? "linked" : ""}" style="flex-direction:column;align-items:stretch;gap:8px;">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <input id="backupNoteInput" class="form-input" style="flex:1;min-width:180px;" placeholder="Подпись (например: Перед Стеной Плоти)" />
+            <button class="btn btn-sm btn-primary" id="btnCreateBackupNow" ${canBackup ? "" : "disabled style='opacity:.45'"}>${window.Icons.svg("save")} Сделать бэкап сейчас</button>
+            <button class="btn btn-sm" id="btnOpenBackupsDir">Открыть папку</button>
+          </div>
+          ${!canBackup ? `<div style="font-size:12px;color:var(--gold);">Сначала привяжите мир (.wld) или персонажа (.plr) на соседних вкладках.</div>` : `
+            <div style="font-size:11.5px;color:var(--text-dim);">
+              В копию войдут: ${[currentWorld.linkedSavePath ? "Мир .wld" : null, s.linkedPlayerPath ? "Персонаж .plr" : null].filter(Boolean).join(" + ")}
+            </div>
+          `}
+        </div>
+        <div style="font-size:12px;color:var(--text-dim);margin:12px 0 8px;">Сохранённые копии (${(bkData.backups || []).length}):</div>
+        ${(bkData.backups || []).length ? bkData.backups.map(b => `
+          <div class="save-world-item">
+            <div style="min-width:0;">
+              <div style="font-weight:700;color:#fff;font-size:13px;">${esc(b.label || b.id)}</div>
+              <div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:4px;">
+                <span class="tag num">${fmtDate(b.createdAt)}</span>
+                <span class="tag num">${fmtSize(b.totalSize || 0)}</span>
+                ${(b.files || []).map(f => `<span class="tag ${f.kind === "world" ? "tag-accent" : "tag-blue"}">${esc(f.name)}</span>`).join("")}
+              </div>
+            </div>
+          </div>
+        `).join("") : `<div class="tag">Бэкапов пока нет. Нажмите «Сделать бэкап сейчас» перед важным боссом или Хардмодом!</div>`}
+      `;
+
+      const createBtn = body.querySelector("#btnCreateBackupNow");
+      if (createBtn) {
+        createBtn.addEventListener("click", async () => {
+          const lbl = body.querySelector("#backupNoteInput").value.trim();
+          const res = await createSaveBackup(lbl);
+          if (res) showSyncHubModal("backup");
+        });
+      }
+      const openBtn = body.querySelector("#btnOpenBackupsDir");
+      if (openBtn) openBtn.addEventListener("click", openBackupsFolder);
     }
   }
 
@@ -820,10 +1155,12 @@ window.App = (() => {
           updateChrome();
           window.ViewsModule.renderHome();
           window.ViewsModule.renderBosses();
+          window.ViewsModule.renderBuilds();
           window.ViewsModule.renderCrafts();
           window.ViewsModule.renderGuides();
           if (activeTab === "inventory") window.ViewsModule.renderInventory();
           window.WikiModule.refreshBookmarksUI();
+          if (window.WikiModule.refreshCurrentArticle) window.WikiModule.refreshCurrentArticle();
         }
       } catch (_) {}
     }, 2500);
@@ -1387,7 +1724,18 @@ window.App = (() => {
       const wikiBtn = e.target.closest("[data-open-wiki]");
       if (wikiBtn) {
         e.stopPropagation();
-        window.WikiModule.openArticle(wikiBtn.dataset.openWiki, wikiBtn.dataset.wikiLang || null);
+        window.WikiModule.openArticle(wikiBtn.dataset.openWiki, wikiBtn.dataset.wikiLang || null, {
+          newTab: Boolean(e.ctrlKey || e.metaKey)
+        });
+      }
+    });
+    document.getElementById("mainContent").addEventListener("auxclick", (e) => {
+      if (e.button !== 1) return;
+      const wikiBtn = e.target.closest("[data-open-wiki]");
+      if (wikiBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        window.WikiModule.openArticle(wikiBtn.dataset.openWiki, wikiBtn.dataset.wikiLang || null, { newTab: true });
       }
     });
 
@@ -1403,6 +1751,20 @@ window.App = (() => {
     getLang,
     getActiveWorld,
     getAutoCraftMatches,
+    getOwnedSummary,
+    getOwnedInfo,
+    getOwnedCount,
+    refreshOwnedSummary,
+    getFarmGoals,
+    hasFarmGoal,
+    toggleFarmGoal,
+    updateFarmGoalTarget,
+    removeFarmGoal,
+    startTimer,
+    stopTimer,
+    getActiveTimers,
+    createSaveBackup,
+    openBackupsFolder,
     saveStatePatch,
     switchTab,
     cycleDifficulty,
