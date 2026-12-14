@@ -5,6 +5,7 @@ window.ViewsModule = (() => {
   let craftOnlyMissing = false;
   let activeBuildClass = "melee";
   let activeBuildStage = "pre_boss";
+  let lastBuildTrackPct = 0;
   let activeNpcSubTab = "pylons";
   let npcSearchQuery = "";
   let calcBiome = "underground";
@@ -882,7 +883,9 @@ window.ViewsModule = (() => {
     };
     const activeIdx = Math.max(0, data.stages.findIndex(s => s.id === stage.id));
     const recIdx = Math.max(0, data.stages.findIndex(s => s.id === recommendedStageId));
-    const trackFillPct = data.stages.length > 1 ? Math.round((activeIdx / (data.stages.length - 1)) * 100) : 0;
+    const trackFillPct = data.stages.length > 1 ? (activeIdx / (data.stages.length - 1)) * 100 : 0;
+    const prevTrackPct = lastBuildTrackPct;
+    lastBuildTrackPct = trackFillPct;
 
     el.innerHTML = `
       <div class="page-header">
@@ -912,7 +915,7 @@ window.ViewsModule = (() => {
       <div class="glass-card stage-path-card">
         <div class="stage-path">
           <div class="stage-path-track">
-            <div class="stage-path-fill" style="width:${trackFillPct}%"></div>
+            <div class="stage-path-fill" id="stagePathFill" style="width:${prevTrackPct}%"></div>
           </div>
           ${data.stages.map((s, idx) => {
             const isActive = s.id === stage.id;
@@ -975,6 +978,11 @@ window.ViewsModule = (() => {
         <strong>Совет для этапа «${esc(stage.name)}»:</strong> ${esc(build.notes)}
       </div>
     `;
+
+    const fillEl = el.querySelector("#stagePathFill");
+    if (fillEl && prevTrackPct !== trackFillPct) {
+      requestAnimationFrame(() => { fillEl.style.width = `${trackFillPct}%`; });
+    }
 
     el.querySelectorAll("[data-build-class]").forEach(btn => {
       btn.addEventListener("click", () => { activeBuildClass = btn.dataset.buildClass; renderBuilds(); });

@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="referrer" content="no-referrer" />
   <title>Terraria Companion — Помощник 1.4.5+</title>
+  <link rel="icon" type="image/png" href="/assets/app_icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Comfortaa:wght@300;400;500;600;700&family=Hubballi&display=swap" rel="stylesheet" />
@@ -12,8 +13,8 @@
 </head>
 <body>
   <div class="app-frame" id="appFrame">
-    <!-- Top Header Bar (matches Figma frame) -->
-    <header class="app-header">
+    <!-- Top Header Bar (matches Figma frame, draggable in frameless desktop mode) -->
+    <header class="app-header pywebview-drag-region" id="appHeader">
       <div class="snow-cap-wrap">
         <span class="top-snow-cap" aria-hidden="true">
           <svg viewBox="0 0 240 12" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
@@ -23,7 +24,7 @@
         </span>
         <button class="glass-brand" id="brandLogo" title="На главную">
           <span class="brand-icon-box">
-            <img class="t-sprite" src="/api/wiki/img?url=https%3A%2F%2Fterraria.wiki.gg%2Fimages%2FTree.png" width="28" height="28" alt="Terraria" />
+            <img class="brand-app-icon" src="/assets/app_icon.png" width="38" height="38" alt="Terraria Companion" />
           </span>
           <span class="brand-name-stack">
             <span>Terraria</span>
@@ -32,7 +33,7 @@
         </button>
       </div>
 
-      <div class="header-center">
+      <div class="header-center pywebview-drag-region">
         <div class="snow-cap-wrap snow-cap-search">
           <span class="top-snow-cap" aria-hidden="true">
             <svg viewBox="0 0 460 12" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
@@ -48,8 +49,13 @@
         </div>
       </div>
 
-      <div class="header-right">
+      <div class="header-right pywebview-drag-region">
         <button class="glass-circle-btn" id="btnSettings" title="Настройки приложения"></button>
+        <div class="win-controls" id="winControls" aria-label="Управление окном">
+          <button class="win-ctrl-btn" id="btnWinMin" title="Свернуть"></button>
+          <button class="win-ctrl-btn" id="btnWinMax" title="Развернуть"></button>
+          <button class="win-ctrl-btn win-ctrl-close" id="btnWinClose" title="Закрыть"></button>
+        </div>
       </div>
     </header>
 
@@ -177,6 +183,9 @@
 
   <!-- 144Hz GPU-accelerated Hover Tooltip for Inventory & Chests -->
   <div class="inv-tooltip" id="invTooltip" aria-hidden="true"></div>
+
+  <!-- Frameless Window Bottom-Right Resize Grip (Desktop Only) -->
+  <div class="win-resize-grip" id="winResizeGrip" aria-hidden="true"></div>
 
   <!-- Data Modules -->
   <script src="/js/data/bosses.js"></script>

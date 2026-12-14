@@ -54,6 +54,7 @@ python -m venv .venv
 
 ```powershell
 .\.venv\Scripts\pyinstaller --noconfirm --clean --onefile --windowed --name TerrariaCompanion `
+  --icon web/assets/app_icon.ico `
   --add-data "web;web" `
   --add-data "server/item_names_ru.json;server" `
   --add-data "server/item_names_en.json;server" `

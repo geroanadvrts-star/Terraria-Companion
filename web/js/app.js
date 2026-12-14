@@ -37,6 +37,9 @@ window.App = (() => {
     };
     setBtnIco("btnSettings", "settings");
     setBtnIco("modalClose", "close");
+    setBtnIco("btnWinMin", "winMin");
+    setBtnIco("btnWinMax", "winMax");
+    setBtnIco("btnWinClose", "close");
   }
 
   let snowEnabled = true;
@@ -155,7 +158,7 @@ window.App = (() => {
         if (tabLeaveTimer) { clearTimeout(tabLeaveTimer); tabLeaveTimer = 0; }
       };
       leavingRef.addEventListener("animationend", doneLeave, { once: true });
-      tabLeaveTimer = setTimeout(doneLeave, 260);
+      tabLeaveTimer = setTimeout(doneLeave, 320);
     }
 
     if (scroller) scroller.scrollTop = 0;
@@ -861,27 +864,69 @@ window.App = (() => {
       }
     };
 
-    const flushGlare = () => {
-      rafId = 0;
-      if (!hotCard || !hotCard.isConnected) return;
+    let curGx = 0, curGy = 0, curRx = 0, curRy = 0;
+    let tgtGx = 0, tgtGy = 0, tgtRx = 0, tgtRy = 0;
+    let lastGlareTs = 0;
+
+    const computeTargets = () => {
+      if (!hotCard || !hotCard.isConnected) return false;
       const rect = hotCard.getBoundingClientRect();
       const relX = pendingX - rect.left;
       const relY = pendingY - rect.top;
-      hotCard.style.setProperty("--gx", `${Math.round(relX - 170)}px`);
-      hotCard.style.setProperty("--gy", `${Math.round(relY - 170)}px`);
-
+      tgtGx = relX - 170;
+      tgtGy = relY - 170;
       if (hotCard.matches && hotCard.matches(TILT_SEL) && rect.width > 0 && rect.height > 0) {
         const nx = Math.max(-1, Math.min(1, (relX / rect.width) * 2 - 1));
         const ny = Math.max(-1, Math.min(1, (relY / rect.height) * 2 - 1));
-        const maxDeg = rect.width > 340 ? 2.2 : 4.2;
-        hotCard.style.setProperty("--rx", `${(-ny * maxDeg).toFixed(2)}deg`);
-        hotCard.style.setProperty("--ry", `${(nx * maxDeg).toFixed(2)}deg`);
+        const maxDeg = rect.width > 340 ? 2.6 : 4.8;
+        tgtRx = -ny * maxDeg;
+        tgtRy = nx * maxDeg;
         hotCard.classList.add("is-tilting");
+      } else {
+        tgtRx = 0;
+        tgtRy = 0;
+      }
+      return true;
+    };
+
+    const applyGlareValues = () => {
+      if (!hotCard || !hotCard.isConnected) return;
+      hotCard.style.setProperty("--gx", `${curGx.toFixed(1)}px`);
+      hotCard.style.setProperty("--gy", `${curGy.toFixed(1)}px`);
+      if (hotCard.classList.contains("is-tilting")) {
+        hotCard.style.setProperty("--rx", `${curRx.toFixed(2)}deg`);
+        hotCard.style.setProperty("--ry", `${curRy.toFixed(2)}deg`);
+      }
+    };
+
+    // Silky 144Hz exponential interpolation loop (stops automatically once settled!)
+    const stepGlare = (ts) => {
+      rafId = 0;
+      if (!computeTargets()) return;
+      const dt = lastGlareTs ? Math.min((ts - lastGlareTs) * 0.001, 0.05) : 0.007;
+      lastGlareTs = ts;
+      const alpha = 1 - Math.exp(-dt * 18);
+
+      curGx += (tgtGx - curGx) * alpha;
+      curGy += (tgtGy - curGy) * alpha;
+      curRx += (tgtRx - curRx) * alpha;
+      curRy += (tgtRy - curRy) * alpha;
+      applyGlareValues();
+
+      const stillMoving =
+        Math.abs(tgtGx - curGx) > 0.35 ||
+        Math.abs(tgtGy - curGy) > 0.35 ||
+        Math.abs(tgtRx - curRx) > 0.03 ||
+        Math.abs(tgtRy - curRy) > 0.03;
+      if (stillMoving) {
+        rafId = requestAnimationFrame(stepGlare);
+      } else {
+        lastGlareTs = 0;
       }
     };
 
     const scheduleGlare = () => {
-      if (hotCard && !rafId) rafId = requestAnimationFrame(flushGlare);
+      if (hotCard && !rafId) rafId = requestAnimationFrame(stepGlare);
     };
 
     const releaseCard = (card) => {
@@ -894,6 +939,7 @@ window.App = (() => {
     const clearHot = () => {
       releaseCard(hotCard);
       hotCard = null;
+      lastGlareTs = 0;
       if (rafId) {
         cancelAnimationFrame(rafId);
         rafId = 0;
@@ -907,9 +953,15 @@ window.App = (() => {
       if (card !== hotCard) {
         releaseCard(hotCard);
         hotCard = card;
-        if (hotCard) {
-          flushGlare();
+        lastGlareTs = 0;
+        if (hotCard && computeTargets()) {
+          curGx = tgtGx;
+          curGy = tgtGy;
+          curRx = 0;
+          curRy = 0;
+          applyGlareValues();
           hotCard.classList.add("is-glare-hot");
+          scheduleGlare();
         }
         return;
       }
@@ -1222,10 +1274,80 @@ window.App = (() => {
     };
   }
 
+  /* ==================== FRAMELESS DESKTOP WINDOW CONTROLS ==================== */
+  let desktopControlsBound = false;
+  function setupDesktopWindowControls() {
+    if (desktopControlsBound) return;
+    if (!(window.pywebview && window.pywebview.api && window.pywebview.api.close_window)) return;
+    desktopControlsBound = true;
+    document.body.classList.add("is-desktop");
+
+    const btnMin = document.getElementById("btnWinMin");
+    const btnMax = document.getElementById("btnWinMax");
+    const btnClose = document.getElementById("btnWinClose");
+    const header = document.getElementById("appHeader");
+    const grip = document.getElementById("winResizeGrip");
+
+    const syncMaxIcon = (maximized) => {
+      if (!btnMax) return;
+      btnMax.innerHTML = window.Icons.svg(maximized ? "winRestore" : "winMax");
+      btnMax.title = maximized ? "Восстановить" : "Развернуть";
+    };
+
+    if (btnMin) btnMin.addEventListener("click", () => window.pywebview.api.minimize_window());
+    if (btnMax) {
+      btnMax.addEventListener("click", async () => {
+        const ws = await window.pywebview.api.toggle_maximize();
+        syncMaxIcon(!!(ws && ws.maximized));
+      });
+    }
+    if (btnClose) btnClose.addEventListener("click", () => window.pywebview.api.close_window());
+
+    // Double-click empty top header bar to maximize/restore (standard Windows UX)
+    if (header) {
+      header.addEventListener("dblclick", async (e) => {
+        if (!e.target.classList.contains("pywebview-drag-region")) return;
+        const ws = await window.pywebview.api.toggle_maximize();
+        syncMaxIcon(!!(ws && ws.maximized));
+      });
+    }
+
+    // Bottom-right corner resize handle for frameless window
+    if (grip) {
+      let resizing = false;
+      let startX = 0, startY = 0, startW = 0, startH = 0, resizeRaf = 0, nextW = 0, nextH = 0;
+      grip.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0) return;
+        resizing = true;
+        startX = e.screenX;
+        startY = e.screenY;
+        startW = window.outerWidth || window.innerWidth;
+        startH = window.outerHeight || window.innerHeight;
+        grip.setPointerCapture(e.pointerId);
+      });
+      grip.addEventListener("pointermove", (e) => {
+        if (!resizing) return;
+        nextW = Math.max(480, Math.round(startW + (e.screenX - startX)));
+        nextH = Math.max(560, Math.round(startH + (e.screenY - startY)));
+        if (!resizeRaf) {
+          resizeRaf = requestAnimationFrame(() => {
+            resizeRaf = 0;
+            window.pywebview.api.resize_window(nextW, nextH);
+          });
+        }
+      });
+      const endResize = () => { resizing = false; };
+      grip.addEventListener("pointerup", endResize);
+      grip.addEventListener("pointercancel", endResize);
+    }
+  }
+
   /* ==================== BOOT ==================== */
   async function init() {
     hydrateIcons();
     document.documentElement.setAttribute("data-theme", "glass");
+    setupDesktopWindowControls();
+    window.addEventListener("pywebviewready", setupDesktopWindowControls);
 
     await fetchState();
     updateChrome();

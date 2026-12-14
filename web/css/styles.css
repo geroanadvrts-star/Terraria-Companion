@@ -180,11 +180,12 @@ button, input, select, textarea {
 
 .app-header {
   display: grid;
-  grid-template-columns: 230px 1fr 230px;
+  grid-template-columns: 245px 1fr 245px;
   align-items: center;
   gap: 16px;
   padding: 12px 18px 10px;
   flex-shrink: 0;
+  user-select: none;
 }
 
 .glass-brand {
@@ -207,13 +208,25 @@ button, input, select, textarea {
 .brand-icon-box {
   width: 40px;
   height: 40px;
-  border-radius: 9px;
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.05));
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 10px;
+  background: transparent;
+  border: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  overflow: hidden;
+}
+.brand-app-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.3s var(--ease-bounce);
+}
+.glass-brand:hover .brand-app-icon {
+  transform: scale3d(1.08, 1.08, 1) rotate(-4deg);
 }
 .brand-name-stack {
   display: flex;
@@ -267,6 +280,70 @@ button, input, select, textarea {
   justify-content: flex-end;
   align-items: center;
   gap: 10px;
+}
+
+/* Custom Liquid Glass Frameless Window Controls (Desktop Mode) */
+.win-controls {
+  display: none;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--glass-bg) padding-box, var(--glass-rim-sm) border-box;
+  border: 1px solid transparent;
+  box-shadow: var(--glass-btn-shadow);
+}
+body.is-desktop .win-controls {
+  display: inline-flex;
+}
+body.is-desktop .app-frame {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+.win-ctrl-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid transparent;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.78);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
+  transition: background 0.18s ease, color 0.18s ease, transform 0.22s var(--ease-bounce);
+}
+.win-ctrl-btn .ui-ico {
+  width: 17px;
+  height: 17px;
+}
+.win-ctrl-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  transform: scale3d(1.06, 1.06, 1);
+}
+.win-ctrl-btn:active {
+  transform: scale3d(0.92, 0.92, 1);
+}
+.win-ctrl-close:hover {
+  background: linear-gradient(135deg, rgba(225, 29, 72, 0.85), rgba(159, 18, 57, 0.92));
+  color: #fff;
+  box-shadow: 0 0 14px rgba(244, 63, 94, 0.42);
+}
+
+.win-resize-grip {
+  display: none;
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  width: 16px;
+  height: 16px;
+  cursor: nwse-resize;
+  z-index: 400;
+}
+body.is-desktop .win-resize-grip {
+  display: block;
 }
 
 .glass-circle-btn {
@@ -454,10 +531,10 @@ button, input, select, textarea {
 }
 .tab-view.active {
   display: block;
-  animation: tabEnterUp 0.38s var(--ease-spring) both;
+  animation: tabEnterUp 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .tab-view.active.tab-from-top {
-  animation: tabEnterDown 0.38s var(--ease-spring) both;
+  animation: tabEnterDown 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .tab-view.tab-leaving {
   display: block;
@@ -469,33 +546,33 @@ button, input, select, textarea {
   z-index: 0;
 }
 .tab-view.tab-leaving.tab-exit-up {
-  animation: tabExitUp 0.22s ease-out forwards;
+  animation: tabExitUp 0.28s cubic-bezier(0.4, 0, 1, 1) forwards;
 }
 .tab-view.tab-leaving.tab-exit-down {
-  animation: tabExitDown 0.22s ease-out forwards;
+  animation: tabExitDown 0.28s cubic-bezier(0.4, 0, 1, 1) forwards;
 }
 @keyframes viewFade {
-  from { opacity: 0; transform: translate3d(0, 14px, 0) scale3d(0.97, 0.97, 1); }
+  from { opacity: 0; transform: translate3d(0, 18px, 0) scale3d(0.96, 0.96, 1); }
   to { opacity: 1; transform: translate3d(0, 0, 0) scale3d(1, 1, 1); }
 }
 @keyframes tabEnterUp {
-  from { opacity: 0; transform: translate3d(0, 46px, 0) scale3d(0.96, 0.96, 1); }
+  from { opacity: 0; transform: translate3d(0, 58px, 0) scale3d(0.95, 0.95, 1); }
   to { opacity: 1; transform: translate3d(0, 0, 0) scale3d(1, 1, 1); }
 }
 @keyframes tabEnterDown {
-  from { opacity: 0; transform: translate3d(0, -46px, 0) scale3d(0.96, 0.96, 1); }
+  from { opacity: 0; transform: translate3d(0, -58px, 0) scale3d(0.95, 0.95, 1); }
   to { opacity: 1; transform: translate3d(0, 0, 0) scale3d(1, 1, 1); }
 }
 @keyframes tabExitUp {
   from { opacity: 1; transform: translate3d(0, 0, 0) scale3d(1, 1, 1); }
-  to { opacity: 0; transform: translate3d(0, -34px, 0) scale3d(0.965, 0.965, 1); }
+  to { opacity: 0; transform: translate3d(0, -42px, 0) scale3d(0.96, 0.96, 1); }
 }
 @keyframes tabExitDown {
   from { opacity: 1; transform: translate3d(0, 0, 0) scale3d(1, 1, 1); }
-  to { opacity: 0; transform: translate3d(0, 34px, 0) scale3d(0.965, 0.965, 1); }
+  to { opacity: 0; transform: translate3d(0, 42px, 0) scale3d(0.96, 0.96, 1); }
 }
 @keyframes panelSlideIn {
-  from { opacity: 0; transform: translate3d(28px, 0, 0) scale3d(0.97, 0.97, 1); }
+  from { opacity: 0; transform: translate3d(34px, 0, 0) scale3d(0.965, 0.965, 1); }
   to { opacity: 1; transform: translate3d(0, 0, 0) scale3d(1, 1, 1); }
 }
 
@@ -1599,16 +1676,16 @@ button, input, select, textarea {
   align-items: flex-start;
   justify-content: space-between;
   min-width: 720px;
-  padding: 6px 4px 2px;
+  padding: 6px 0 2px;
 }
 .stage-path-track {
   position: absolute;
-  top: 25px;
-  left: 38px;
-  right: 38px;
+  top: 24px;
+  left: calc(100% / 18);
+  right: calc(100% / 18);
   height: 3px;
   border-radius: 99px;
-  background: rgba(255, 255, 255, 0.13);
+  background: rgba(255, 255, 255, 0.14);
   overflow: hidden;
   pointer-events: none;
   z-index: 0;
@@ -1616,70 +1693,68 @@ button, input, select, textarea {
 .stage-path-fill {
   height: 100%;
   border-radius: 99px;
-  background: linear-gradient(90deg, var(--accent-bright), rgba(255, 255, 255, 0.92));
-  box-shadow: 0 0 10px rgba(255, 255, 255, 0.35);
-  transition: width 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+  background: linear-gradient(90deg, var(--accent-bright), rgba(255, 255, 255, 0.96));
+  box-shadow: 0 0 12px rgba(255, 255, 255, 0.42);
+  transition: width 0.56s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .stage-node {
   position: relative;
-  z-index: 1;
+  z-index: 2;
   flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
   background: transparent;
   border: none;
   padding: 0 4px;
   cursor: pointer;
   color: var(--text-dim);
-  transition: color 0.16s ease;
+  transition: color 0.22s ease;
 }
 .stage-node:hover { color: #fff; }
 .stage-dot {
+  position: relative;
+  z-index: 2;
   width: 38px;
   height: 38px;
   border-radius: 50%;
-  background: linear-gradient(155deg, rgba(44, 44, 52, 0.92), rgba(18, 18, 22, 0.98));
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.25),
-    0 4px 12px rgba(0, 0, 0, 0.55);
+  background: linear-gradient(155deg, #272730, #141419);
+  border: 1.5px solid rgba(255, 255, 255, 0.2);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.65);
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 15px;
   font-weight: 500;
-  color: rgba(255, 255, 255, 0.78);
-  transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  color: rgba(255, 255, 255, 0.8);
+  transition: transform 0.32s var(--ease-bounce), border-color 0.24s ease, box-shadow 0.28s ease, background 0.24s ease, color 0.2s ease;
 }
 .stage-node:hover .stage-dot {
-  border-color: rgba(255, 255, 255, 0.42);
-  transform: scale(1.08);
+  border-color: rgba(255, 255, 255, 0.52);
+  transform: scale3d(1.14, 1.14, 1);
   color: #fff;
 }
 .stage-node.passed .stage-dot {
-  border-color: rgba(52, 211, 153, 0.5);
-  background: linear-gradient(155deg, rgba(24, 168, 99, 0.42), rgba(16, 46, 33, 0.92));
+  border-color: rgba(52, 211, 153, 0.6);
+  background: linear-gradient(155deg, #195538, #0f2e1f);
   color: #d1fae5;
 }
 .stage-node.recommended .stage-dot {
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.35),
-    0 0 0 3px rgba(52, 211, 153, 0.28),
-    0 4px 14px rgba(0, 0, 0, 0.55);
+    0 0 0 3px rgba(52, 211, 153, 0.32),
+    0 4px 14px rgba(0, 0, 0, 0.6);
 }
 .stage-node.active .stage-dot {
-  width: 42px;
-  height: 42px;
-  margin-top: -2px;
-  background: linear-gradient(155deg, rgba(255, 255, 255, 0.28), rgba(66, 66, 78, 0.95));
-  border-color: rgba(255, 255, 255, 0.72);
+  transform: scale3d(1.16, 1.16, 1);
+  background: linear-gradient(155deg, #525264, #282834);
+  border-color: rgba(255, 255, 255, 0.88);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.65),
-    0 0 18px rgba(255, 255, 255, 0.28);
+    0 0 22px rgba(225, 240, 255, 0.4),
+    0 6px 16px rgba(0, 0, 0, 0.65);
   color: #fff;
   font-weight: 700;
+  animation: activeHalo 2.6s ease-in-out infinite;
 }
 .stage-label {
   font-size: 12px;
@@ -2007,17 +2082,17 @@ button, input, select, textarea {
   will-change: transform, opacity;
 }
 
-/* Smooth 144Hz 3D micro-tilt on glass cards */
+/* Smooth 144Hz 3D micro-tilt on glass cards (JS rAF lerped — zero CSS transition stutter!) */
 .home-panel,
 .build-box,
 .class-tab,
 .drop-card,
 .picked-craft-row {
-  transition: transform 0.34s var(--ease-spring);
+  transition: transform 0.52s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .is-tilting {
-  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translate3d(0, -2.5px, 0) !important;
-  transition: transform 0.06s linear !important;
+  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translate3d(0, -3px, 0) !important;
+  transition: none !important;
   will-change: transform;
 }
 
@@ -2042,7 +2117,7 @@ button, input, select, textarea {
 @keyframes cardCascade {
   from {
     opacity: 0;
-    transform: translate3d(0, 26px, 0) scale3d(0.955, 0.955, 1);
+    transform: translate3d(0, 34px, 0) scale3d(0.94, 0.94, 1);
   }
   to {
     opacity: 1;
@@ -2060,7 +2135,7 @@ button, input, select, textarea {
 .tab-view.active .craft-list > .craft-selector-card,
 .tab-view.active .class-tabs > .class-tab,
 .tab-view.active .inv-section-group {
-  animation: cardCascade 0.42s var(--ease-spring) both;
+  animation: cardCascade 0.54s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .tab-view.active .home-two-col > .home-panel:nth-child(2),
@@ -2071,7 +2146,7 @@ button, input, select, textarea {
 .tab-view.active .boss-list-panel > .boss-row:nth-child(2),
 .tab-view.active .craft-list > .craft-selector-card:nth-child(2),
 .tab-view.active .class-tabs > .class-tab:nth-child(2),
-.tab-view.active .inv-section-group:nth-child(2) { animation-delay: 55ms; }
+.tab-view.active .inv-section-group:nth-child(2) { animation-delay: 68ms; }
 
 .tab-view.active .build-grid > .build-box:nth-child(3),
 .tab-view.active .wiki-custom-stack > .glass-card:nth-child(3),
@@ -2080,51 +2155,52 @@ button, input, select, textarea {
 .tab-view.active .boss-list-panel > .boss-row:nth-child(3),
 .tab-view.active .craft-list > .craft-selector-card:nth-child(3),
 .tab-view.active .class-tabs > .class-tab:nth-child(3),
-.tab-view.active .inv-section-group:nth-child(3) { animation-delay: 110ms; }
+.tab-view.active .inv-section-group:nth-child(3) { animation-delay: 136ms; }
 
 .tab-view.active .wiki-custom-stack > .glass-card:nth-child(4),
 .tab-view.active .pylon-grid > .glass-card:nth-child(4),
 .tab-view.active .guide-grid > .glass-card:nth-child(4),
 .tab-view.active .boss-list-panel > .boss-row:nth-child(4),
 .tab-view.active .craft-list > .craft-selector-card:nth-child(4),
-.tab-view.active .class-tabs > .class-tab:nth-child(4) { animation-delay: 165ms; }
+.tab-view.active .class-tabs > .class-tab:nth-child(4) { animation-delay: 204ms; }
 
 .tab-view.active .boss-list-panel > .boss-row:nth-child(5),
 .tab-view.active .craft-list > .craft-selector-card:nth-child(5),
 .tab-view.active .wiki-custom-stack > .glass-card:nth-child(5),
 .tab-view.active .pylon-grid > .glass-card:nth-child(5),
-.tab-view.active .guide-grid > .glass-card:nth-child(5) { animation-delay: 210ms; }
+.tab-view.active .guide-grid > .glass-card:nth-child(5) { animation-delay: 260ms; }
 
 .tab-view.active .boss-list-panel > .boss-row:nth-child(n+6),
 .tab-view.active .craft-list > .craft-selector-card:nth-child(n+6),
 .tab-view.active .wiki-custom-stack > .glass-card:nth-child(n+6),
 .tab-view.active .pylon-grid > .glass-card:nth-child(n+6),
-.tab-view.active .guide-grid > .glass-card:nth-child(n+6) { animation-delay: 250ms; }
+.tab-view.active .guide-grid > .glass-card:nth-child(n+6) { animation-delay: 310ms; }
 
 .drop-grid > .drop-card,
 .build-items > .build-item-btn,
 .recipe-list > .recipe-row {
-  animation: cardCascade 0.36s var(--ease-spring) both;
+  animation: cardCascade 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .drop-grid > .drop-card:nth-child(2),
 .build-items > .build-item-btn:nth-child(2),
-.recipe-list > .recipe-row:nth-child(2) { animation-delay: 42ms; }
+.recipe-list > .recipe-row:nth-child(2) { animation-delay: 54ms; }
 .drop-grid > .drop-card:nth-child(3),
 .build-items > .build-item-btn:nth-child(3),
-.recipe-list > .recipe-row:nth-child(3) { animation-delay: 84ms; }
+.recipe-list > .recipe-row:nth-child(3) { animation-delay: 108ms; }
 .drop-grid > .drop-card:nth-child(4),
 .build-items > .build-item-btn:nth-child(4),
-.recipe-list > .recipe-row:nth-child(4) { animation-delay: 126ms; }
+.recipe-list > .recipe-row:nth-child(4) { animation-delay: 162ms; }
 .drop-grid > .drop-card:nth-child(5),
 .build-items > .build-item-btn:nth-child(5),
-.recipe-list > .recipe-row:nth-child(5) { animation-delay: 168ms; }
+.recipe-list > .recipe-row:nth-child(5) { animation-delay: 216ms; }
 .drop-grid > .drop-card:nth-child(n+6),
 .build-items > .build-item-btn:nth-child(n+6),
-.recipe-list > .recipe-row:nth-child(n+6) { animation-delay: 205ms; }
+.recipe-list > .recipe-row:nth-child(n+6) { animation-delay: 265ms; }
 
 .craft-layout > .glass-card,
-.boss-detail-panel {
-  animation: panelSlideIn 0.34s var(--ease-spring) both;
+.boss-detail-panel,
+.build-grid {
+  animation: panelSlideIn 0.44s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 /* 3. Tactile 144Hz Spring Hover, Press & Living Sprites */
