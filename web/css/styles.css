@@ -2074,7 +2074,7 @@ body.is-desktop .win-resize-grip {
   opacity: 0;
   pointer-events: none;
   z-index: 0;
-  transition: opacity 0.24s var(--ease-spring);
+  transition: opacity 0.44s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .is-glare-hot::after {
@@ -2082,17 +2082,23 @@ body.is-desktop .win-resize-grip {
   will-change: transform, opacity;
 }
 
-/* Smooth 144Hz 3D micro-tilt on glass cards (JS rAF lerped — zero CSS transition stutter!) */
+/* Velvet 144Hz Liquid Glass frame hover (zero jump on enter/leave!) */
+.world-banner-card,
 .home-panel,
+.wiki-hero-card,
+.wiki-obtain-card,
 .build-box,
 .class-tab,
 .drop-card,
 .picked-craft-row {
-  transition: transform 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translate3d(0, var(--ty, 0px), 0) scale3d(var(--sc, 1), var(--sc, 1), 1);
+  transition:
+    transform 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.48s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .is-tilting {
-  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translate3d(0, -3px, 0) !important;
-  transition: none !important;
+  transition: box-shadow 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+  box-shadow: 0 18px 38px rgba(0, 0, 0, 0.62), 0 0 22px rgba(210, 235, 255, 0.08);
   will-change: transform;
 }
 
@@ -2135,7 +2141,7 @@ body.is-desktop .win-resize-grip {
 .tab-view.active .craft-list > .craft-selector-card,
 .tab-view.active .class-tabs > .class-tab,
 .tab-view.active .inv-section-group {
-  animation: cardCascade 0.54s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: cardCascade 0.54s cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 .tab-view.active .home-two-col > .home-panel:nth-child(2),
@@ -2179,7 +2185,7 @@ body.is-desktop .win-resize-grip {
 .drop-grid > .drop-card,
 .build-items > .build-item-btn,
 .recipe-list > .recipe-row {
-  animation: cardCascade 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: cardCascade 0.48s cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 .drop-grid > .drop-card:nth-child(2),
 .build-items > .build-item-btn:nth-child(2),
@@ -2200,10 +2206,19 @@ body.is-desktop .win-resize-grip {
 .craft-layout > .glass-card,
 .boss-detail-panel,
 .build-grid {
-  animation: panelSlideIn 0.44s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: panelSlideIn 0.44s cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 /* 3. Tactile 144Hz Spring Hover, Press & Living Sprites */
+.boss-row,
+.craft-selector-card,
+.build-item-btn,
+.wiki-result-card {
+  transition:
+    transform 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+    color 0.2s ease;
+}
 .btn,
 .glass-circle-btn,
 .icon-btn,

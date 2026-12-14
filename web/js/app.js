@@ -834,7 +834,7 @@ window.App = (() => {
     if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
     const GLARE_SEL = ".world-banner-card, .home-panel, .wiki-hero-card, .wiki-obtain-card, .build-box, .picked-craft-row, .drop-card, .build-item-btn, .boss-row, .craft-selector-card, .class-tab, .wiki-result-card";
-    const TILT_SEL = ".home-panel, .build-box, .class-tab, .drop-card, .picked-craft-row";
+    const TILT_SEL = ".world-banner-card, .home-panel, .wiki-hero-card, .wiki-obtain-card, .build-box, .class-tab, .drop-card, .picked-craft-row";
     const RIPPLE_SEL = ".btn, .glass-circle-btn, .icon-btn, .gnav-circle, .chip";
     const SPARKLE_SEL = ".boss-row-check, .tree-item-left, #btnHomeBossDone, #btnToggleBossDefeat, .btn-connect, .stage-node";
 
@@ -864,8 +864,8 @@ window.App = (() => {
       }
     };
 
-    let curGx = 0, curGy = 0, curRx = 0, curRy = 0;
-    let tgtGx = 0, tgtGy = 0, tgtRx = 0, tgtRy = 0;
+    let curGx = 0, curGy = 0, curRx = 0, curRy = 0, curTy = 0, curSc = 1;
+    let tgtGx = 0, tgtGy = 0, tgtRx = 0, tgtRy = 0, tgtTy = 0, tgtSc = 1;
     let lastGlareTs = 0;
 
     const computeTargets = () => {
@@ -878,13 +878,18 @@ window.App = (() => {
       if (hotCard.matches && hotCard.matches(TILT_SEL) && rect.width > 0 && rect.height > 0) {
         const nx = Math.max(-1, Math.min(1, (relX / rect.width) * 2 - 1));
         const ny = Math.max(-1, Math.min(1, (relY / rect.height) * 2 - 1));
-        const maxDeg = rect.width > 340 ? 2.6 : 4.8;
+        const isLarge = rect.width > 340;
+        const maxDeg = rect.width > 700 ? 1.2 : (isLarge ? 2.4 : 4.2);
         tgtRx = -ny * maxDeg;
         tgtRy = nx * maxDeg;
+        tgtTy = isLarge ? -3.5 : -3;
+        tgtSc = rect.width > 700 ? 1.004 : (isLarge ? 1.01 : 1.02);
         hotCard.classList.add("is-tilting");
       } else {
         tgtRx = 0;
         tgtRy = 0;
+        tgtTy = 0;
+        tgtSc = 1;
       }
       return true;
     };
@@ -894,30 +899,37 @@ window.App = (() => {
       hotCard.style.setProperty("--gx", `${curGx.toFixed(1)}px`);
       hotCard.style.setProperty("--gy", `${curGy.toFixed(1)}px`);
       if (hotCard.classList.contains("is-tilting")) {
-        hotCard.style.setProperty("--rx", `${curRx.toFixed(2)}deg`);
-        hotCard.style.setProperty("--ry", `${curRy.toFixed(2)}deg`);
+        hotCard.style.setProperty("--rx", `${curRx.toFixed(3)}deg`);
+        hotCard.style.setProperty("--ry", `${curRy.toFixed(3)}deg`);
+        hotCard.style.setProperty("--ty", `${curTy.toFixed(2)}px`);
+        hotCard.style.setProperty("--sc", `${curSc.toFixed(4)}`);
       }
     };
 
-    // Silky 144Hz exponential interpolation loop (stops automatically once settled!)
+    // Ultra-velvet 144Hz exponential damping loop (glare + tilt + lift + scale all interpolate smoothly!)
     const stepGlare = (ts) => {
       rafId = 0;
       if (!computeTargets()) return;
       const dt = lastGlareTs ? Math.min((ts - lastGlareTs) * 0.001, 0.05) : 0.007;
       lastGlareTs = ts;
-      const alpha = 1 - Math.exp(-dt * 18);
+      const alphaGlare = 1 - Math.exp(-dt * 12);
+      const alphaTilt = 1 - Math.exp(-dt * 9.5);
 
-      curGx += (tgtGx - curGx) * alpha;
-      curGy += (tgtGy - curGy) * alpha;
-      curRx += (tgtRx - curRx) * alpha;
-      curRy += (tgtRy - curRy) * alpha;
+      curGx += (tgtGx - curGx) * alphaGlare;
+      curGy += (tgtGy - curGy) * alphaGlare;
+      curRx += (tgtRx - curRx) * alphaTilt;
+      curRy += (tgtRy - curRy) * alphaTilt;
+      curTy += (tgtTy - curTy) * alphaTilt;
+      curSc += (tgtSc - curSc) * alphaTilt;
       applyGlareValues();
 
       const stillMoving =
-        Math.abs(tgtGx - curGx) > 0.35 ||
-        Math.abs(tgtGy - curGy) > 0.35 ||
-        Math.abs(tgtRx - curRx) > 0.03 ||
-        Math.abs(tgtRy - curRy) > 0.03;
+        Math.abs(tgtGx - curGx) > 0.25 ||
+        Math.abs(tgtGy - curGy) > 0.25 ||
+        Math.abs(tgtRx - curRx) > 0.015 ||
+        Math.abs(tgtRy - curRy) > 0.015 ||
+        Math.abs(tgtTy - curTy) > 0.02 ||
+        Math.abs(tgtSc - curSc) > 0.0003;
       if (stillMoving) {
         rafId = requestAnimationFrame(stepGlare);
       } else {
@@ -932,8 +944,10 @@ window.App = (() => {
     const releaseCard = (card) => {
       if (!card) return;
       card.classList.remove("is-glare-hot", "is-tilting");
-      card.style.removeProperty("--rx");
-      card.style.removeProperty("--ry");
+      card.style.setProperty("--rx", "0deg");
+      card.style.setProperty("--ry", "0deg");
+      card.style.setProperty("--ty", "0px");
+      card.style.setProperty("--sc", "1");
     };
 
     const clearHot = () => {
@@ -959,6 +973,8 @@ window.App = (() => {
           curGy = tgtGy;
           curRx = 0;
           curRy = 0;
+          curTy = 0;
+          curSc = 1;
           applyGlareValues();
           hotCard.classList.add("is-glare-hot");
           scheduleGlare();
