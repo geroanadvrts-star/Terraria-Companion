@@ -41,6 +41,10 @@ window.ViewsModule = (() => {
       lifeforce: false
     }
   };
+  let reforgeCat = "melee";
+  let reforgeBaseGold = 10;
+  let reforgeHappy = true;
+  let reforgeDiscountCard = false;
 
   function esc(str) {
     return String(str || "")
@@ -250,22 +254,77 @@ window.ViewsModule = (() => {
             </div>
 
             <div class="home-panel-body">
-              ${pMeta ? `
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-                  <div>
-                    <div style="font-size:20px;color:#fff;">${esc(pMeta.name)}</div>
-                    <div style="font-size:12.5px;color:var(--text-dim);">${esc(pMeta.difficultyLabel)} • вещей: ${pMeta.totalUniqueItems} • для крафтов: ${Object.keys(autoMatches).length}</div>
+              ${pMeta ? (() => {
+                const hp = pMeta.statLifeMax || 100;
+                const redPct = Math.min(80, Math.round((Math.min(hp, 400) / 500) * 100));
+                const goldPct = hp > 400 ? Math.min(20, Math.round(((hp - 400) / 500) * 100)) : 0;
+                const lifeCrystals = Math.max(0, Math.min(15, Math.floor((Math.min(hp, 400) - 100) / 20)));
+                const lifeFruits = hp > 400 ? Math.max(0, Math.min(20, Math.floor((hp - 400) / 5))) : 0;
+                const anglerQ = pMeta.anglerQuests || 0;
+                const anglerPct = Math.min(100, Math.round((anglerQ / 30) * 100));
+                const pUp = pMeta.upgrades || {};
+                const shimmerList = [
+                  { k: "usedAegisCrystal", label: "Живой кристалл", wiki: "Живой кристалл", bonus: "+20% реген HP" },
+                  { k: "usedArcaneCrystal", label: "Тайный кристалл", wiki: "Тайный кристалл", bonus: "+20% реген маны" },
+                  { k: "usedAegisFruit", label: "Эгида", wiki: "Эгида", bonus: "+4 защиты" },
+                  { k: "usedAmbrosia", label: "Амброзия", wiki: "Амброзия", bonus: "+5% копка/стройка" },
+                  { k: "usedGummyWorm", label: "Липкий червь", wiki: "Липкий червь", bonus: "+3 рыбалка" },
+                  { k: "usedGalaxyPearl", label: "Жемчужина галактики", wiki: "Жемчужина галактики", bonus: "+0.03 удача" }
+                ];
+                return `
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+                    <div>
+                      <div style="font-size:20px;color:#fff;">${esc(pMeta.name)}</div>
+                      <div style="font-size:12.5px;color:var(--text-dim);">${esc(pMeta.difficultyLabel)} • вещей: ${pMeta.totalUniqueItems} • для крафтов: ${Object.keys(autoMatches).length}</div>
+                    </div>
+                    <div style="display:flex;gap:6px;">
+                      <span class="tag tag-hp num">${hp} HP</span>
+                      <span class="tag tag-blue num">${pMeta.statManaMax} MP</span>
+                    </div>
                   </div>
-                  <div style="display:flex;gap:6px;">
-                    <span class="tag tag-hp num">${pMeta.statLifeMax} HP</span>
-                    <span class="tag tag-blue num">${pMeta.statManaMax} MP</span>
+
+                  <div class="char-bars-wrap">
+                    <div class="char-meter">
+                      <div class="char-meter-head">
+                        <span>Здоровье (${hp >= 400 ? `Фрукты жизни: ${lifeFruits}/20` : `Кристаллы жизни: ${lifeCrystals}/15`})</span>
+                        <strong class="num">${hp} / 500</strong>
+                      </div>
+                      <div class="char-hp-track" title="Максимум 500 HP (400 Кристаллы + 100 Фрукты жизни)">
+                        <div class="char-hp-red" style="width:${redPct}%"></div>
+                        ${goldPct > 0 ? `<div class="char-hp-gold" style="width:${goldPct}%"></div>` : ""}
+                      </div>
+                    </div>
+
+                    <div class="char-meter">
+                      <div class="char-meter-head">
+                        <span>Рыбак ${anglerQ >= 30 ? "(Золотая удочка ✓)" : "до Золотой удочки"}</span>
+                        <strong class="num">${anglerQ} / 30</strong>
+                      </div>
+                      <div class="char-angler-track">
+                        <div class="char-angler-fill" style="width:${anglerPct}%"></div>
+                      </div>
+                    </div>
                   </div>
-                </div>
-                <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                  <span class="tag tag-purple num">Мерцание: ${shimmerDone}/6</span>
-                  <span class="tag tag-gold num">Рыбак: ${pMeta.anglerQuests || 0} кв.</span>
-                </div>
-              ` : `
+
+                  <div class="char-shimmer-row">
+                    <div class="char-shimmer-head">
+                      <span>Перманентные бонусы Мерцания</span>
+                      <span class="tag tag-purple num" style="font-size:10.5px;padding:1px 7px;">${shimmerDone}/6</span>
+                    </div>
+                    <div class="char-shimmer-grid">
+                      ${shimmerList.map(sh => {
+                        const got = !!pUp[sh.k];
+                        return `
+                          <button type="button" class="char-shimmer-chip ${got ? "is-got" : ""}" data-open-wiki="${esc(sh.wiki)}" title="${esc(sh.label)} — ${esc(sh.bonus)} (${got ? "получено" : "не получено"})">
+                            <span class="char-shimmer-ico">${window.Icons.titleSprite(sh.wiki, 20, true)}</span>
+                            <span class="char-shimmer-dot">${got ? "✓" : "·"}</span>
+                          </button>
+                        `;
+                      }).join("")}
+                    </div>
+                  </div>
+                `;
+              })() : `
                 <div style="font-size:13.5px;color:var(--text-dim);">
                   Привяжите файл персонажа <code>.plr</code> — работает даже в Steam на чужом сервере! Предметы из инвентаря, копилки и сумки пустоты отметятся в крафтах сами.
                 </div>
@@ -724,6 +783,18 @@ window.ViewsModule = (() => {
             <strong>Тактика и арена:</strong> ${esc(current.tips)}
           </div>
 
+          ${(!isCurrentEvent && window.TERRARIA_BOSS_UNLOCKS && window.TERRARIA_BOSS_UNLOCKS[current.id]) ? `
+            <div class="boss-unlocks-card ${currentDone ? "is-unlocked" : ""}">
+              <div class="boss-unlocks-head">
+                <span>Что открывается после победы</span>
+                <span class="tag ${currentDone ? "tag-accent" : ""}" style="font-size:10.5px;padding:1px 7px;">${currentDone ? "Открыто ✓" : "После победы"}</span>
+              </div>
+              <ul class="boss-unlocks-list">
+                ${window.TERRARIA_BOSS_UNLOCKS[current.id].map(line => `<li>${esc(line)}</li>`).join("")}
+              </ul>
+            </div>
+          ` : ""}
+
           ${(() => {
             const prep = isCurrentEvent
               ? { hp: current.recommendedHp || 300, summon: current.summonItem || null }
@@ -773,6 +844,63 @@ window.ViewsModule = (() => {
           })()}
         </div>
       </div>
+
+      ${(() => {
+        const defeatTimes = world.bossDefeatTimes || {};
+        const killedIds = Array.from(defeated);
+        const chrono = killedIds
+          .map(bid => {
+            const b = window.TERRARIA_BOSSES.find(x => x.id === bid);
+            if (!b) return null;
+            const ts = Number(defeatTimes[bid]) || 0;
+            return { boss: b, ts };
+          })
+          .filter(Boolean)
+          .sort((a, b) => {
+            if (a.ts && b.ts) return a.ts - b.ts;
+            if (a.ts) return 1;
+            if (b.ts) return -1;
+            return window.TERRARIA_BOSSES.indexOf(a.boss) - window.TERRARIA_BOSSES.indexOf(b.boss);
+          });
+        const fmtTs = (ts) => {
+          if (!ts) return "ранее";
+          const d = new Date(ts * 1000);
+          const dd = String(d.getDate()).padStart(2, "0");
+          const mm = String(d.getMonth() + 1).padStart(2, "0");
+          const hh = String(d.getHours()).padStart(2, "0");
+          const mi = String(d.getMinutes()).padStart(2, "0");
+          return `${dd}.${mm} ${hh}:${mi}`;
+        };
+        return `
+          <div class="card boss-chronicle-card">
+            <div class="boss-chronicle-head">
+              <div>
+                <strong>Хроника прохождения мира «${esc(world.name)}»</strong>
+                <div style="font-size:12px;color:var(--text-dim);">Автоматическая лента побеждённых боссов с датой и временем</div>
+              </div>
+              <span class="tag tag-accent num">${chrono.length} / ${window.TERRARIA_BOSSES.length}</span>
+            </div>
+            ${chrono.length ? `
+              <div class="boss-timeline">
+                ${chrono.map((entry, idx) => `
+                  <button type="button" class="boss-tl-node ${selectedBossId === `boss:${entry.boss.id}` ? "active" : ""}" data-select-entry="boss:${entry.boss.id}">
+                    <span class="boss-tl-step num">#${idx + 1}</span>
+                    <span class="sprite-slot sm">${window.Icons.bossSprite(entry.boss.id, 22, entry.boss.name)}</span>
+                    <span class="boss-tl-info">
+                      <span class="boss-tl-name">${esc(entry.boss.name)}</span>
+                      <span class="boss-tl-time num">${fmtTs(entry.ts)}</span>
+                    </span>
+                  </button>
+                `).join("")}
+              </div>
+            ` : `
+              <div style="font-size:12.5px;color:var(--text-dim);padding:6px 2px;">
+                Пока нет побеждённых боссов — отметьте победу вручную или синхронизируйте мир, и хроника начнёт заполняться.
+              </div>
+            `}
+          </div>
+        `;
+      })()}
     `;
 
     el.querySelectorAll("[data-boss-filter]").forEach(btn => {
@@ -1539,6 +1667,23 @@ window.ViewsModule = (() => {
       </div>
 
       ${(() => {
+        const allBuildItems = [...build.armor, ...build.weapons, ...build.accessories];
+        const seenWks = new Set();
+        let ownedBuildCnt = 0;
+        let totalBuildCnt = 0;
+        const missingBuildItems = [];
+        allBuildItems.forEach(raw => {
+          const wk = cleanWikiName(raw);
+          const normKey = wk.toLowerCase();
+          if (!wk || seenWks.has(normKey)) return;
+          seenWks.add(normKey);
+          totalBuildCnt++;
+          const own = window.App.getOwnedInfo ? window.App.getOwnedInfo(raw, wk) : null;
+          if (own && own.count > 0) ownedBuildCnt++;
+          else missingBuildItems.push({ name: wk, wiki: wk, target: 1 });
+        });
+        const readyPct = totalBuildCnt ? Math.round((ownedBuildCnt / totalBuildCnt) * 100) : 0;
+
         const renderBuildBtn = (item) => {
           const wk = cleanWikiName(item);
           const own = window.App.getOwnedInfo ? window.App.getOwnedInfo(item, wk) : null;
@@ -1556,6 +1701,30 @@ window.ViewsModule = (() => {
           `;
         };
         return `
+          <div class="glass-card build-readiness-card">
+            <div class="build-readiness-top">
+              <div>
+                <div class="build-readiness-title">
+                  Готовность сборки: <strong class="num" style="color:${readyPct >= 75 ? "var(--accent)" : (readyPct >= 35 ? "var(--gold)" : "#fff")};">${ownedBuildCnt} / ${totalBuildCnt}</strong>
+                  <span class="tag ${readyPct === 100 ? "tag-accent" : ""}" style="margin-left:6px;font-size:11px;">${readyPct}%</span>
+                </div>
+                <div style="font-size:12px;color:var(--text-dim);margin-top:2px;">
+                  Проверяются инвентарь персонажа (.plr) и подписанные сундуки мира
+                </div>
+              </div>
+              ${missingBuildItems.length > 0 ? `
+                <button type="button" class="btn btn-sm btn-primary" id="btnBuildAddMissing">
+                  ${window.Icons.svg("plus")} Недостающее в цели фарма (${missingBuildItems.length})
+                </button>
+              ` : `
+                <span class="tag tag-accent">Вся сборка собрана ✓</span>
+              `}
+            </div>
+            <div class="progress-bar" style="height:7px;margin-top:9px;">
+              <div class="progress-fill" style="width:${readyPct}%"></div>
+            </div>
+          </div>
+
           <div class="build-grid">
             <div class="card build-box">
               <h4>Броня</h4>
@@ -1616,6 +1785,23 @@ window.ViewsModule = (() => {
         window.App.toggleFarmGoal(wk, wk, 1);
       });
     });
+    const addMissingBtn = el.querySelector("#btnBuildAddMissing");
+    if (addMissingBtn) {
+      addMissingBtn.addEventListener("click", () => {
+        const allItems = [...build.armor, ...build.weapons, ...build.accessories];
+        const seen = new Set();
+        const missing = [];
+        allItems.forEach(raw => {
+          const wk = cleanWikiName(raw);
+          const k = wk.toLowerCase();
+          if (!wk || seen.has(k)) return;
+          seen.add(k);
+          const own = window.App.getOwnedInfo ? window.App.getOwnedInfo(raw, wk) : null;
+          if (!own || own.count <= 0) missing.push({ name: wk, wiki: wk, target: 1 });
+        });
+        if (window.App.addFarmGoalsBulk) window.App.addFarmGoalsBulk(missing);
+      });
+    }
   }
 
   /* =========================================================
@@ -2158,6 +2344,149 @@ window.ViewsModule = (() => {
           </div>
         </div>
       `;
+    } else if (activeGuideSubTab === "reforge") {
+      const rf = window.TERRARIA_REFORGES || { categories: [], samplePricesGold: [] };
+      const cats = rf.categories || [];
+      const curCat = cats.find(c => c.id === reforgeCat) || cats[0];
+      const mult = (reforgeHappy ? 0.75 : 1.0) * (reforgeDiscountCard ? 0.8 : 1.0);
+      const discPct = Math.round((1 - mult) * 100);
+      const perRollGold = Math.max(0.05, reforgeBaseGold * mult);
+      const est15Gold = perRollGold * 15;
+      const est30Gold = perRollGold * 30;
+
+      const fmtCoins = (goldVal) => {
+        const totalCopper = Math.max(0, Math.round(goldVal * 10000));
+        const p = Math.floor(totalCopper / 1000000);
+        const g = Math.floor((totalCopper % 1000000) / 10000);
+        const s = Math.floor((totalCopper % 10000) / 100);
+        const parts = [];
+        if (p > 0) parts.push(`<span class="coin-p">${p} пл.</span>`);
+        if (g > 0 || p > 0) parts.push(`<span class="coin-g">${g} зол.</span>`);
+        if (s > 0 && p === 0) parts.push(`<span class="coin-s">${s} сер.</span>`);
+        return parts.length ? parts.join(" ") : `<span class="coin-s">0 зол.</span>`;
+      };
+
+      const pMeta = window.App.getState().playerMeta;
+      const totals = (pMeta && pMeta.itemTotals) || {};
+      const cCopper = Number(totals["71"] || totals[71] || 0);
+      const cSilver = Number(totals["72"] || totals[72] || 0);
+      const cGold = Number(totals["73"] || totals[73] || 0);
+      const cPlat = Number(totals["74"] || totals[74] || 0);
+      const walletGold = cPlat * 100 + cGold + cSilver / 100 + cCopper / 10000;
+      const affordRolls = perRollGold > 0 ? Math.floor(walletGold / perRollGold) : 0;
+
+      bodyHtml = `
+        <div class="reforge-layout">
+          <div class="card reforge-guide-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+              <h4 style="margin:0;color:#fff;">Лучшие модификаторы Гоблина-инженера</h4>
+              <button class="btn btn-sm btn-wiki" data-open-wiki="Модификаторы">${window.Icons.svg("book")} Таблица на Вики</button>
+            </div>
+            <div class="chip-row" style="margin:0 0 12px;">
+              ${cats.map(c => `
+                <button type="button" class="chip ${curCat && c.id === curCat.id ? "active" : ""}" data-reforge-cat="${esc(c.id)}">
+                  ${esc(c.name)}
+                </button>
+              `).join("")}
+            </div>
+            ${curCat ? `
+              <div class="reforge-hero">
+                <div class="reforge-hero-head">
+                  <span class="item-mini-slot">${window.Icons.titleSprite(curCat.icon, 32, true)}</span>
+                  <div>
+                    <div style="font-size:17px;font-weight:700;color:#fff;">${esc(curCat.name)}</div>
+                    <div style="font-size:12px;color:var(--text-dim);">Кликните по любой категории выше, чтобы сравнить топ-1 и топ-2</div>
+                  </div>
+                </div>
+                <div class="reforge-picks">
+                  <div class="reforge-pick best">
+                    <span class="tag tag-accent" style="font-size:10.5px;">ТОП-1 • ЛУЧШИЙ</span>
+                    <div class="reforge-pick-name">${esc(curCat.best.ru)} <span class="reforge-pick-en">(${esc(curCat.best.en)})</span></div>
+                    <div class="reforge-pick-stats">${esc(curCat.best.stats)}</div>
+                  </div>
+                  <div class="reforge-pick alt">
+                    <span class="tag tag-gold" style="font-size:10.5px;">ТОП-2 • АЛЬТЕРНАТИВА</span>
+                    <div class="reforge-pick-name">${esc(curCat.alt.ru)} <span class="reforge-pick-en">(${esc(curCat.alt.en)})</span></div>
+                    <div class="reforge-pick-stats">${esc(curCat.alt.stats)}</div>
+                  </div>
+                </div>
+                <div class="tip-box" style="margin-top:10px;">
+                  <strong>Почему именно так:</strong> ${esc(curCat.why)}
+                </div>
+              </div>
+            ` : ""}
+
+            <div class="reforge-all-grid">
+              ${cats.map(c => `
+                <button type="button" class="reforge-mini-card ${curCat && c.id === curCat.id ? "active" : ""}" data-reforge-cat="${esc(c.id)}">
+                  <span class="item-mini-slot" style="width:32px;height:32px;">${window.Icons.titleSprite(c.icon, 24, true)}</span>
+                  <div style="min-width:0;text-align:left;">
+                    <div style="font-size:12.5px;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(c.name)}</div>
+                    <div style="font-size:11.5px;color:var(--accent);">${esc(c.best.ru)} / ${esc(c.alt.ru)}</div>
+                  </div>
+                </button>
+              `).join("")}
+            </div>
+          </div>
+
+          <div class="card reforge-calc-card">
+            <h4 style="margin:0 0 10px;color:#fff;">Калькулятор перековки и кошелёк</h4>
+
+            <div style="font-size:12px;color:var(--text-dim);margin-bottom:6px;">Пресеты стоимости 1 перековки (без скидок):</div>
+            <div class="chip-row" style="margin:0 0 12px;">
+              ${(rf.samplePricesGold || []).map(sp => `
+                <button type="button" class="chip ${Math.abs(reforgeBaseGold - sp.gold) < 0.01 ? "active" : ""}" data-reforge-price="${sp.gold}">
+                  ${esc(sp.label)} (${sp.gold}з)
+                </button>
+              `).join("")}
+            </div>
+
+            <label class="def-slider-box" style="display:block;margin-bottom:12px;">
+              <div class="def-slider-head">
+                <span>Базовая цена 1 перековки</span>
+                <strong class="num">${reforgeBaseGold} зол.</strong>
+              </div>
+              <input id="reforgePriceSlider" type="range" min="1" max="50" step="0.5" value="${reforgeBaseGold}" />
+            </label>
+
+            <div class="chip-row" style="margin:0 0 14px;">
+              <button type="button" class="chip ${reforgeHappy ? "active" : ""}" id="btnReforgeHappy">Счастье Гоблина (Пещеры + Механик: −25%)</button>
+              <button type="button" class="chip ${reforgeDiscountCard ? "active" : ""}" id="btnReforgeCard">Скидочная карта (−20%)</button>
+            </div>
+
+            <div class="def-breakdown">
+              <div class="def-bd-row"><span>Суммарная скидка</span><strong class="num" style="color:var(--accent);">−${discPct}% (×${mult.toFixed(2)})</strong></div>
+              <div class="def-bd-row"><span>Цена 1 перековки</span><strong class="num">${fmtCoins(perRollGold)}</strong></div>
+              <div class="def-bd-row"><span>Ожидаемо до ТОП-1 (~15 кликов)</span><strong class="num">${fmtCoins(est15Gold)}</strong></div>
+              <div class="def-bd-row"><span>С надёжным запасом (30 кликов)</span><strong class="num">${fmtCoins(est30Gold)}</strong></div>
+            </div>
+
+            <div class="reforge-wallet-box">
+              ${pMeta ? `
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <div>
+                    <div style="font-size:12px;color:var(--text-dim);">Монеты в .plr (${esc(pMeta.name)}):</div>
+                    <div class="num" style="font-size:16px;font-weight:700;margin-top:2px;">${fmtCoins(walletGold)}</div>
+                  </div>
+                  <div style="text-align:right;">
+                    <div style="font-size:11.5px;color:var(--text-dim);">Хватит прямо сейчас на</div>
+                    <strong class="num" style="font-size:20px;color:${affordRolls >= 15 ? "var(--accent)" : (affordRolls >= 5 ? "var(--gold)" : "#fca5a5")};">${affordRolls} перековок</strong>
+                  </div>
+                </div>
+              ` : `
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                  <span style="font-size:12.5px;color:var(--text-dim);">Привяжите .plr, чтобы видеть баланс монет и сколько перековок вы можете себе позволить</span>
+                  <button type="button" class="btn btn-sm" id="btnReforgeLinkPlr">Привязать .plr</button>
+                </div>
+              `}
+            </div>
+
+            <div class="tip-box" style="margin-top:10px;">
+              <strong>Лайфхак 1.4.5:</strong> поселите <strong>Гоблина-инженера + Механика</strong> (и при желании Красильщика) в <strong>Подземелье / Пещерах</strong> — это даёт максимальную скидку 25% без Скидочной карты (и 40% вместе с ней).
+            </div>
+          </div>
+        </div>
+      `;
     } else {
       bodyHtml = `
         <div class="guide-grid">
@@ -2185,6 +2514,7 @@ window.ViewsModule = (() => {
       </div>
       <div class="chip-row">
         <button class="chip ${activeGuideSubTab === "potions" ? "active" : ""}" data-guide-tab="potions">Зелья и таймеры</button>
+        <button class="chip ${activeGuideSubTab === "reforge" ? "active" : ""}" data-guide-tab="reforge">Перековка</button>
         <button class="chip ${activeGuideSubTab === "hardmode" ? "active" : ""}" data-guide-tab="hardmode">К Хардмоду</button>
         <button class="chip ${activeGuideSubTab === "defense" ? "active" : ""}" data-guide-tab="defense">Калькулятор защиты</button>
         <button class="chip ${activeGuideSubTab === "shimmer" ? "active" : ""}" data-guide-tab="shimmer">Мерцание</button>
@@ -2252,6 +2582,182 @@ window.ViewsModule = (() => {
     if (hpSlider) hpSlider.addEventListener("input", () => { defCalc.maxHp = parseInt(hpSlider.value, 10) || 400; renderGuides(); });
     const incSlider = el.querySelector("#defCalcIncoming");
     if (incSlider) incSlider.addEventListener("input", () => { defCalc.incoming = parseInt(incSlider.value, 10) || 10; defCalc.presetId = null; renderGuides(); });
+
+    el.querySelectorAll("[data-reforge-cat]").forEach(btn => {
+      btn.addEventListener("click", () => { reforgeCat = btn.dataset.reforgeCat; renderGuides(); });
+    });
+    el.querySelectorAll("[data-reforge-price]").forEach(btn => {
+      btn.addEventListener("click", () => { reforgeBaseGold = parseFloat(btn.dataset.reforgePrice) || 10; renderGuides(); });
+    });
+    const rfSlider = el.querySelector("#reforgePriceSlider");
+    if (rfSlider) rfSlider.addEventListener("input", () => { reforgeBaseGold = parseFloat(rfSlider.value) || 1; renderGuides(); });
+    const rfHappyBtn = el.querySelector("#btnReforgeHappy");
+    if (rfHappyBtn) rfHappyBtn.addEventListener("click", () => { reforgeHappy = !reforgeHappy; renderGuides(); });
+    const rfCardBtn = el.querySelector("#btnReforgeCard");
+    if (rfCardBtn) rfCardBtn.addEventListener("click", () => { reforgeDiscountCard = !reforgeDiscountCard; renderGuides(); });
+    const rfPlrBtn = el.querySelector("#btnReforgeLinkPlr");
+    if (rfPlrBtn) rfPlrBtn.addEventListener("click", () => window.App.showSyncHubModal("player"));
+  }
+
+  /* =========================================================
+     6. COMPACT TRANSPARENT MINI-OVERLAY HUD
+     ========================================================= */
+  function renderHudOverlay() {
+    const root = document.getElementById("hudOverlayRoot");
+    if (!root) return;
+    const world = window.App.getActiveWorld();
+    const diff = world.difficulty || "expert";
+    const defeated = new Set(world.defeatedBosses || []);
+    const nextBoss = window.TERRARIA_BOSSES.find(b => !b.optional && !defeated.has(b.id))
+      || window.TERRARIA_BOSSES.find(b => !defeated.has(b.id));
+    const timersObj = window.App.getActiveTimers ? window.App.getActiveTimers() : {};
+    const timerList = Object.values(timersObj);
+    const goals = window.App.getFarmGoals ? window.App.getFarmGoals() : [];
+    const live = window.App.getLiveServerStatus ? window.App.getLiveServerStatus() : null;
+    const opPct = Math.round(((window.App.getWindowOpacity ? window.App.getWindowOpacity() : 1) || 1) * 100);
+    const fmtMin = (sec) => `${Math.floor(sec / 60)}:${String(Math.ceil(sec) % 60).padStart(2, "0")}`;
+
+    root.innerHTML = `
+      <header class="hud-bar pywebview-drag-region">
+        <div class="hud-bar-title pywebview-drag-region">
+          <img src="/assets/app_icon.png" width="20" height="20" alt="" style="border-radius:5px;" />
+          <span class="hud-world-name">${esc(world.name)}</span>
+          <span class="tag num" style="font-size:10px;padding:1px 6px;">${defeated.size}/${window.TERRARIA_BOSSES.length}</span>
+        </div>
+        <div class="hud-bar-actions">
+          <button type="button" class="hud-icon-btn" id="hudBtnOnTop" title="Поверх окон">${window.Icons.svg("pin")}</button>
+          <button type="button" class="hud-icon-btn" id="hudBtnExpand" title="Развернуть в обычное окно">${window.Icons.svg("winMax")}</button>
+          <button type="button" class="hud-icon-btn close" id="hudBtnClose" title="Закрыть">${window.Icons.svg("close")}</button>
+        </div>
+      </header>
+
+      <div class="hud-opacity-strip">
+        <span style="font-size:11px;color:var(--text-dim);">Прозрачность</span>
+        <input id="hudOpacityRange" type="range" min="60" max="100" step="2" value="${opPct}" />
+        <strong class="num" id="hudOpacityVal" style="font-size:11.5px;min-width:34px;text-align:right;">${opPct}%</strong>
+      </div>
+
+      <div class="hud-scroll">
+        <!-- Next Boss -->
+        <div class="glass-card hud-card">
+          <div class="hud-card-label">Следующий босс</div>
+          ${nextBoss ? `
+            <div style="display:flex;align-items:center;gap:10px;">
+              <div class="sprite-slot">${window.Icons.bossSprite(nextBoss.id, 30, nextBoss.name)}</div>
+              <div style="flex:1;min-width:0;">
+                <div style="font-size:15px;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(nextBoss.name)}</div>
+                <div style="font-size:11.5px;color:var(--text-dim);"><span class="num" style="color:var(--red);">${esc(nextBoss.hp[diff])} HP</span> • ${esc(nextBoss.stageLabel)}</div>
+              </div>
+              <button type="button" class="glass-circle-btn sm" id="hudBeatBoss" title="Отметить побеждённым">${window.Icons.svg("check")}</button>
+            </div>
+            <div style="font-size:11.5px;color:var(--text-dim);margin-top:6px;line-height:1.35;">${esc(nextBoss.summon)}</div>
+          ` : `
+            <div style="font-size:13.5px;color:var(--gold);">Все сюжетные боссы побеждены!</div>
+          `}
+        </div>
+
+        <!-- Active Timers & Quick Presets -->
+        <div class="glass-card hud-card">
+          <div class="hud-card-label">Таймеры баффов и ночи</div>
+          ${timerList.length ? `
+            <div class="hud-timers-active">
+              ${timerList.map(t => `
+                <button type="button" class="hud-timer-row ${t.leftSec <= 30 ? "urgent" : ""}" data-hud-stop-timer="${esc(t.id)}" title="Клик — остановить">
+                  <span>${esc(t.shortLabel || t.label)}</span>
+                  <strong class="num" data-hud-timer-live="${esc(t.id)}">${fmtMin(t.leftSec)}</strong>
+                </button>
+              `).join("")}
+            </div>
+          ` : ""}
+          <div class="hud-quick-timers">
+            <button type="button" class="chip" data-hud-start-timer="buff_4m">Баффы 4м</button>
+            <button type="button" class="chip" data-hud-start-timer="buff_8m">Зелья 8м</button>
+            <button type="button" class="chip" data-hud-start-timer="cycle_night">Ночь 9м</button>
+          </div>
+        </div>
+
+        <!-- Farm Goals -->
+        <div class="glass-card hud-card">
+          <div class="hud-card-label">Цели фарма (${goals.length})</div>
+          ${goals.length ? `
+            <div class="hud-goals-list">
+              ${goals.slice(0, 8).map(g => {
+                const own = window.App.getOwnedInfo ? window.App.getOwnedInfo(g.name, g.wiki) : null;
+                const have = own ? own.count : 0;
+                const done = have >= (g.target || 1);
+                return `
+                  <div class="hud-goal-row ${done ? "done" : ""}">
+                    <span class="item-mini-slot" style="width:24px;height:24px;">${window.Icons.titleSprite(g.wiki, 18, true)}</span>
+                    <span class="hud-goal-name">${esc(g.name)}</span>
+                    <strong class="num" style="color:${done ? "var(--accent)" : "#fff"};">${have}/${g.target || 1}</strong>
+                  </div>
+                `;
+              }).join("")}
+            </div>
+          ` : `
+            <div style="font-size:12px;color:var(--text-dim);">Добавьте предметы в «Цели фарма» на главной или в сборках</div>
+          `}
+        </div>
+
+        <!-- Live Server Events -->
+        ${(live && live.running) ? `
+          <div class="glass-card hud-card">
+            <div class="hud-card-label" style="color:#fca5a5;">● LIVE-сервер (${esc(live.worldName || "Terraria")})</div>
+            ${(live.events && live.events.length) ? `
+              <div class="hud-live-list">
+                ${live.events.slice(-4).reverse().map(ev => `
+                  <div class="hud-live-row">${esc(ev.title || ev.raw || "")}</div>
+                `).join("")}
+              </div>
+            ` : `<div style="font-size:11.5px;color:var(--text-dim);">Ожидание событий мира...</div>`}
+          </div>
+        ` : ""}
+      </div>
+    `;
+
+    const btnExpand = root.querySelector("#hudBtnExpand");
+    if (btnExpand) btnExpand.addEventListener("click", () => window.App.toggleHudMode());
+    const btnClose = root.querySelector("#hudBtnClose");
+    if (btnClose) btnClose.addEventListener("click", () => {
+      if (window.pywebview && window.pywebview.api && window.pywebview.api.close_window) {
+        window.pywebview.api.close_window();
+      } else {
+        window.App.toggleHudMode();
+      }
+    });
+    const btnPin = root.querySelector("#hudBtnOnTop");
+    if (btnPin) btnPin.addEventListener("click", async () => {
+      if (window.pywebview && window.pywebview.api && window.pywebview.api.toggle_on_top) {
+        const ws = await window.pywebview.api.toggle_on_top();
+        window.App.toast(ws.onTop ? "HUD закреплён поверх игры" : "HUD откреплён");
+      }
+    });
+    const opRange = root.querySelector("#hudOpacityRange");
+    const opVal = root.querySelector("#hudOpacityVal");
+    if (opRange) {
+      opRange.addEventListener("input", () => {
+        const pct = parseInt(opRange.value, 10) || 100;
+        if (opVal) opVal.textContent = `${pct}%`;
+        window.App.setWindowOpacity(pct / 100, false);
+      });
+      opRange.addEventListener("change", () => {
+        const pct = parseInt(opRange.value, 10) || 100;
+        window.App.setWindowOpacity(pct / 100, true);
+      });
+    }
+    const beatBtn = root.querySelector("#hudBeatBoss");
+    if (beatBtn && nextBoss) {
+      beatBtn.addEventListener("click", () => window.App.toggleBoss(nextBoss.id));
+    }
+    root.querySelectorAll("[data-hud-start-timer]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const tp = BUFF_TIMER_PRESETS.find(x => x.id === btn.dataset.hudStartTimer);
+        if (tp) window.App.startTimer(tp.id, tp.label, tp.seconds, tp.shortLabel);
+      });
+    });
+    root.querySelectorAll("[data-hud-stop-timer]").forEach(btn => {
+      btn.addEventListener("click", () => window.App.stopTimer(btn.dataset.hudStopTimer));
+    });
   }
 
   function renderAll() {
@@ -2263,6 +2769,7 @@ window.ViewsModule = (() => {
     renderBuilds();
     renderNpcs();
     renderGuides();
+    if (window.App.isHudMode && window.App.isHudMode()) renderHudOverlay();
   }
 
   return {
@@ -2274,9 +2781,11 @@ window.ViewsModule = (() => {
     renderBuilds,
     renderNpcs,
     renderGuides,
+    renderHudOverlay,
     selectCraft(id) { activeCraftId = id; renderCrafts(); },
     selectBoss(id) { selectedBossId = `boss:${id}`; renderBosses(); },
     selectEvent(id) { selectedBossId = `event:${id}`; renderBosses(); },
-    openGuideSubTab(sub) { activeGuideSubTab = sub; renderGuides(); }
+    openGuideSubTab(sub) { activeGuideSubTab = sub; renderGuides(); },
+    openRecommendedBuild() { activeBuildStage = detectStageFromWorld(); renderBuilds(); }
   };
 })();

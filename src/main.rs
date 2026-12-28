@@ -48,6 +48,7 @@ struct WinState {
     on_top: bool,
     compact: bool,
     maximized: bool,
+    opacity: f64,
     normal_size: (u32, u32),
     restore_bounds: Option<(i32, i32, u32, u32)>,
     hotkey_preset: String,
@@ -64,6 +65,7 @@ impl WinState {
             "onTop": self.on_top,
             "compact": self.compact,
             "maximized": self.maximized,
+            "opacity": (self.opacity * 100.0).round() / 100.0,
             "overlayHotkey": self.hotkey_preset,
             "overlayHotkeyLabel": lbl,
             "overlayHotkeyActive": self.hotkey_active,
@@ -206,6 +208,31 @@ fn get_working_area_for_window(_window: &tao::window::Window) -> Option<(i32, i3
     None
 }
 
+#[cfg(target_os = "windows")]
+fn apply_window_opacity(window: &tao::window::Window, opacity: f64) {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetWindowLongW, SetLayeredWindowAttributes, SetWindowLongW, GWL_EXSTYLE, LWA_ALPHA, WS_EX_LAYERED,
+    };
+    let Ok(handle) = window.window_handle() else { return };
+    let hwnd = match handle.as_raw() {
+        RawWindowHandle::Win32(h) => h.hwnd.get() as *mut core::ffi::c_void,
+        _ => return,
+    };
+    let clamped = opacity.clamp(0.55, 1.0);
+    let alpha = (clamped * 255.0).round() as u8;
+    unsafe {
+        let ex = GetWindowLongW(hwnd, GWL_EXSTYLE);
+        if (ex as u32 & WS_EX_LAYERED) == 0 {
+            SetWindowLongW(hwnd, GWL_EXSTYLE, (ex as u32 | WS_EX_LAYERED) as i32);
+        }
+        SetLayeredWindowAttributes(hwnd, 0, alpha, LWA_ALPHA);
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn apply_window_opacity(_window: &tao::window::Window, _opacity: f64) {}
+
 // Exposes exact window.pywebview.api Promise interface + frameless drag region handling
 const IPC_BRIDGE_JS: &str = r#"
 (() => {
@@ -231,6 +258,7 @@ const IPC_BRIDGE_JS: &str = r#"
       toggle_maximize: () => call("toggle_maximize"),
       minimize_window: () => call("minimize_window"),
       resize_window: (width, height) => call("resize_window", { width, height }),
+      set_window_opacity: (opacity) => call("set_window_opacity", { opacity }),
       close_window: () => call("close_window"),
       set_overlay_hotkey: (preset) => call("set_overlay_hotkey", { preset }),
       open_external: (url) => call("open_external", { url })
@@ -297,13 +325,17 @@ fn main() {
         }
     }
 
-    let saved_hk = app_state
-        .state_store
-        .get_state()
+    let init_st = app_state.state_store.get_state();
+    let saved_hk = init_st
         .get("overlayHotkey")
         .and_then(|v| v.as_str())
         .unwrap_or("alt_t")
         .to_string();
+    let saved_opacity = init_st
+        .get("windowOpacity")
+        .and_then(|v| v.as_f64())
+        .unwrap_or(1.0)
+        .clamp(0.60, 1.0);
 
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
     let proxy = event_loop.create_proxy();
@@ -311,11 +343,15 @@ fn main() {
     let window = WindowBuilder::new()
         .with_title("Terraria Companion — Помощник по Terraria 1.4.5+")
         .with_inner_size(LogicalSize::new(1340.0, 860.0))
-        .with_min_inner_size(LogicalSize::new(480.0, 560.0))
+        .with_min_inner_size(LogicalSize::new(380.0, 480.0))
         .with_decorations(false)
         .with_resizable(true)
         .build(&event_loop)
         .expect("create window");
+
+    if saved_opacity < 0.995 {
+        apply_window_opacity(&window, saved_opacity);
+    }
 
     let ipc_proxy = proxy.clone();
     let webview = WebViewBuilder::new()
@@ -340,6 +376,7 @@ fn main() {
         on_top: false,
         compact: false,
         maximized: false,
+        opacity: saved_opacity,
         normal_size: (1340, 860),
         restore_bounds: None,
         hotkey_preset: saved_hk,
@@ -401,9 +438,15 @@ fn main() {
                             let scale = window.scale_factor();
                             let sz = window.inner_size().to_logical::<u32>(scale);
                             win_state.normal_size = (sz.width.max(480), sz.height.max(560));
-                            window.set_inner_size(LogicalSize::new(560.0, 760.0));
+                            window.set_inner_size(LogicalSize::new(420.0, 660.0));
                             win_state.compact = true;
                         }
+                        win_state.to_json()
+                    }
+                    "set_window_opacity" => {
+                        let op = args["opacity"].as_f64().unwrap_or(1.0).clamp(0.60, 1.0);
+                        win_state.opacity = op;
+                        apply_window_opacity(&window, op);
                         win_state.to_json()
                     }
                     "toggle_maximize" => {
@@ -436,8 +479,8 @@ fn main() {
                     }
                     "resize_window" => {
                         if !win_state.maximized {
-                            let w = args["width"].as_u64().unwrap_or(1340).max(480) as u32;
-                            let h = args["height"].as_u64().unwrap_or(860).max(560) as u32;
+                            let w = args["width"].as_u64().unwrap_or(1340).max(380) as u32;
+                            let h = args["height"].as_u64().unwrap_or(860).max(480) as u32;
                             window.set_inner_size(LogicalSize::new(w as f64, h as f64));
                             if !win_state.compact {
                                 win_state.normal_size = (w, h);

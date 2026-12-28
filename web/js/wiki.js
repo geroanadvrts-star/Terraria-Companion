@@ -641,10 +641,25 @@ window.WikiModule = (() => {
     const mount = document.getElementById("wikiReaderMount");
     if (mount && activeTabId === tab.id) {
       mount.innerHTML = `
-        <div class="wiki-reader-card">
-          <div class="empty-state" style="padding:70px 20px;">
-            <div class="spinner" style="width:28px;height:28px;margin-bottom:12px;"></div>
-            <div>Загружаем статью «${escapeHtml(title)}»...</div>
+        <div class="wiki-skeleton-stack" aria-busy="true" aria-label="Загрузка статьи ${escapeHtml(title)}">
+          <div class="glass-card wiki-skel-hero">
+            <div class="skel-block skel-slot"></div>
+            <div class="wiki-skel-meta">
+              <div class="skel-block skel-title"></div>
+              <div class="wiki-skel-chips">
+                <div class="skel-block skel-chip"></div>
+                <div class="skel-block skel-chip sm"></div>
+                <div class="skel-block skel-chip"></div>
+              </div>
+              <div class="skel-block skel-line"></div>
+              <div class="skel-block skel-line short"></div>
+            </div>
+          </div>
+          <div class="glass-card wiki-skel-card">
+            <div class="skel-block skel-subhead"></div>
+            <div class="skel-block skel-line"></div>
+            <div class="skel-block skel-line med"></div>
+            <div class="wiki-skel-label">Загружаем «${escapeHtml(title)}» с Terraria Wiki...</div>
           </div>
         </div>
       `;

@@ -49,6 +49,7 @@ fn default_world(world_id: &str, name: &str) -> Value {
         "difficulty": "expert",
         "evil": "corruption",
         "defeatedBosses": [],
+        "bossDefeatTimes": {},
         "defeatedEvents": [],
         "collectedCraftItems": {},
         "farmGoals": [],
@@ -72,6 +73,8 @@ fn default_state() -> Value {
         "lang": "ru",
         "overlayHotkey": "alt_t",
         "autoDetectWorld": true,
+        "windowOpacity": 1.0,
+        "ambientTheme": "auto",
         "bookmarks": [
             {"title": "Зенит", "lang": "ru"},
             {"title": "Терра-ботинки", "lang": "ru"},
@@ -189,6 +192,14 @@ impl StateStore {
             if let Some(ad) = p.get("autoDetectWorld").and_then(|v| v.as_bool()) {
                 st["autoDetectWorld"] = json!(ad);
             }
+            if let Some(op) = p.get("windowOpacity").and_then(|v| v.as_f64()) {
+                st["windowOpacity"] = json!((op.clamp(0.60, 1.0) * 100.0).round() / 100.0);
+            }
+            if let Some(amb) = p.get("ambientTheme").and_then(|v| v.as_str()) {
+                if matches!(amb, "auto" | "neutral") {
+                    st["ambientTheme"] = json!(amb);
+                }
+            }
             if let Some(awid) = p.get("activeWorldId").and_then(|v| v.as_str()) {
                 if st["worlds"].get(awid).is_some() {
                     st["activeWorldId"] = json!(awid);
@@ -217,7 +228,16 @@ impl StateStore {
                     }
                 }
                 if let Some(arr) = wp.get("defeatedBosses").and_then(|v| v.as_array()) {
-                    world["defeatedBosses"] = json!(arr.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>());
+                    let next_list: Vec<String> = arr.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect();
+                    let next_set: HashSet<&str> = next_list.iter().map(|s| s.as_str()).collect();
+                    let mut times = world["bossDefeatTimes"].as_object().cloned().unwrap_or_default();
+                    let now_ts = now_sec();
+                    for bid in &next_list {
+                        times.entry(bid.clone()).or_insert_with(|| json!(now_ts));
+                    }
+                    times.retain(|k, _| next_set.contains(k.as_str()));
+                    world["bossDefeatTimes"] = Value::Object(times);
+                    world["defeatedBosses"] = json!(next_list);
                 }
                 if let Some(arr) = wp.get("defeatedEvents").and_then(|v| v.as_array()) {
                     world["defeatedEvents"] = json!(arr.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>());
@@ -394,6 +414,14 @@ impl StateStore {
         world["difficulty"] = parsed["difficulty"].clone();
         world["evil"] = parsed["evil"].clone();
         world["defeatedBosses"] = json!(new_bosses);
+        {
+            let mut times = world["bossDefeatTimes"].as_object().cloned().unwrap_or_default();
+            let now_ts = now_sec();
+            for bid in &new_bosses {
+                times.entry(bid.clone()).or_insert_with(|| json!(now_ts));
+            }
+            world["bossDefeatTimes"] = Value::Object(times);
+        }
         if let Some(ev_ids) = parsed.get("defeatedEventIds").and_then(|v| v.as_array()) {
             let mut merged: Vec<String> = ev_ids.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect();
             if let Some(existing) = world.get("defeatedEvents").and_then(|v| v.as_array()) {
@@ -664,6 +692,9 @@ impl StateStore {
                 bosses.push(bid.to_string());
                 w["defeatedBosses"] = json!(bosses);
             }
+            let mut times = w["bossDefeatTimes"].as_object().cloned().unwrap_or_default();
+            times.entry(bid.to_string()).or_insert_with(|| json!(now));
+            w["bossDefeatTimes"] = Value::Object(times);
             if bid == "wall_of_flesh" {
                 let mut gm = w["gameMeta"].as_object().cloned().unwrap_or_default();
                 gm.insert("hardMode".into(), json!(true));
@@ -784,7 +815,16 @@ impl StateStore {
             }
         }
         if let Some(arr) = payload["defeatedBosses"].as_array() {
-            w["defeatedBosses"] = json!(arr.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>());
+            let bosses: Vec<String> = arr.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect();
+            let mut times = w["bossDefeatTimes"].as_object().cloned().unwrap_or_default();
+            let now_ts = now_sec();
+            for bid in &bosses {
+                if !times.contains_key(bid) {
+                    times.insert(bid.clone(), json!(now_ts));
+                }
+            }
+            w["bossDefeatTimes"] = Value::Object(times);
+            w["defeatedBosses"] = json!(bosses);
         }
         if let Some(arr) = payload["defeatedEvents"].as_array() {
             w["defeatedEvents"] = json!(arr.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>());

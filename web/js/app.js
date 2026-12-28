@@ -50,6 +50,7 @@ window.App = (() => {
       if (b) b.innerHTML = window.Icons.svg(name);
     };
     setBtnIco("btnSettings", "settings");
+    setBtnIco("btnHudMode", "minimize");
     setBtnIco("modalClose", "close");
     setBtnIco("btnWinMin", "winMin");
     setBtnIco("btnWinMax", "winMax");
@@ -58,6 +59,8 @@ window.App = (() => {
 
   let snowEnabled = true;
   let snowController = null;
+  let hudMode = false;
+  let windowOpacity = 1.0;
 
   function setSnowEnabled(on) {
     snowEnabled = !!on;
@@ -65,6 +68,61 @@ window.App = (() => {
     try { localStorage.setItem("tc_snow", snowEnabled ? "1" : "0"); } catch (_) {}
     if (snowController) snowController.setEnabled(snowEnabled);
   }
+
+  function applyAmbientTheme() {
+    const s = getState();
+    const pref = s.ambientTheme || "auto";
+    if (pref === "neutral") {
+      document.documentElement.setAttribute("data-ambient", "neutral");
+      return "neutral";
+    }
+    const w = getActiveWorld();
+    const defeated = new Set(w.defeatedBosses || []);
+    const isHm = Boolean((w.gameMeta && w.gameMeta.hardMode) || defeated.has("wall_of_flesh"));
+    let amb = "corruption";
+    if (defeated.has("moon_lord")) amb = "lunar";
+    else if (isHm) amb = "hallow";
+    else if (w.evil === "crimson") amb = "crimson";
+    document.documentElement.setAttribute("data-ambient", amb);
+    return amb;
+  }
+
+  function setHudMode(on) {
+    hudMode = !!on;
+    document.body.classList.toggle("is-hud-mode", hudMode);
+    if (hudMode && window.ViewsModule && window.ViewsModule.renderHudOverlay) {
+      window.ViewsModule.renderHudOverlay();
+    }
+  }
+
+  async function toggleHudMode() {
+    const isDesktop = !!(window.pywebview && window.pywebview.api && window.pywebview.api.toggle_compact);
+    if (isDesktop) {
+      try {
+        const ws = await window.pywebview.api.toggle_compact();
+        setHudMode(!!(ws && ws.compact));
+        return hudMode;
+      } catch (_) {}
+    }
+    setHudMode(!hudMode);
+    return hudMode;
+  }
+
+  async function setWindowOpacity(val, persist = true) {
+    const clamped = Math.max(0.6, Math.min(1.0, Number(val) || 1.0));
+    windowOpacity = Math.round(clamped * 100) / 100;
+    if (window.pywebview && window.pywebview.api && window.pywebview.api.set_window_opacity) {
+      try { await window.pywebview.api.set_window_opacity(windowOpacity); } catch (_) {}
+    }
+    if (persist) {
+      await saveStatePatch({ windowOpacity });
+    }
+    return windowOpacity;
+  }
+
+  function getWindowOpacity() { return windowOpacity; }
+  function isHudMode() { return hudMode; }
+  function getLiveServerStatus() { return liveServerStatus; }
 
   function getState() {
     return state || { activeWorldId: "default-world", lang: "ru", bookmarks: [], worlds: {} };
@@ -375,6 +433,39 @@ window.App = (() => {
     toast("Цель удалена");
   }
 
+  async function addFarmGoalsBulk(items) {
+    const incoming = Array.isArray(items) ? items : [];
+    const list = [...getFarmGoals()];
+    const existingKeys = new Set();
+    list.forEach(g => {
+      existingKeys.add(normItemName(g.wiki));
+      existingKeys.add(normItemName(g.name));
+      existingKeys.add(normItemName(g.id));
+    });
+    let added = 0;
+    for (const raw of incoming) {
+      const cleanName = String((raw && raw.name) || raw || "").trim();
+      const cleanWiki = String((raw && raw.wiki) || cleanName).trim();
+      const key = normItemName(cleanWiki);
+      if (!cleanName || !key || existingKeys.has(key) || existingKeys.has(normItemName(cleanName))) continue;
+      existingKeys.add(key);
+      list.unshift({
+        id: key,
+        name: cleanName,
+        wiki: cleanWiki,
+        target: Math.max(1, Math.min(9999, parseInt((raw && raw.target) || 1, 10) || 1))
+      });
+      added++;
+    }
+    if (added > 0) {
+      await saveFarmGoals(list);
+      toast(`Добавлено в цели фарма: ${added} предм.`);
+    } else {
+      toast("Все недостающие предметы уже в целях фарма");
+    }
+    return added;
+  }
+
   /* ==================== TEAM TASKS BOARD (CO-OP) ==================== */
   function getTeamTasks() {
     const w = getActiveWorld();
@@ -512,6 +603,16 @@ window.App = (() => {
         }
       }
       renderHeaderTimers();
+      if (hudMode) {
+        if (expiredAny && window.ViewsModule && window.ViewsModule.renderHudOverlay) {
+          window.ViewsModule.renderHudOverlay();
+        } else {
+          document.querySelectorAll("[data-hud-timer-live]").forEach(el => {
+            const t = activeTimers.get(el.dataset.hudTimerLive);
+            el.textContent = t ? formatCountdown((t.endsAt - now) / 1000) : "0:00";
+          });
+        }
+      }
       if (expiredAny && activeTab === "guides" && window.ViewsModule) {
         window.ViewsModule.renderGuides();
       } else if (activeTab === "guides") {
@@ -538,6 +639,9 @@ window.App = (() => {
     });
     renderHeaderTimers();
     ensureTimerTicker();
+    if (hudMode && window.ViewsModule && window.ViewsModule.renderHudOverlay) {
+      window.ViewsModule.renderHudOverlay();
+    }
     toast(`⏱ Таймер запущен: ${label} (${formatCountdown(seconds)})`);
     return true;
   }
@@ -547,6 +651,9 @@ window.App = (() => {
     const t = activeTimers.get(id);
     activeTimers.delete(id);
     renderHeaderTimers();
+    if (hudMode && window.ViewsModule && window.ViewsModule.renderHudOverlay) {
+      window.ViewsModule.renderHudOverlay();
+    }
     if (activeTab === "guides" && window.ViewsModule) window.ViewsModule.renderGuides();
     toast(`Таймер «${t.label}» остановлен`);
   }
@@ -612,6 +719,10 @@ window.App = (() => {
     const done = (world.defeatedBosses || []).length;
     const badge = document.getElementById("badgeBosses");
     if (badge) badge.textContent = `${done}/${total}`;
+    applyAmbientTheme();
+    if (hudMode && window.ViewsModule && window.ViewsModule.renderHudOverlay) {
+      window.ViewsModule.renderHudOverlay();
+    }
   }
 
   const TAB_ORDER = ["home", "bosses", "builds", "inventory", "wiki", "crafts", "npcs", "guides"];
@@ -754,6 +865,14 @@ window.App = (() => {
       </div>
 
       <div class="form-field">
+        <label>Атмосфера фона (подсветка мира)</label>
+        <div class="chip-row" style="margin:0;">
+          <button class="chip ${(s.ambientTheme || "auto") !== "neutral" ? "active" : ""}" id="btnSettingsAmbientAuto">Авто по миру</button>
+          <button class="chip ${s.ambientTheme === "neutral" ? "active" : ""}" id="btnSettingsAmbientNeutral">Нейтральная</button>
+        </div>
+      </div>
+
+      <div class="form-field">
         <label>Автоопределение мира (.map / .wld)</label>
         <div class="chip-row" style="margin:0;">
           <button class="chip ${s.autoDetectWorld !== false ? "active" : ""}" id="btnSettingsAutoDetectOn">Автопереключение: Вкл</button>
@@ -769,9 +888,17 @@ window.App = (() => {
               ${window.Icons.svg("pin")} ${winState.onTop ? "Поверх окон: ВКЛ" : "Закрепить поверх игры"}
             </button>
             <button class="btn btn-sm ${winState.compact ? "btn-primary" : ""}" id="btnSettingsCompact">
-              ${window.Icons.svg("minimize")} ${winState.compact ? "Обычный размер" : "Компактный оверлей"}
+              ${window.Icons.svg("minimize")} ${winState.compact ? "Обычный размер" : "Компактный HUD-оверлей"}
             </button>
           </div>
+        </div>
+
+        <div class="form-field">
+          <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <span>Прозрачность окна (удобно поверх игры)</span>
+            <strong class="num" id="settingsOpacityVal" style="color:var(--accent);">${Math.round((winState.opacity || s.windowOpacity || windowOpacity || 1) * 100)}%</strong>
+          </label>
+          <input id="settingsOpacityRange" type="range" min="60" max="100" step="2" value="${Math.round((winState.opacity || s.windowOpacity || windowOpacity || 1) * 100)}" style="width:100%;" />
         </div>
 
         <div class="form-field">
@@ -817,6 +944,18 @@ window.App = (() => {
       setSnowEnabled(false);
       showSettingsModal();
     });
+    document.getElementById("btnSettingsAmbientAuto").addEventListener("click", async () => {
+      await saveStatePatch({ ambientTheme: "auto" });
+      applyAmbientTheme();
+      showSettingsModal();
+      toast("Подсветка фона подстраивается под этап мира");
+    });
+    document.getElementById("btnSettingsAmbientNeutral").addEventListener("click", async () => {
+      await saveStatePatch({ ambientTheme: "neutral" });
+      applyAmbientTheme();
+      showSettingsModal();
+      toast("Включена нейтральная атмосфера фона");
+    });
     document.getElementById("btnSettingsAutoDetectOn").addEventListener("click", async () => {
       await saveStatePatch({ autoDetectWorld: true });
       showSettingsModal();
@@ -846,9 +985,23 @@ window.App = (() => {
         showSettingsModal();
       });
       document.getElementById("btnSettingsCompact").addEventListener("click", async () => {
-        await window.pywebview.api.toggle_compact();
-        showSettingsModal();
+        const nextHud = await toggleHudMode();
+        if (nextHud) closeModal();
+        else showSettingsModal();
       });
+      const opRange = document.getElementById("settingsOpacityRange");
+      const opValEl = document.getElementById("settingsOpacityVal");
+      if (opRange) {
+        opRange.addEventListener("input", () => {
+          const pct = parseInt(opRange.value, 10) || 100;
+          if (opValEl) opValEl.textContent = `${pct}%`;
+          setWindowOpacity(pct / 100, false);
+        });
+        opRange.addEventListener("change", () => {
+          const pct = parseInt(opRange.value, 10) || 100;
+          setWindowOpacity(pct / 100, true);
+        });
+      }
       document.querySelectorAll("[data-set-hotkey]").forEach(btn => {
         btn.addEventListener("click", async () => {
           const hk = btn.dataset.setHotkey;
@@ -1584,26 +1737,133 @@ window.App = (() => {
     let selectedIdx = 0;
     let currentItems = [];
 
+    const quickActions = [
+      {
+        title: "Таймер: Боевые баффы (4 мин)",
+        sub: "Запустить таймер Ярости, Гнева и Выносливости в шапке",
+        tag: "Действие",
+        icoHtml: window.Icons.titleSprite("Зелье ярости", 22, true),
+        run: () => startTimer("buff_4m", "Боевые баффы (4 мин)", 240, "Баффы 4м")
+      },
+      {
+        title: "Таймер: Основные зелья (8 мин)",
+        sub: "Запустить таймер Железной кожи, Регенерации и Стремительности",
+        tag: "Действие",
+        icoHtml: window.Icons.titleSprite("Зелье железной кожи", 22, true),
+        run: () => startTimer("buff_8m", "Основные зелья (8 мин)", 480, "Зелья 8м")
+      },
+      {
+        title: "Таймер: Ночь до рассвета (9 мин)",
+        sub: "Отсчёт ночи для ночных боссов (19:30 → 04:30)",
+        tag: "Действие",
+        icoHtml: window.Icons.titleSprite("Механический глаз", 22, true),
+        run: () => startTimer("cycle_night", "Ночь до рассвета (9 мин)", 540, "Ночь")
+      },
+      {
+        title: "Сборка под текущий этап мира",
+        sub: "Автоподбор брони, оружия и аксессуаров по побеждённым боссам",
+        tag: "Действие",
+        icoHtml: window.Icons.svg("shieldSword"),
+        run: () => { if (window.ViewsModule.openRecommendedBuild) window.ViewsModule.openRecommendedBuild(); switchTab("builds"); }
+      },
+      {
+        title: "Перековка Гоблина и калькулятор монет",
+        sub: "Лучшие модификаторы для всех классов + расчёт золота из .plr",
+        tag: "Калькулятор",
+        icoHtml: window.Icons.titleSprite("Гоблин-инженер", 22, true),
+        run: () => { window.ViewsModule.openGuideSubTab("reforge"); switchTab("guides"); }
+      },
+      {
+        title: "Скопировать код синхронизации мира (TC1)",
+        sub: "Быстро отправить друзьям прогресс боссов, крафтов и заметок",
+        tag: "Кооп",
+        icoHtml: window.Icons.svg("globe"),
+        run: async () => {
+          try {
+            const r = await fetch(`/api/coop/export?world_id=${encodeURIComponent(getActiveWorld().id)}`);
+            const d = await r.json();
+            if (d.code && navigator.clipboard) {
+              await navigator.clipboard.writeText(d.code);
+              toast("Код мира TC1 скопирован в буфер!");
+            } else {
+              showCoopModal();
+            }
+          } catch (_) { showCoopModal(); }
+        }
+      },
+      {
+        title: "Сделать бэкап сейвов (.wld / .plr)",
+        sub: "Мгновенная резервная копия мира и персонажа",
+        tag: "Действие",
+        icoHtml: window.Icons.svg("save"),
+        run: () => createSaveBackup()
+      },
+      {
+        title: "Переключить компактный HUD-оверлей",
+        sub: "Прозрачная мини-панель поверх игры (420×660)",
+        tag: "Оверлей",
+        icoHtml: window.Icons.svg("minimize"),
+        run: () => toggleHudMode()
+      }
+    ];
+
     const localIdx = [];
+    for (const qa of quickActions) localIdx.push(qa);
     for (const b of window.TERRARIA_BOSSES) {
-      localIdx.push({ title: b.name, sub: `${b.stageLabel} • ${b.en}`, tag: "Босс", run: () => { window.ViewsModule.selectBoss(b.id); switchTab("bosses"); } });
+      localIdx.push({
+        title: b.name,
+        sub: `${b.stageLabel} • ${b.en}`,
+        tag: "Босс",
+        icoHtml: window.Icons.bossSprite(b.id, 22, b.name),
+        run: () => { window.ViewsModule.selectBoss(b.id); switchTab("bosses"); }
+      });
     }
     for (const ev of (window.TERRARIA_EVENTS || [])) {
-      localIdx.push({ title: ev.name, sub: `${ev.stageLabel} • ${ev.en}`, tag: "Нашествие", run: () => { window.ViewsModule.selectEvent(ev.id); switchTab("bosses"); } });
+      localIdx.push({
+        title: ev.name,
+        sub: `${ev.stageLabel} • ${ev.en}`,
+        tag: "Нашествие",
+        icoHtml: window.Icons.titleSprite(ev.spriteTitle || ev.wiki, 22, true),
+        run: () => { window.ViewsModule.selectEvent(ev.id); switchTab("bosses"); }
+      });
     }
-    localIdx.push({ title: "Подготовка к Хардмоду", sub: "Чеклист перед Стеной Плоти с автопроверкой", tag: "Гайд", run: () => { window.ViewsModule.openGuideSubTab("hardmode"); switchTab("guides"); } });
-    localIdx.push({ title: "Калькулятор защиты и выживаемости", sub: "Сколько урона пройдёт от босса и сколько ударов выдержишь", tag: "Калькулятор", run: () => { window.ViewsModule.openGuideSubTab("defense"); switchTab("guides"); } });
+    localIdx.push({ title: "Подготовка к Хардмоду", sub: "Чеклист перед Стеной Плоти с автопроверкой", tag: "Гайд", icoHtml: window.Icons.svg("check"), run: () => { window.ViewsModule.openGuideSubTab("hardmode"); switchTab("guides"); } });
+    localIdx.push({ title: "Калькулятор защиты и выживаемости", sub: "Сколько урона пройдёт от босса и сколько ударов выдержишь", tag: "Калькулятор", icoHtml: window.Icons.svg("shield"), run: () => { window.ViewsModule.openGuideSubTab("defense"); switchTab("guides"); } });
     for (const c of window.TERRARIA_CRAFTS) {
-      localIdx.push({ title: c.name, sub: `${c.category} • ${c.en}`, tag: "Крафт", run: () => { window.ViewsModule.selectCraft(c.id); switchTab("crafts"); } });
+      localIdx.push({
+        title: c.name,
+        sub: `${c.category} • ${c.en}`,
+        tag: "Крафт",
+        icoHtml: window.Icons.craftSprite(c.id, 22, c.name),
+        run: () => { window.ViewsModule.selectCraft(c.id); switchTab("crafts"); }
+      });
     }
     for (const n of window.TERRARIA_NPCS.list) {
-      localIdx.push({ title: n.name, sub: n.role, tag: "НИП", run: () => window.WikiModule.openArticle(n.wiki) });
+      localIdx.push({
+        title: n.name,
+        sub: n.role,
+        tag: "НИП",
+        icoHtml: window.Icons.titleSprite(n.wiki, 22, true),
+        run: () => window.WikiModule.openArticle(n.wiki)
+      });
     }
     for (const p of window.TERRARIA_GUIDES.potions) {
-      localIdx.push({ title: p.name, sub: p.effect, tag: "Зелье", run: () => window.WikiModule.openArticle(p.wiki) });
+      localIdx.push({
+        title: p.name,
+        sub: p.effect,
+        tag: "Зелье",
+        icoHtml: window.Icons.titleSprite(p.wiki, 22, true),
+        run: () => window.WikiModule.openArticle(p.wiki)
+      });
     }
     for (const ev of window.TERRARIA_GUIDES.events) {
-      localIdx.push({ title: ev.name, sub: ev.stage, tag: "Событие", run: () => window.WikiModule.openArticle(ev.wiki) });
+      localIdx.push({
+        title: ev.name,
+        sub: ev.stage,
+        tag: "Событие",
+        icoHtml: window.Icons.titleSprite(ev.wiki, 22, true),
+        run: () => window.WikiModule.openArticle(ev.wiki)
+      });
     }
 
     const openPalette = () => {
@@ -1624,12 +1884,13 @@ window.App = (() => {
           title: `Искать «${rawQ.trim()}» на Terraria Wiki`,
           sub: "Живой поиск по официальной базе 1.4.5+",
           tag: "Wiki • Enter",
+          icoHtml: window.Icons.svg("search"),
           run: () => { switchTab("wiki"); window.WikiModule.runSearch(rawQ.trim(), true); }
         });
       }
       const hits = q
-        ? localIdx.filter(it => it.title.toLowerCase().includes(q) || (it.sub || "").toLowerCase().includes(q)).slice(0, 6)
-        : localIdx.slice(0, 8);
+        ? localIdx.filter(it => it.title.toLowerCase().includes(q) || (it.sub || "").toLowerCase().includes(q) || (it.tag || "").toLowerCase().includes(q)).slice(0, 7)
+        : localIdx.slice(0, 9);
       currentItems = currentItems.concat(hits);
       selectedIdx = 0;
       paint();
@@ -1650,6 +1911,7 @@ window.App = (() => {
                   title: s.title,
                   sub: s.snippet,
                   tag: s.cached ? "Кэш" : "Предмет 1.4.5",
+                  icoHtml: window.Icons.titleSprite(s.title, 22, true),
                   run: () => window.WikiModule.openArticle(s.title, s.lang || "ru")
                 });
               }
@@ -1663,9 +1925,12 @@ window.App = (() => {
     const paint = () => {
       listEl.innerHTML = currentItems.map((it, idx) => `
         <div class="cmd-item ${idx === selectedIdx ? "selected" : ""}" data-cmd-idx="${idx}">
-          <div style="min-width:0;">
-            <div class="cmd-item-title">${esc(it.title)}</div>
-            <div class="cmd-item-sub">${esc((it.sub || "").slice(0, 80))}</div>
+          <div class="cmd-item-left">
+            <span class="cmd-item-ico">${it.icoHtml || window.Icons.svg("sparkle")}</span>
+            <div style="min-width:0;">
+              <div class="cmd-item-title">${esc(it.title)}</div>
+              <div class="cmd-item-sub">${esc((it.sub || "").slice(0, 80))}</div>
+            </div>
           </div>
           <span class="tag">${esc(it.tag)}</span>
         </div>
@@ -1715,6 +1980,9 @@ window.App = (() => {
         ]);
         if (liveResp.ok) {
           liveServerStatus = await liveResp.json();
+          if (hudMode && window.ViewsModule && window.ViewsModule.renderHudOverlay) {
+            window.ViewsModule.renderHudOverlay();
+          }
         }
         if (sessResp.ok) {
           const prevRun = activeSession.terrariaRunning;
@@ -2241,6 +2509,18 @@ window.App = (() => {
     }
     if (btnClose) btnClose.addEventListener("click", () => window.pywebview.api.close_window());
 
+    const btnHud = document.getElementById("btnHudMode");
+    if (btnHud) btnHud.addEventListener("click", () => toggleHudMode());
+
+    if (window.pywebview.api.get_window_state) {
+      window.pywebview.api.get_window_state().then(ws => {
+        if (!ws) return;
+        syncMaxIcon(!!ws.maximized);
+        if (typeof ws.opacity === "number") windowOpacity = ws.opacity;
+        if (ws.compact) setHudMode(true);
+      }).catch(() => {});
+    }
+
     // Double-click empty top header bar to maximize/restore (standard Windows UX)
     if (header) {
       header.addEventListener("dblclick", async (e) => {
@@ -2337,6 +2617,9 @@ window.App = (() => {
     window.addEventListener("pywebviewready", setupDesktopWindowControls);
 
     await fetchState();
+    if (typeof getState().windowOpacity === "number") {
+      windowOpacity = getState().windowOpacity;
+    }
     updateChrome();
 
     window.WikiModule.renderShell();
@@ -2452,6 +2735,22 @@ window.App = (() => {
         navigateForward();
         return;
       }
+      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+        const digitMatch = /^Digit([1-8])$/.exec(e.code || "") || /^([1-8])$/.exec(e.key || "");
+        if (digitMatch) {
+          const idx = parseInt(digitMatch[1], 10) - 1;
+          if (TAB_ORDER[idx]) {
+            e.preventDefault();
+            const modal = document.getElementById("modalBackdrop");
+            if (modal && modal.classList.contains("open")) closeModal();
+            const cmd = document.getElementById("cmdBackdrop");
+            if (cmd && cmd.classList.contains("open")) cmd.classList.remove("open");
+            if (hudMode) toggleHudMode();
+            switchTab(TAB_ORDER[idx]);
+            return;
+          }
+        }
+      }
       if (e.key === "Home" && !isEditing && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) {
         e.preventDefault();
         const modal = document.getElementById("modalBackdrop");
@@ -2474,14 +2773,22 @@ window.App = (() => {
     getOwnedInfo,
     getOwnedCount,
     getActiveSession,
+    getLiveServerStatus,
     switchToDetectedWorld,
     showDetectedWorldsModal,
     refreshOwnedSummary,
     getFarmGoals,
     hasFarmGoal,
     toggleFarmGoal,
+    addFarmGoalsBulk,
     updateFarmGoalTarget,
     removeFarmGoal,
+    applyAmbientTheme,
+    setWindowOpacity,
+    getWindowOpacity,
+    isHudMode,
+    setHudMode,
+    toggleHudMode,
     getTeamTasks,
     addTeamTask,
     toggleTeamTask,

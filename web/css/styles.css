@@ -4180,3 +4180,595 @@ body.snow-off .top-snow-cap {
   color: var(--text-dim);
   flex-shrink: 0;
 }
+
+/* ==========================================================
+   v2.1.0 — ADAPTIVE AMBIENT, HUD OVERLAY, SKELETONS,
+   CHARACTER CARD, BUILD READINESS, BOSS CHRONICLE & REFORGE
+   ========================================================== */
+
+/* 1. Adaptive World Ambient Atmosphere */
+html[data-ambient="neutral"] {
+  --glow-a: rgba(255, 255, 255, 0.025);
+  --glow-b: rgba(155, 81, 224, 0.032);
+}
+html[data-ambient="corruption"] {
+  --glow-a: rgba(139, 92, 246, 0.11);
+  --glow-b: rgba(24, 168, 99, 0.065);
+}
+html[data-ambient="crimson"] {
+  --glow-a: rgba(225, 29, 72, 0.115);
+  --glow-b: rgba(245, 158, 11, 0.06);
+}
+html[data-ambient="hallow"] {
+  --glow-a: rgba(232, 121, 249, 0.11);
+  --glow-b: rgba(56, 189, 248, 0.09);
+}
+html[data-ambient="lunar"] {
+  --glow-a: rgba(45, 212, 191, 0.125);
+  --glow-b: rgba(168, 85, 247, 0.1);
+}
+
+/* 2. Header HUD Toggle Button & Compact Mini-Overlay Mode */
+.hud-toggle-btn {
+  display: none;
+}
+body.is-desktop .hud-toggle-btn {
+  display: inline-flex;
+}
+.hud-overlay-root {
+  display: none;
+}
+body.is-hud-mode .app-header,
+body.is-hud-mode .header-divider,
+body.is-hud-mode .app-body,
+body.is-hud-mode .snow-drifts {
+  display: none !important;
+}
+body.is-hud-mode .hud-overlay-root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  padding: 10px;
+  gap: 8px;
+}
+.hud-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 13px;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  flex-shrink: 0;
+}
+.hud-bar-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1;
+}
+.hud-world-name {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #fff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hud-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.hud-icon-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease, transform 0.16s ease;
+}
+.hud-icon-btn svg { width: 13px; height: 13px; }
+.hud-icon-btn:hover { background: rgba(255, 255, 255, 0.13); color: #fff; }
+.hud-icon-btn.close:hover { background: rgba(239, 68, 68, 0.35); color: #fff; border-color: rgba(248, 113, 113, 0.5); }
+
+.hud-opacity-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  flex-shrink: 0;
+}
+.hud-opacity-strip input[type="range"] {
+  flex: 1;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.hud-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-right: 2px;
+}
+.hud-card {
+  padding: 10px 12px;
+  border-radius: 14px;
+}
+.hud-card-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-bottom: 7px;
+}
+.hud-timers-active {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 7px;
+}
+.hud-timer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 9px;
+  border-radius: 9px;
+  border: 1px solid rgba(52, 211, 153, 0.35);
+  background: rgba(24, 168, 99, 0.14);
+  color: #fff;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.hud-timer-row.urgent {
+  border-color: rgba(248, 113, 113, 0.55);
+  background: rgba(239, 68, 68, 0.18);
+  color: #fecaca;
+}
+.hud-quick-timers {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.hud-quick-timers .chip {
+  padding: 4px 9px;
+  font-size: 11.5px;
+}
+.hud-goals-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.hud-goal-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 7px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 12px;
+}
+.hud-goal-row.done {
+  background: rgba(24, 168, 99, 0.12);
+  border: 1px solid rgba(52, 211, 153, 0.28);
+}
+.hud-goal-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+.hud-live-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.hud-live-row {
+  font-size: 11.5px;
+  color: var(--text);
+  padding: 4px 7px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.04);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 3. Shimmer Loading Skeletons (Wiki) */
+@keyframes tcSkeletonWave {
+  0% { transform: translate3d(-100%, 0, 0); }
+  100% { transform: translate3d(100%, 0, 0); }
+}
+.wiki-skeleton-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.wiki-skel-hero {
+  display: flex;
+  gap: 18px;
+  padding: 22px;
+  align-items: center;
+}
+.wiki-skel-meta {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.wiki-skel-chips {
+  display: flex;
+  gap: 8px;
+}
+.wiki-skel-card {
+  padding: 20px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.skel-block {
+  position: relative;
+  overflow: hidden;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+}
+.skel-block::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.11) 50%, transparent 100%);
+  animation: tcSkeletonWave 1.25s ease-in-out infinite;
+  will-change: transform;
+}
+.skel-slot { width: 82px; height: 82px; border-radius: 16px; flex-shrink: 0; }
+.skel-title { width: 46%; height: 24px; }
+.skel-subhead { width: 30%; height: 18px; margin-bottom: 4px; }
+.skel-chip { width: 86px; height: 22px; border-radius: 999px; }
+.skel-chip.sm { width: 62px; }
+.skel-line { width: 100%; height: 13px; }
+.skel-line.med { width: 78%; }
+.skel-line.short { width: 56%; }
+.wiki-skel-label {
+  font-size: 12px;
+  color: var(--text-dim);
+  margin-top: 6px;
+}
+
+/* 4. Command Palette v2 Sprites */
+.cmd-item-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+.cmd-item-ico {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--accent);
+}
+.cmd-item-ico svg { width: 15px; height: 15px; }
+.cmd-item-ico img { max-width: 22px; max-height: 22px; object-fit: contain; image-rendering: pixelated; }
+
+/* 5. Enhanced Home Character Card (HP Hearts/Fruit + Angler + 6 Shimmer Chips) */
+.char-bars-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+.char-meter-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11.5px;
+  color: var(--text-dim);
+  margin-bottom: 4px;
+}
+.char-meter-head strong { color: #fff; }
+.char-hp-track,
+.char-angler-track {
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+  display: flex;
+}
+.char-hp-red {
+  height: 100%;
+  background: linear-gradient(90deg, #e11d48, #fb7185);
+  transition: width 0.45s var(--ease-spring);
+}
+.char-hp-gold {
+  height: 100%;
+  background: linear-gradient(90deg, #f59e0b, #fde047);
+  box-shadow: 0 0 10px rgba(250, 204, 21, 0.55);
+  transition: width 0.45s var(--ease-spring);
+}
+.char-angler-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #0284c7, #38bdf8);
+  transition: width 0.45s var(--ease-spring);
+}
+.char-shimmer-row {
+  margin-top: 4px;
+}
+.char-shimmer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--text-dim);
+  margin-bottom: 6px;
+}
+.char-shimmer-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+.char-shimmer-chip {
+  position: relative;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.03);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0.48;
+  filter: grayscale(0.75);
+  transition: transform 0.2s var(--ease-bounce), opacity 0.2s ease, border-color 0.2s ease, filter 0.2s ease;
+}
+.char-shimmer-chip.is-got {
+  opacity: 1;
+  filter: none;
+  border-color: rgba(192, 132, 252, 0.55);
+  background: rgba(155, 81, 224, 0.16);
+  box-shadow: 0 0 12px rgba(168, 85, 247, 0.22);
+}
+.char-shimmer-chip:hover {
+  opacity: 1;
+  filter: none;
+  transform: translate3d(0, -2px, 0) scale(1.06);
+  border-color: rgba(255, 255, 255, 0.35);
+}
+.char-shimmer-dot {
+  position: absolute;
+  right: 3px;
+  bottom: 1px;
+  font-size: 9px;
+  font-weight: 800;
+  color: var(--accent-bright);
+}
+.char-shimmer-chip:not(.is-got) .char-shimmer-dot {
+  color: var(--text-muted);
+}
+
+/* 6. Build Readiness Card */
+.build-readiness-card {
+  padding: 13px 16px;
+  margin-bottom: 14px;
+}
+.build-readiness-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.build-readiness-title {
+  font-size: 14.5px;
+  color: var(--text);
+}
+
+/* 7. Boss Unlocks Card & World Kill Chronicle */
+.boss-unlocks-card {
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: rgba(56, 189, 248, 0.06);
+  border: 1px solid rgba(56, 189, 248, 0.22);
+}
+.boss-unlocks-card.is-unlocked {
+  background: rgba(24, 168, 99, 0.08);
+  border-color: rgba(52, 211, 153, 0.3);
+}
+.boss-unlocks-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.55px;
+  color: #fff;
+  margin-bottom: 7px;
+}
+.boss-unlocks-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12.8px;
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.boss-chronicle-card {
+  margin-top: 14px;
+}
+.boss-chronicle-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 11px;
+  flex-wrap: wrap;
+}
+.boss-timeline {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+.boss-tl-node {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 11px;
+  border-radius: 11px;
+  border: 1px solid var(--border);
+  background: var(--bg-2);
+  color: var(--text);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.2s var(--ease-bounce), border-color 0.2s ease, background 0.2s ease;
+}
+.boss-tl-node:hover {
+  transform: translate3d(0, -2px, 0);
+  border-color: rgba(255, 255, 255, 0.3);
+}
+.boss-tl-node.active {
+  border-color: rgba(52, 211, 153, 0.55);
+  background: rgba(24, 168, 99, 0.14);
+}
+.boss-tl-step {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent);
+}
+.boss-tl-info {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  line-height: 1.2;
+}
+.boss-tl-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #fff;
+}
+.boss-tl-time {
+  font-size: 10.5px;
+  color: var(--text-dim);
+}
+
+/* 8. Goblin Reforge Guide & Cost Calculator */
+.reforge-layout {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 14px;
+  align-items: start;
+}
+@media (max-width: 980px) {
+  .reforge-layout { grid-template-columns: 1fr; }
+}
+.reforge-hero {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  padding: 13px;
+  margin-bottom: 12px;
+}
+.reforge-hero-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 11px;
+}
+.reforge-picks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+@media (max-width: 640px) {
+  .reforge-picks { grid-template-columns: 1fr; }
+}
+.reforge-pick {
+  padding: 11px 12px;
+  border-radius: 11px;
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+}
+.reforge-pick.best {
+  border-color: rgba(52, 211, 153, 0.42);
+  background: rgba(24, 168, 99, 0.09);
+}
+.reforge-pick.alt {
+  border-color: rgba(245, 185, 66, 0.35);
+  background: rgba(245, 185, 66, 0.07);
+}
+.reforge-pick-name {
+  font-size: 16px;
+  font-weight: 700;
+  color: #fff;
+  margin-top: 6px;
+}
+.reforge-pick-en {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-dim);
+}
+.reforge-pick-stats {
+  font-size: 12.5px;
+  color: var(--text);
+  margin-top: 4px;
+}
+.reforge-all-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+  gap: 7px;
+}
+.reforge-mini-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-2);
+  cursor: pointer;
+  transition: border-color 0.18s ease, transform 0.18s var(--ease-bounce);
+}
+.reforge-mini-card:hover {
+  transform: translate3d(0, -2px, 0);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+.reforge-mini-card.active {
+  border-color: rgba(52, 211, 153, 0.55);
+  background: rgba(24, 168, 99, 0.12);
+}
+.reforge-wallet-box {
+  margin-top: 12px;
+  padding: 12px 13px;
+  border-radius: 12px;
+  background: rgba(245, 185, 66, 0.08);
+  border: 1px solid rgba(245, 185, 66, 0.28);
+}
+.coin-p { color: #e2e8f0; font-weight: 700; }
+.coin-g { color: #fbbf24; font-weight: 700; }
+.coin-s { color: #cbd5e1; font-weight: 600; }
