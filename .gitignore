@@ -1,11 +1,14 @@
-# Python & virtual environments
+# Rust build artifacts
+/target/
+
+# Python & virtual environments (legacy)
 .venv/
 venv/
 __pycache__/
 *.py[cod]
 *$py.class
 
-# PyInstaller build artifacts & binaries (upload .exe via GitHub Releases)
+# Build artifacts & binaries (upload .exe via GitHub Releases)
 build/
 dist/
 *.spec

@@ -1,1 +1,0 @@
-# Terraria Companion server package

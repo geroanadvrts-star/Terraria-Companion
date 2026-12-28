@@ -38,28 +38,22 @@
 
 ---
 
-## Запуск из исходников (для разработчиков)
+## Запуск из исходников (Rust)
 
-Требуется Python 3.10+.
-
-```powershell
-python -m venv .venv
-.\.venv\Scripts\pip install -r requirements.txt
-.\.venv\Scripts\python app.py
-```
-
-Или просто запустите `TerrariaCompanion.bat` (десктопное окно) / `TerrariaCompanion_Web.bat` (в браузере).
-
-### Сборка `.exe` вручную
+Требуется [Rust](https://rustup.rs/) (MSVC toolchain на Windows 10/11).
 
 ```powershell
-.\.venv\Scripts\pyinstaller --noconfirm --clean --onefile --windowed --name TerrariaCompanion `
-  --icon web/assets/app_icon.ico `
-  --add-data "web;web" `
-  --add-data "server/item_names_ru.json;server" `
-  --add-data "server/item_names_en.json;server" `
-  --collect-all webview `
-  --collect-all clr_loader `
-  --collect-all pythonnet `
-  app.py
+# Запуск десктопного окна (WebView2)
+cargo run
+
+# Запуск только веб-сервера в браузере
+cargo run -- --web --port 8765
 ```
+
+### Сборка нативного `.exe`
+
+```powershell
+cargo build --release
+```
+
+Готовый автономный бинарник (со встроенными `web/` ресурсами, словарём 6 195 предметов 1.4.5+ и иконкой) появится в `target\release\TerrariaCompanion.exe`.

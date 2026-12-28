@@ -1,0 +1,56 @@
+[package]
+name = "terraria-companion"
+version = "2.0.0"
+edition = "2021"
+description = "Native Rust desktop companion for Terraria 1.4.5+ (solo & co-op)"
+
+[[bin]]
+name = "TerrariaCompanion"
+path = "src/main.rs"
+
+[dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net"] }
+axum = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "gzip", "deflate", "brotli", "json"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+scraper = "0.22"
+ego-tree = "0.10"
+regex = "1"
+aes = "0.8"
+cbc = "0.1"
+flate2 = "1"
+base64 = "0.22"
+sha2 = "0.10"
+hex = "0.4"
+uuid = { version = "1", features = ["v4"] }
+url = "2"
+urlencoding = "2"
+html-escape = "0.2"
+rust-embed = "8"
+mime_guess = "2"
+chrono = "0.4"
+once_cell = "1"
+tao = "0.32"
+wry = "0.50"
+raw-window-handle = "0.6"
+winreg = "0.55"
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_System_Threading",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_UI_Shell",
+    "Win32_Graphics_Gdi",
+] }
+
+[build-dependencies]
+winresource = "0.1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true

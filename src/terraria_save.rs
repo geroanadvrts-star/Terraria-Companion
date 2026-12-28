@@ -1,0 +1,1022 @@
+use serde::Serialize;
+use serde_json::{json, Value};
+use std::collections::{HashMap, HashSet};
+use std::fs::{self, File};
+use std::io::{Read, Seek, SeekFrom};
+use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
+use winreg::enums::HKEY_CURRENT_USER;
+use winreg::RegKey;
+
+use crate::search_engine::SEARCH_ENGINE;
+
+pub struct BinReader<'a> {
+    data: &'a [u8],
+    pub pos: usize,
+}
+
+impl<'a> BinReader<'a> {
+    pub fn new(data: &'a [u8]) -> Self {
+        Self { data, pos: 0 }
+    }
+
+    pub fn len(&self) -> usize {
+        self.data.len()
+    }
+
+    pub fn seek(&mut self, offset: usize) {
+        self.pos = offset.min(self.data.len());
+    }
+
+    pub fn read_bytes(&mut self, n: usize) -> Result<&'a [u8], String> {
+        if self.pos + n > self.data.len() {
+            return Err("Неожиданный конец бинарного файла".to_string());
+        }
+        let slice = &self.data[self.pos..self.pos + n];
+        self.pos += n;
+        Ok(slice)
+    }
+
+    pub fn read_bool(&mut self) -> Result<bool, String> {
+        Ok(self.read_byte()? != 0)
+    }
+
+    pub fn read_byte(&mut self) -> Result<u8, String> {
+        Ok(self.read_bytes(1)?[0])
+    }
+
+    pub fn read_i16(&mut self) -> Result<i16, String> {
+        let b = self.read_bytes(2)?;
+        Ok(i16::from_le_bytes([b[0], b[1]]))
+    }
+
+    pub fn read_u16(&mut self) -> Result<u16, String> {
+        let b = self.read_bytes(2)?;
+        Ok(u16::from_le_bytes([b[0], b[1]]))
+    }
+
+    pub fn read_i32(&mut self) -> Result<i32, String> {
+        let b = self.read_bytes(4)?;
+        Ok(i32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+    }
+
+    pub fn read_u32(&mut self) -> Result<u32, String> {
+        let b = self.read_bytes(4)?;
+        Ok(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+    }
+
+    pub fn read_i64(&mut self) -> Result<i64, String> {
+        let b = self.read_bytes(8)?;
+        Ok(i64::from_le_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]]))
+    }
+
+    pub fn read_u64(&mut self) -> Result<u64, String> {
+        let b = self.read_bytes(8)?;
+        Ok(u64::from_le_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]]))
+    }
+
+    pub fn read_f32(&mut self) -> Result<f32, String> {
+        let b = self.read_bytes(4)?;
+        Ok(f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+    }
+
+    pub fn read_f64(&mut self) -> Result<f64, String> {
+        let b = self.read_bytes(8)?;
+        Ok(f64::from_le_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]]))
+    }
+
+    pub fn read_string(&mut self) -> Result<String, String> {
+        let mut length: usize = 0;
+        let mut shift: u32 = 0;
+        loop {
+            let b = self.read_byte()?;
+            length |= ((b & 0x7F) as usize) << shift;
+            if (b & 0x80) == 0 {
+                break;
+            }
+            shift += 7;
+            if shift > 35 {
+                return Err("Повреждённая длина строки в файле Terraria".to_string());
+            }
+        }
+        let raw = self.read_bytes(length)?;
+        Ok(String::from_utf8_lossy(raw).into_owned())
+    }
+}
+
+pub fn file_mtime_sec(path: &Path) -> i64 {
+    fs::metadata(path)
+        .ok()
+        .and_then(|m| m.modified().ok())
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+pub fn canonical_string(path: &Path) -> String {
+    let p = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let s = p.to_string_lossy().into_owned();
+    // Strip Windows extended-length \\?\ prefix for clean display & JSON parity
+    s.strip_prefix(r"\\?\").unwrap_or(&s).to_string()
+}
+
+pub fn get_documents_dir() -> Option<PathBuf> {
+    #[cfg(target_os = "windows")]
+    {
+        use windows_sys::Win32::UI::Shell::SHGetFolderPathW;
+        let mut buf = [0u16; 260];
+        let res = unsafe { SHGetFolderPathW(std::ptr::null_mut(), 5, std::ptr::null_mut(), 0, buf.as_mut_ptr()) };
+        if res == 0 {
+            let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+            if len > 0 {
+                let p = PathBuf::from(String::from_utf16_lossy(&buf[..len]));
+                if p.is_dir() {
+                    return Some(p);
+                }
+            }
+        }
+    }
+    if let Ok(home) = std::env::var("USERPROFILE") {
+        let hp = PathBuf::from(home);
+        for cand in [hp.join("Documents"), hp.join("OneDrive").join("Documents"), hp.join("OneDrive").join("Документы")] {
+            if cand.is_dir() {
+                return Some(cand);
+            }
+        }
+    }
+    None
+}
+
+pub fn get_steam_dir() -> Option<PathBuf> {
+    if let Ok(hkcu) = RegKey::predef(HKEY_CURRENT_USER).open_subkey(r"Software\Valve\Steam") {
+        if let Ok(val) = hkcu.get_value::<String, _>("SteamPath") {
+            let p = PathBuf::from(val);
+            if p.is_dir() {
+                return Some(p);
+            }
+        }
+    }
+    for cand in [PathBuf::from(r"C:\Program Files (x86)\Steam"), PathBuf::from(r"C:\Program Files\Steam")] {
+        if cand.is_dir() {
+            return Some(cand);
+        }
+    }
+    None
+}
+
+fn ore_name(id: i32) -> Option<&'static str> {
+    match id {
+        7 => Some("Медь"),
+        166 => Some("Олово"),
+        6 => Some("Железо"),
+        167 => Some("Свинец"),
+        9 => Some("Серебро"),
+        168 => Some("Вольфрам"),
+        8 => Some("Золото"),
+        169 => Some("Платина"),
+        107 => Some("Кобальт"),
+        221 => Some("Палладий"),
+        108 => Some("Мифрил"),
+        222 => Some("Орихалк"),
+        111 => Some("Адамантит"),
+        223 => Some("Титан"),
+        _ => None,
+    }
+}
+
+fn game_mode_str(gm: i32) -> &'static str {
+    match gm {
+        1 => "expert",
+        2 => "master",
+        _ => "classic",
+    }
+}
+
+fn game_mode_label(gm: i32) -> &'static str {
+    match gm {
+        0 => "Классика",
+        1 => "Эксперт",
+        2 => "Мастер",
+        3 => "Путешествие (Journey)",
+        _ => "Классика",
+    }
+}
+
+pub fn discover_world_files() -> Vec<Value> {
+    let mut candidates: Vec<(PathBuf, &'static str)> = Vec::new();
+
+    if let Some(docs) = get_documents_dir() {
+        let dir = docs.join("My Games").join("Terraria").join("Worlds");
+        if let Ok(rd) = fs::read_dir(&dir) {
+            for e in rd.flatten() {
+                let p = e.path();
+                if p.extension().and_then(|s| s.to_str()).map(|s| s.eq_ignore_ascii_case("wld")).unwrap_or(false) {
+                    candidates.push((p, "Локальный"));
+                }
+            }
+        }
+    }
+
+    if let Some(steam) = get_steam_dir() {
+        let ud = steam.join("userdata");
+        if let Ok(rd) = fs::read_dir(&ud) {
+            for e in rd.flatten() {
+                let wdir = e.path().join("105600").join("remote").join("worlds");
+                if let Ok(wrd) = fs::read_dir(&wdir) {
+                    for we in wrd.flatten() {
+                        let p = we.path();
+                        if p.extension().and_then(|s| s.to_str()).map(|s| s.eq_ignore_ascii_case("wld")).unwrap_or(false) {
+                            candidates.push((p, "Steam Cloud"));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    let mut results: Vec<Value> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
+
+    for (path, source) in candidates {
+        let cstr = canonical_string(&path);
+        let key = cstr.to_lowercase();
+        if !seen.insert(key) {
+            continue;
+        }
+        let mtime = file_mtime_sec(&path);
+        let size_bytes = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+        let file_name = path.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        match parse_world_file(&path) {
+            Ok(parsed) => {
+                let bosses = parsed["defeatedBosses"].as_array().cloned().unwrap_or_default();
+                results.push(json!({
+                    "path": cstr,
+                    "fileName": file_name,
+                    "source": source,
+                    "mtime": mtime,
+                    "sizeBytes": size_bytes,
+                    "title": parsed["title"],
+                    "worldId": parsed["worldId"],
+                    "version": parsed["version"],
+                    "difficulty": parsed["difficulty"],
+                    "gameModeLabel": parsed["gameModeLabel"],
+                    "evil": parsed["evil"],
+                    "hardMode": parsed["hardMode"],
+                    "sizeLabel": parsed["sizeLabel"],
+                    "defeatedBosses": bosses,
+                    "bossCount": bosses.len(),
+                }));
+            }
+            Err(err) => {
+                results.push(json!({
+                    "path": cstr,
+                    "fileName": file_name,
+                    "source": source,
+                    "mtime": mtime,
+                    "title": path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(),
+                    "error": err,
+                }));
+            }
+        }
+    }
+
+    results.sort_by(|a, b| {
+        let ma = a["mtime"].as_i64().unwrap_or(0);
+        let mb = b["mtime"].as_i64().unwrap_or(0);
+        mb.cmp(&ma)
+    });
+    results
+}
+
+pub fn parse_world_file(path: &Path) -> Result<Value, String> {
+    if !path.is_file() {
+        return Err(format!("Файл мира не найден: {}", path.display()));
+    }
+    let mut f = File::open(path).map_err(|e| format!("Ошибка чтения .wld: {}", e))?;
+    let mut head_bytes = vec![0u8; 262_144];
+    let nread = f.read(&mut head_bytes).map_err(|e| format!("Ошибка чтения .wld: {}", e))?;
+    head_bytes.truncate(nread);
+
+    let (version, revision, header_start, header_end) = {
+        let mut r = BinReader::new(&head_bytes);
+        let version = r.read_u32()?;
+        if version < 135 {
+            return Err(format!("Слишком старая версия мира ({}), поддерживается 1.3+", version));
+        }
+        let magic = r.read_bytes(7)?;
+        if magic != b"relogic" {
+            return Err("Неверная сигнатура файла (ожидается 'relogic')".to_string());
+        }
+        let file_type = r.read_byte()?;
+        if file_type != 2 {
+            return Err(format!("Неверный тип файла ({}, ожидается мир = 2)", file_type));
+        }
+        let revision = r.read_u32()?;
+        let _flags = r.read_u64()?;
+        let num_sections = r.read_u16()? as usize;
+        let mut ptrs = Vec::with_capacity(num_sections);
+        for _ in 0..num_sections {
+            ptrs.push(r.read_i32()? as usize);
+        }
+        if ptrs.len() < 2 {
+            return Err("Недостаточно секций в заголовке .wld".to_string());
+        }
+        (version, revision, ptrs[0], ptrs[1])
+    };
+
+    if header_end > head_bytes.len() {
+        f.seek(SeekFrom::Start(0)).map_err(|e| e.to_string())?;
+        head_bytes = vec![0u8; header_end + 64];
+        let n2 = f.read(&mut head_bytes).map_err(|e| e.to_string())?;
+        head_bytes.truncate(n2);
+    }
+
+    let mut r = BinReader::new(&head_bytes);
+    r.seek(header_start);
+
+    let title = r.read_string()?;
+    let seed = if version >= 179 {
+        let s = if version == 179 {
+            r.read_i32()?.to_string()
+        } else {
+            r.read_string()?
+        };
+        let _world_gen_ver = r.read_u64()?;
+        s
+    } else {
+        String::new()
+    };
+
+    if version >= 181 {
+        let _guid = r.read_bytes(16)?;
+    }
+
+    let world_id = r.read_i32()?;
+    let _bounds = r.read_bytes(16)?;
+    let tiles_high = r.read_i32()?;
+    let tiles_wide = r.read_i32()?;
+
+    let size_label = if tiles_wide <= 4500 {
+        "Маленький"
+    } else if tiles_wide <= 6600 {
+        "Средний"
+    } else {
+        "Большой"
+    };
+
+    let mut special_seeds: Vec<&'static str> = Vec::new();
+    let game_mode = if version >= 209 {
+        let gm = r.read_i32()?;
+        for (min_v, lbl) in [
+            (222u32, "Drunk World"),
+            (227, "For the Worthy"),
+            (238, "Celebrationmk10"),
+            (239, "The Constant"),
+            (241, "Not the Bees"),
+            (249, "Remix"),
+            (266, "No Traps"),
+            (267, "Zenith (Get Fixed Boi)"),
+            (302, "Skyblock"),
+        ] {
+            if version >= min_v && r.read_bool()? {
+                special_seeds.push(lbl);
+            }
+        }
+        gm
+    } else if version == 208 {
+        if r.read_bool()? { 2 } else { 0 }
+    } else if version >= 112 {
+        if r.read_bool()? { 1 } else { 0 }
+    } else {
+        0
+    };
+
+    if version >= 141 {
+        let _ct = r.read_i64()?;
+    }
+    if version >= 284 {
+        let _lp = r.read_i64()?;
+    }
+
+    let _moon_type = r.read_byte()?;
+    r.read_bytes(19 * 4)?;
+    let _ground_level = r.read_f64()?;
+    let _rock_level = r.read_f64()?;
+    let _time = r.read_f64()?;
+    let _day_time = r.read_bool()?;
+    let _moon_phase = r.read_i32()?;
+    let _blood_moon = r.read_bool()?;
+    let _is_eclipse = r.read_bool()?;
+    let _dungeon_x = r.read_i32()?;
+    let _dungeon_y = r.read_i32()?;
+
+    let is_crimson = r.read_bool()?;
+
+    let downed_eye = r.read_bool()?;
+    let downed_evil_boss = r.read_bool()?;
+    let downed_skeletron = r.read_bool()?;
+    let downed_queen_bee = r.read_bool()?;
+    let downed_destroyer = r.read_bool()?;
+    let downed_twins = r.read_bool()?;
+    let downed_prime = r.read_bool()?;
+    let _downed_mech_any = r.read_bool()?;
+    let downed_plantera = r.read_bool()?;
+    let downed_golem = r.read_bool()?;
+
+    let downed_king_slime = if version >= 118 { r.read_bool()? } else { false };
+
+    let saved_goblin = r.read_bool()?;
+    let saved_wizard = r.read_bool()?;
+    let saved_mech = r.read_bool()?;
+    let downed_goblins = r.read_bool()?;
+    let _downed_clown = r.read_bool()?;
+    let downed_frost_legion = r.read_bool()?;
+    let downed_pirates = r.read_bool()?;
+
+    let _shadow_orb_smashed = r.read_bool()?;
+    let _spawn_meteor = r.read_bool()?;
+    let _shadow_orb_count = r.read_byte()?;
+    let altar_count = r.read_i32()?;
+    let hard_mode = r.read_bool()?;
+    if version >= 257 {
+        let _party_of_doom = r.read_bool()?;
+    }
+
+    let _inv_delay = r.read_i32()?;
+    let _inv_size = r.read_i32()?;
+    let _inv_type = r.read_i32()?;
+    let _inv_x = r.read_f64()?;
+    if version >= 118 {
+        let _slime_rain = r.read_f64()?;
+    }
+    if version >= 113 {
+        let _sundial = r.read_byte()?;
+    }
+
+    let _is_raining = r.read_bool()?;
+    let _temp_rain_time = r.read_i32()?;
+    let _temp_max_rain = r.read_f32()?;
+
+    let ore_cobalt = r.read_i32()?;
+    let ore_mythril = r.read_i32()?;
+    let ore_adamantite = r.read_i32()?;
+
+    r.read_bytes(8)?;
+    let _cloud_bg = r.read_i32()?;
+    let _num_clouds = r.read_i16()?;
+    let _wind_speed = r.read_f32()?;
+
+    let angler_count = r.read_i32()?.max(0) as usize;
+    for _ in 0..angler_count {
+        let _ = r.read_string()?;
+    }
+
+    let saved_angler = r.read_bool()?;
+    let _angler_quest = r.read_i32()?;
+    let saved_stylist = r.read_bool()?;
+    let saved_tax_collector = if version >= 140 { r.read_bool()? } else { false };
+    let saved_golfer = if version >= 201 { r.read_bool()? } else { false };
+
+    let _inv_size_start = r.read_i32()?;
+    let _cultist_delay = r.read_i32()?;
+
+    let num_mobs = r.read_i16()?.max(0) as usize;
+    r.read_bytes(num_mobs * 4)?;
+    if version >= 289 {
+        let num_claimable = r.read_i16()?.max(0) as usize;
+        r.read_bytes(num_claimable * 2)?;
+    }
+
+    if version >= 140 {
+        let _fast_forward = r.read_bool()?;
+    }
+
+    let downed_fishron = r.read_bool()?;
+    let downed_martians = if version >= 140 { r.read_bool()? } else { false };
+    let downed_cultist = if version >= 140 { r.read_bool()? } else { false };
+    let downed_moonlord = if version >= 140 { r.read_bool()? } else { false };
+
+    let downed_pumpkin_king = r.read_bool()?;
+    let _downed_mourning_wood = r.read_bool()?;
+    let downed_ice_queen = r.read_bool()?;
+    let _downed_santank = r.read_bool()?;
+    let _downed_everscream = r.read_bool()?;
+
+    let mut downed_pillars: Vec<&'static str> = Vec::new();
+    if version >= 140 {
+        if r.read_bool()? { downed_pillars.push("Солнечный"); }
+        if r.read_bool()? { downed_pillars.push("Вихревой"); }
+        if r.read_bool()? { downed_pillars.push("Туманности"); }
+        if r.read_bool()? { downed_pillars.push("Звёздной пыли"); }
+        r.read_bytes(5)?;
+    }
+
+    if version >= 170 {
+        r.read_bytes(2)?;
+        let _party_cd = r.read_i32()?;
+        let num_party = r.read_i32()?.max(0) as usize;
+        r.read_bytes(num_party * 4)?;
+    }
+
+    if version >= 174 {
+        let _ = r.read_bool()?;
+        let _ = r.read_i32()?;
+        let _ = r.read_f32()?;
+        let _ = r.read_f32()?;
+    }
+
+    let mut saved_bartender = false;
+    let (mut dd2_t1, mut dd2_t2, mut dd2_t3) = (false, false, false);
+    if version >= 178 {
+        saved_bartender = r.read_bool()?;
+        dd2_t1 = r.read_bool()?;
+        dd2_t2 = r.read_bool()?;
+        dd2_t3 = r.read_bool()?;
+    }
+
+    if version > 194 { r.read_byte()?; }
+    if version >= 215 { r.read_byte()?; }
+    if version >= 195 { r.read_bytes(3)?; }
+
+    let combat_book_1 = if version >= 204 { r.read_bool()? } else { false };
+
+    if version >= 207 {
+        let _ = r.read_i32()?;
+        r.read_bytes(3)?;
+    }
+
+    if version >= 211 {
+        let num_trees = r.read_i32()?.max(0) as usize;
+        r.read_bytes(num_trees * 4)?;
+    }
+
+    if version >= 212 {
+        r.read_bytes(2)?;
+    }
+
+    let (mut ore_copper, mut ore_iron, mut ore_silver, mut ore_gold) = (-1, -1, -1, -1);
+    if version >= 216 {
+        ore_copper = r.read_i32()?;
+        ore_iron = r.read_i32()?;
+        ore_silver = r.read_i32()?;
+        ore_gold = r.read_i32()?;
+    }
+
+    if version >= 217 {
+        r.read_bytes(3)?;
+    }
+
+    let (mut downed_empress, mut downed_queen_slime) = (false, false);
+    if version >= 223 {
+        downed_empress = r.read_bool()?;
+        downed_queen_slime = r.read_bool()?;
+    }
+
+    let downed_deerclops = if version >= 240 { r.read_bool()? } else { false };
+
+    if version >= 250 { let _ = r.read_bool()?; }
+    if version >= 251 { r.read_bytes(8)?; }
+
+    let combat_book_2 = if version >= 259 { r.read_bool()? } else { false };
+    let peddlers_satchel = if version >= 260 { r.read_bool()? } else { false };
+
+    let mut defeated_bosses: Vec<&'static str> = Vec::new();
+    if downed_king_slime { defeated_bosses.push("king_slime"); }
+    if downed_eye { defeated_bosses.push("eye_of_cthulhu"); }
+    if downed_evil_boss {
+        defeated_bosses.push(if is_crimson { "brain_of_cthulhu" } else { "eater_of_worlds" });
+    }
+    if downed_queen_bee { defeated_bosses.push("queen_bee"); }
+    if downed_skeletron { defeated_bosses.push("skeletron"); }
+    if downed_deerclops { defeated_bosses.push("deerclops"); }
+    if hard_mode { defeated_bosses.push("wall_of_flesh"); }
+    if downed_queen_slime { defeated_bosses.push("queen_slime"); }
+    if downed_twins { defeated_bosses.push("the_twins"); }
+    if downed_destroyer { defeated_bosses.push("the_destroyer"); }
+    if downed_prime { defeated_bosses.push("skeletron_prime"); }
+    if downed_plantera { defeated_bosses.push("plantera"); }
+    if downed_golem { defeated_bosses.push("golem"); }
+    if downed_fishron { defeated_bosses.push("duke_fishron"); }
+    if downed_empress { defeated_bosses.push("empress_of_light"); }
+    if downed_cultist { defeated_bosses.push("lunatic_cultist"); }
+    if downed_moonlord { defeated_bosses.push("moon_lord"); }
+
+    let ores: Vec<&'static str> = [ore_copper, ore_iron, ore_silver, ore_gold, ore_cobalt, ore_mythril, ore_adamantite]
+        .into_iter()
+        .filter_map(ore_name)
+        .collect();
+
+    let mut saved_npcs: Vec<&'static str> = Vec::new();
+    for (flag, lbl) in [
+        (saved_goblin, "Гоблин-инженер"),
+        (saved_mech, "Механик"),
+        (saved_angler, "Рыбак"),
+        (saved_stylist, "Стилист"),
+        (saved_golfer, "Гольфист"),
+        (saved_bartender, "Трактирщик"),
+        (saved_wizard, "Волшебник"),
+        (saved_tax_collector, "Сборщик налогов"),
+    ] {
+        if flag {
+            saved_npcs.push(lbl);
+        }
+    }
+
+    let mut defeated_events: Vec<&'static str> = Vec::new();
+    let mut defeated_event_ids: Vec<&'static str> = Vec::new();
+    for (flag, eid, lbl) in [
+        (downed_goblins, "goblin_army", "Нашествие гоблинов"),
+        (downed_pirates, "pirate_invasion", "Нашествие пиратов"),
+        (downed_frost_legion, "frost_legion", "Морозный легион"),
+        (downed_pumpkin_king, "pumpkin_moon", "Тыквенная луна"),
+        (downed_ice_queen, "frost_moon", "Морозная луна"),
+        (downed_martians, "martian_madness", "Марсианское безумие"),
+        (dd2_t1 || dd2_t2 || dd2_t3, "old_ones_army", "Армия Древних"),
+    ] {
+        if flag {
+            defeated_events.push(lbl);
+            defeated_event_ids.push(eid);
+        }
+    }
+    if downed_pillars.len() >= 4 {
+        defeated_event_ids.push("lunar_events");
+    }
+    let dd2_tiers: Vec<i32> = [(1, dd2_t1), (2, dd2_t2), (3, dd2_t3)]
+        .into_iter()
+        .filter_map(|(t, f)| if f { Some(t) } else { None })
+        .collect();
+
+    Ok(json!({
+        "path": canonical_string(path),
+        "fileName": path.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(),
+        "mtime": file_mtime_sec(path),
+        "version": version,
+        "revision": revision,
+        "title": title,
+        "seed": seed,
+        "worldId": world_id,
+        "sizeLabel": size_label,
+        "tilesWide": tiles_wide,
+        "tilesHigh": tiles_high,
+        "difficulty": game_mode_str(game_mode),
+        "gameMode": game_mode,
+        "gameModeLabel": game_mode_label(game_mode),
+        "evil": if is_crimson { "crimson" } else { "corruption" },
+        "hardMode": hard_mode,
+        "altarCount": altar_count,
+        "specialSeeds": special_seeds,
+        "defeatedBosses": defeated_bosses,
+        "savedNpcs": saved_npcs,
+        "defeatedEvents": defeated_events,
+        "defeatedEventIds": defeated_event_ids,
+        "dd2Tiers": dd2_tiers,
+        "downedPillars": downed_pillars,
+        "ores": ores,
+        "worldUpgrades": {
+            "combatBook1": combat_book_1,
+            "combatBook2": combat_book_2,
+            "peddlersSatchel": peddlers_satchel,
+        },
+        "headerPosCheck": {"parsedUpTo": r.pos, "headerEnd": header_end},
+    }))
+}
+
+fn format_world_coords(x: i32, y: i32, tiles_wide: i32, ground_level: f64) -> String {
+    let center_x = tiles_wide / 2;
+    let dx = (x - center_x) * 2;
+    let horiz = if dx != 0 {
+        format!("{} {}", dx.abs(), if dx >= 0 { "Вост." } else { "Зап." })
+    } else {
+        "Центр".to_string()
+    };
+    let dy = ((y as f64 - ground_level) * 2.0) as i32;
+    let vert = format!("{} {}", dy.abs(), if dy > 0 { "Подз." } else { "Пов." });
+    format!("{}, {}", horiz, vert)
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ChestSlotItem {
+    pub id: i32,
+    pub name: String,
+    pub en: String,
+    pub count: i32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ParsedChest {
+    pub index: usize,
+    pub name: String,
+    pub label: String,
+    pub x: i32,
+    pub y: i32,
+    pub coords: String,
+    pub items: Vec<ChestSlotItem>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ParsedWorldChests {
+    pub world_title: String,
+    pub total_chests: i32,
+    pub non_empty_chests: usize,
+    pub chests: Vec<ParsedChest>,
+    pub item_totals: HashMap<String, i32>,
+    pub item_locations: HashMap<String, Vec<String>>,
+}
+
+pub fn parse_world_chests(path: &Path) -> Result<ParsedWorldChests, String> {
+    if !path.is_file() {
+        return Err(format!("Файл мира не найден: {}", path.display()));
+    }
+    let mut f = File::open(path).map_err(|e| format!("Ошибка открытия .wld: {}", e))?;
+    let mut head = [0u8; 256];
+    let n = f.read(&mut head).map_err(|e| e.to_string())?;
+    let mut r = BinReader::new(&head[..n]);
+    let version = r.read_u32()?;
+    if r.read_bytes(7)? != b"relogic" {
+        return Err("Неверная сигнатура .wld".to_string());
+    }
+    let _ftype = r.read_byte()?;
+    let _rev = r.read_u32()?;
+    let _flags = r.read_u64()?;
+    let num_sections = r.read_u16()? as usize;
+    let mut ptrs = Vec::with_capacity(num_sections);
+    for _ in 0..num_sections {
+        ptrs.push(r.read_i32()? as usize);
+    }
+    if ptrs.len() < 4 {
+        return Err("Недостаточно секций в .wld".to_string());
+    }
+
+    let hdr_len = (ptrs[1].saturating_sub(ptrs[0])).min(4096);
+    f.seek(SeekFrom::Start(ptrs[0] as u64)).map_err(|e| e.to_string())?;
+    let mut hdr_bytes = vec![0u8; hdr_len];
+    f.read_exact(&mut hdr_bytes).map_err(|e| e.to_string())?;
+    let mut rh = BinReader::new(&hdr_bytes);
+    let world_title = rh.read_string()?;
+    if version >= 179 {
+        if version == 179 {
+            let _ = rh.read_i32()?;
+        } else {
+            let _ = rh.read_string()?;
+        }
+        let _ = rh.read_u64()?;
+    }
+    if version >= 181 {
+        rh.read_bytes(16)?;
+    }
+    let _wid = rh.read_i32()?;
+    rh.read_bytes(16)?;
+    let _tiles_high = rh.read_i32()?;
+    let tiles_wide = rh.read_i32()?;
+    if version >= 209 {
+        let _ = rh.read_i32()?;
+        for min_v in [222u32, 227, 238, 239, 241, 249, 266, 267, 302] {
+            if version >= min_v {
+                let _ = rh.read_bool()?;
+            }
+        }
+    } else if version >= 112 {
+        let _ = rh.read_bool()?;
+    }
+    if version >= 141 { let _ = rh.read_i64()?; }
+    if version >= 284 { let _ = rh.read_i64()?; }
+    let _ = rh.read_byte()?;
+    rh.read_bytes(19 * 4)?;
+    let ground_level = rh.read_f64()?;
+
+    let chest_len = ptrs[3].saturating_sub(ptrs[2]);
+    f.seek(SeekFrom::Start(ptrs[2] as u64)).map_err(|e| e.to_string())?;
+    let mut chest_bytes = vec![0u8; chest_len];
+    f.read_exact(&mut chest_bytes).map_err(|e| e.to_string())?;
+
+    let mut rc = BinReader::new(&chest_bytes);
+    let total_chests = rc.read_i16()? as i32;
+    let default_max = if version < 294 { rc.read_i16()? as i32 } else { 40 };
+
+    let mut chests = Vec::new();
+    let mut item_totals: HashMap<i32, i32> = HashMap::new();
+    let mut item_chest_map: HashMap<i32, Vec<String>> = HashMap::new();
+
+    for idx in 0..(total_chests.max(0) as usize) {
+        let cx = rc.read_i32()?;
+        let cy = rc.read_i32()?;
+        let cname = rc.read_string()?.trim().to_string();
+        let max_items = if version >= 294 { rc.read_i32()? } else { default_max };
+        let coords = format_world_coords(cx, cy, tiles_wide, ground_level);
+        let label = if !cname.is_empty() { cname.clone() } else { format!("Сундук ({})", coords) };
+        let mut slot_items = Vec::new();
+
+        for _ in 0..max_items.max(0) {
+            let stack = rc.read_i16()? as i32;
+            if stack > 0 {
+                let net_id = rc.read_i32()?;
+                let _prefix = rc.read_byte()?;
+                if net_id > 0 {
+                    let en = SEARCH_ENGINE
+                        .get_by_id(net_id)
+                        .map(|e| e.en.clone())
+                        .unwrap_or_default();
+                    slot_items.push(ChestSlotItem {
+                        id: net_id,
+                        name: SEARCH_ENGINE.get_item_name_ru(net_id),
+                        en,
+                        count: stack,
+                    });
+                    *item_totals.entry(net_id).or_insert(0) += stack;
+                    let locs = item_chest_map.entry(net_id).or_default();
+                    if !locs.contains(&label) && locs.len() < 5 {
+                        locs.push(label.clone());
+                    }
+                }
+            }
+        }
+
+        if !slot_items.is_empty() {
+            chests.push(ParsedChest {
+                index: idx,
+                name: cname,
+                label,
+                x: cx,
+                y: cy,
+                coords,
+                items: slot_items,
+            });
+        }
+    }
+
+    Ok(ParsedWorldChests {
+        world_title,
+        total_chests,
+        non_empty_chests: chests.len(),
+        chests,
+        item_totals: item_totals.into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
+        item_locations: item_chest_map.into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
+    })
+}
+
+pub const CRAFT_NODE_ITEM_IDS: &[(&str, &[i32])] = &[
+    // Zenith
+    ("zenith_root", &[4956]),
+    ("z_terra_blade", &[757]),
+    ("z_true_nights_edge", &[675]),
+    ("z_nights_edge", &[273]),
+    ("z_evil_sword", &[46, 795]),
+    ("z_muramasa", &[155]),
+    ("z_blade_of_grass", &[190]),
+    ("z_volcano", &[121]),
+    ("z_mech_souls", &[547, 548, 549]),
+    ("z_true_excalibur", &[674]),
+    ("z_excalibur", &[368]),
+    ("z_chloro", &[1006]),
+    ("z_broken_hero", &[1570]),
+    ("z_meowmere", &[3063]),
+    ("z_star_wrath", &[3065]),
+    ("z_influx_waver", &[2880]),
+    ("z_horsemans_blade", &[1826]),
+    ("z_seedler", &[3018]),
+    ("z_starfury", &[65]),
+    ("z_bee_keeper", &[1123]),
+    ("z_enchanted_sword", &[989]),
+    ("z_copper_shortsword", &[3507]),
+    // Terraspark Boots
+    ("ts_root", &[5000]),
+    ("ts_frostspark", &[1862]),
+    ("ts_lightning", &[898]),
+    ("ts_spectre", &[405]),
+    ("ts_hermes", &[54, 1579, 4055, 3200]),
+    ("ts_rocket", &[128]),
+    ("ts_aglet", &[285]),
+    ("ts_anklet", &[212]),
+    ("ts_ice_skates", &[950]),
+    ("ts_lava_waders", &[908]),
+    ("ts_obs_water", &[907]),
+    ("ts_water_walk", &[863]),
+    ("ts_obs_skull", &[193, 4004]),
+    ("ts_lava_charm", &[906]),
+    ("ts_obs_rose", &[1323, 4004]),
+    // Ankh Shield
+    ("ankh_root", &[1613]),
+    ("ankh_obs_shield", &[397]),
+    ("ankh_cobalt", &[156]),
+    ("ankh_skull", &[193]),
+    ("ankh_charm", &[1612]),
+    ("ankh_armor_bracing", &[901]),
+    ("ankh_polish", &[886]),
+    ("ankh_vitamins", &[892]),
+    ("ankh_medicated", &[902]),
+    ("ankh_bandage", &[885]),
+    ("ankh_bezoar", &[887]),
+    ("ankh_plan", &[903]),
+    ("ankh_clock", &[889]),
+    ("ankh_map", &[893]),
+    ("ankh_mantra", &[904]),
+    ("ankh_megaphone", &[890]),
+    ("ankh_nazar", &[891]),
+    ("ankh_reflective", &[5354]),
+    ("ankh_blindfold", &[888]),
+    ("ankh_mirror", &[3781]),
+    // Shellphone
+    ("sp_root", &[5358, 5359, 5360, 5361]),
+    ("sp_cell_phone", &[3124]),
+    ("sp_mirror", &[50, 3199]),
+    ("sp_pda", &[3123]),
+    ("sp_gps", &[395]),
+    ("sp_watch", &[17, 709]),
+    ("sp_depth", &[18]),
+    ("sp_compass", &[393]),
+    ("sp_rek", &[3122]),
+    ("sp_tally", &[3095]),
+    ("sp_lifeform", &[3118]),
+    ("sp_radar", &[3084]),
+    ("sp_goblin", &[3121]),
+    ("sp_metal", &[3102]),
+    ("sp_stopwatch", &[3099]),
+    ("sp_dps", &[3119]),
+    ("sp_fishfinder", &[3036]),
+    ("sp_guide", &[3120]),
+    ("sp_radio", &[3037]),
+    ("sp_sextant", &[3096]),
+    ("sp_magic_conch", &[4263]),
+    ("sp_demon_conch", &[4819]),
+    // Celestial Shell
+    ("cs_root", &[3110]),
+    ("cs_celestial_stone", &[1865]),
+    ("cs_sun", &[899]),
+    ("cs_moon", &[900]),
+    ("cs_moon_shell", &[861]),
+    ("cs_neptune", &[497]),
+    ("cs_charm", &[485]),
+    // Fire Gauntlet
+    ("fg_root", &[1343]),
+    ("fg_mech_glove", &[936]),
+    ("fg_power_glove", &[897]),
+    ("fg_titan", &[536]),
+    ("fg_feral", &[211]),
+    ("fg_avenger", &[935]),
+    ("fg_emblem", &[489, 490, 491, 2998]),
+    ("fg_souls", &[547, 548, 549]),
+    ("fg_magma", &[1322]),
+    // Recon Scope
+    ("rs_root", &[4005]),
+    ("rs_sniper", &[1858]),
+    ("rs_rifle", &[1300]),
+    ("rs_destroyer", &[1301]),
+    ("rs_avenger", &[935]),
+    ("rs_golem_eye", &[1248]),
+    ("rs_putrid", &[3015]),
+    // Drill Containment Unit
+    ("dcu_root", &[2768]),
+    ("dcu_luminite", &[3467]),
+    ("dcu_chloro", &[1006]),
+    ("dcu_shroom", &[1552]),
+    ("dcu_spectre", &[3261]),
+    ("dcu_hellstone", &[175]),
+    ("dcu_meteor", &[117]),
+];
+
+pub fn compute_auto_craft_matches(
+    player_locations: &HashMap<String, Vec<String>>,
+    chest_locations: &HashMap<String, Vec<String>>,
+) -> HashMap<String, Value> {
+    let mut matches = HashMap::new();
+    for &(node_id, item_ids) in CRAFT_NODE_ITEM_IDS {
+        if node_id == "z_mech_souls" || node_id == "fg_souls" {
+            let has_all_p = item_ids.iter().all(|i| player_locations.contains_key(&i.to_string()));
+            let has_all_both = item_ids
+                .iter()
+                .all(|i| player_locations.contains_key(&i.to_string()) || chest_locations.contains_key(&i.to_string()));
+            if has_all_p {
+                matches.insert(node_id.to_string(), json!({"source": "player", "where": "У персонажа"}));
+            } else if has_all_both {
+                matches.insert(node_id.to_string(), json!({"source": "chest", "where": "Персонаж / Сундуки"}));
+            }
+            continue;
+        }
+
+        let mut found: Option<(&str, String)> = None;
+        for &iid in item_ids {
+            let k = iid.to_string();
+            if let Some(locs) = player_locations.get(&k) {
+                let w = locs.iter().take(2).cloned().collect::<Vec<_>>().join(", ");
+                found = Some(("player", w));
+                break;
+            }
+        }
+        if found.is_none() {
+            for &iid in item_ids {
+                let k = iid.to_string();
+                if let Some(locs) = chest_locations.get(&k) {
+                    if let Some(first) = locs.first() {
+                        found = Some(("chest", first.clone()));
+                        break;
+                    }
+                }
+            }
+        }
+        if let Some((src, wh)) = found {
+            matches.insert(node_id.to_string(), json!({"source": src, "where": wh}));
+        }
+    }
+    matches
+}
