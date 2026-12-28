@@ -2284,12 +2284,28 @@ window.App = (() => {
   function setupSidebar144Hz() {
     const sb = document.getElementById("sidebar");
     const body = document.getElementById("appBody");
-    if (!sb || !body) return;
+    const content = document.getElementById("mainContent");
+    if (!sb || !body || !content) return;
     let leaveTimer = 0;
+
+    const syncSqueezeRatio = () => {
+      const w = content.offsetWidth;
+      if (w <= 0) return;
+      const shift = parseFloat(getComputedStyle(body).getPropertyValue("--sb-shift")) || 180;
+      const ratio = Math.max(0.55, Math.min(0.98, (w - shift) / w));
+      body.style.setProperty("--content-squeeze", ratio.toFixed(6));
+    };
+
+    syncSqueezeRatio();
+    window.addEventListener("resize", syncSqueezeRatio);
+    if (window.ResizeObserver) {
+      new ResizeObserver(syncSqueezeRatio).observe(body);
+    }
 
     const expand = () => {
       if (leaveTimer) { clearTimeout(leaveTimer); leaveTimer = 0; }
       if (!sb.classList.contains("is-expanded")) {
+        syncSqueezeRatio();
         sb.classList.add("is-expanded");
         body.classList.add("sidebar-expanded");
       }

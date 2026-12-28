@@ -629,7 +629,7 @@ body.is-desktop .win-resize-grip {
   transition: opacity 0.22s var(--ease-spring) 40ms, transform 0.26s var(--ease-spring) 40ms;
 }
 
-/* Main Content Area (144Hz GPU-only depth shift — ZERO layout reflow!) */
+/* Main Content Area (144Hz GPU-only exact squeeze — ZERO overlap, ZERO layout reflow!) */
 .content {
   position: relative;
   flex: 1;
@@ -640,13 +640,12 @@ body.is-desktop .win-resize-grip {
   padding-right: 4px;
   contain: layout style;
   transform-origin: right center;
-  transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
-  transition: transform 0.26s var(--ease-spring), opacity 0.22s ease;
+  transform: scale3d(1, 1, 1);
+  transition: transform 0.26s var(--ease-spring);
   will-change: transform;
 }
 .app-body.sidebar-expanded .content {
-  transform: translate3d(26px, 0, 0) scale3d(0.986, 0.986, 1);
-  opacity: 0.86;
+  transform: scale3d(var(--content-squeeze, 0.85), 1, 1);
 }
 
 .tab-view {
