@@ -1,3 +1,4 @@
+use once_cell::sync::Lazy;
 use serde::Serialize;
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use serde_json::{json, Value};
@@ -5,9 +6,13 @@ use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::time::UNIX_EPOCH;
 use winreg::enums::HKEY_CURRENT_USER;
 use winreg::RegKey;
+
+static WORLD_PARSE_CACHE: Lazy<Mutex<HashMap<String, (i64, u64, Value)>>> =
+    Lazy::new(|| Mutex::new(HashMap::new()));
 
 use crate::search_engine::SEARCH_ENGINE;
 
@@ -293,6 +298,27 @@ pub fn parse_world_file(path: &Path) -> Result<Value, String> {
     if !path.is_file() {
         return Err(format!("Файл мира не найден: {}", path.display()));
     }
+    let mtime = file_mtime_sec(path);
+    let size = fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+    let cache_key = canonical_string(path).to_lowercase();
+    if let Ok(guard) = WORLD_PARSE_CACHE.lock() {
+        if let Some((cm, cs, val)) = guard.get(&cache_key) {
+            if *cm == mtime && *cs == size {
+                return Ok(val.clone());
+            }
+        }
+    }
+    let res = parse_world_file_uncached(path)?;
+    if let Ok(mut guard) = WORLD_PARSE_CACHE.lock() {
+        if guard.len() > 64 {
+            guard.clear();
+        }
+        guard.insert(cache_key, (mtime, size, res.clone()));
+    }
+    Ok(res)
+}
+
+fn parse_world_file_uncached(path: &Path) -> Result<Value, String> {
     let mut f = File::open(path).map_err(|e| format!("Ошибка чтения .wld: {}", e))?;
     let mut head_bytes = vec![0u8; 262_144];
     let nread = f.read(&mut head_bytes).map_err(|e| format!("Ошибка чтения .wld: {}", e))?;

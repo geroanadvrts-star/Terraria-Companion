@@ -1206,6 +1206,228 @@ window.SmartSuite = (() => {
     }
   }
 
+  /* =========================================================
+     5. COMPLETE ACHIEVEMENTS TRACKER (ALL 1.4.5+ ACHIEVEMENTS)
+     ========================================================= */
+  let achFilter = "all"; // "all" | "1.4.5" | "slayer" | "collector" | "explorer" | "challenger"
+  let achSearch = "";
+  let achOnlyMissing = false;
+
+  function evalAutoAchievement(ach, ctx) {
+    const a = ach.auto;
+    if (!a) return false;
+    const { defeated, events, meta, pMeta, ownedById, eq } = ctx;
+    switch (a.type) {
+      case "boss":
+        return defeated.has(a.boss);
+      case "boss_in_seed":
+        return defeated.has(a.boss) && Array.isArray(meta.specialSeeds) && meta.specialSeeds.some(s => String(s).toLowerCase().includes(a.seed.toLowerCase()));
+      case "event":
+        return events.has(a.event);
+      case "hardmode":
+        return !!(meta.hardMode || defeated.has("wall_of_flesh"));
+      case "allMechs":
+        return defeated.has("the_twins") && defeated.has("the_destroyer") && defeated.has("skeletron_prime");
+      case "allBosses":
+        return ["eye_of_cthulhu", "skeletron", "wall_of_flesh", "the_twins", "the_destroyer", "skeletron_prime", "plantera", "golem", "lunatic_cultist", "moon_lord"].every(b => defeated.has(b));
+      case "dd2Tier3":
+        return Array.isArray(meta.dd2Tiers) && meta.dd2Tiers.includes(3);
+      case "altar":
+        return Number(meta.altarCount || 0) > 0;
+      case "combatBooks":
+        return !!(meta.worldUpgrades && meta.worldUpgrades.combatBook1 && meta.worldUpgrades.combatBook2);
+      case "anySecretSeed":
+        return Array.isArray(meta.specialSeeds) && meta.specialSeeds.length > 0;
+      case "hp":
+        return Number(pMeta.statLifeMax || 0) >= a.min;
+      case "mp":
+        return Number(pMeta.statManaMax || 0) >= a.min;
+      case "hpMp":
+        return Number(pMeta.statLifeMax || 0) >= a.hp && Number(pMeta.statManaMax || 0) >= a.mp;
+      case "angler":
+        return Number(pMeta.anglerQuests || 0) >= a.min;
+      case "torchGod":
+        return !!(pMeta.upgrades && pMeta.upgrades.unlockedBiomeTorches);
+      case "shimmerAny": {
+        const u = pMeta.upgrades || {};
+        return !!(u.usedAegisCrystal || u.usedAegisFruit || u.usedArcaneCrystal || u.usedGalaxyPearl || u.usedGummyWorm || u.usedAmbrosia);
+      }
+      case "shimmerAll": {
+        const u = pMeta.upgrades || {};
+        return !!(u.usedAegisCrystal && u.usedAegisFruit && u.usedArcaneCrystal && u.usedGalaxyPearl && u.usedGummyWorm && u.usedAmbrosia);
+      }
+      case "fullArmor":
+        return ((eq.armor || []).filter(s => s && s.id > 0).length) >= 3;
+      case "hasWings":
+        return (eq.accessories || []).some(s => s && s.id > 0 && /крылья|wing|ховерборд|hoverboard|starboard|небесная доска|booster|ускоритель|mantle|мантия|jetpack|ранец/i.test(`${s.name || ""} ${s.en || ""}`));
+      case "hasHook":
+        return !!(eq.misc && eq.misc[4] && eq.misc[4].id > 0);
+      case "hasMount":
+        return !!(eq.misc && eq.misc[3] && eq.misc[3].id > 0);
+      case "itemAny":
+        return (a.ids || []).some(id => Number(ownedById[String(id)] || 0) > 0);
+      default:
+        return false;
+    }
+  }
+
+  function buildAchContext() {
+    const s = window.App.getState();
+    const world = window.App.getActiveWorld();
+    const ownSum = window.App.getOwnedSummary ? window.App.getOwnedSummary() : null;
+    return {
+      manualSet: new Set(s.completedAchievements || []),
+      defeated: new Set(world.defeatedBosses || []),
+      events: new Set(world.defeatedEvents || []),
+      meta: world.gameMeta || {},
+      pMeta: s.playerMeta || {},
+      eq: (s.playerMeta && s.playerMeta.equipped) || { armor: [], accessories: [], misc: [] },
+      ownedById: (ownSum && ownSum.byId) || (s.playerMeta && s.playerMeta.itemTotals) || {}
+    };
+  }
+
+  function getAchievementsSummary() {
+    const list = window.TERRARIA_ACHIEVEMENTS || [];
+    const ctx = buildAchContext();
+    let done = 0;
+    let autoCount = 0;
+    let new145Done = 0;
+    let new145Total = 0;
+    for (const a of list) {
+      const isAuto = evalAutoAchievement(a, ctx);
+      const isDone = isAuto || ctx.manualSet.has(a.id);
+      if (isAuto) autoCount++;
+      if (isDone) done++;
+      if (a.ver === "1.4.5") {
+        new145Total++;
+        if (isDone) new145Done++;
+      }
+    }
+    return {
+      done,
+      total: list.length,
+      pct: list.length ? Math.round((done / list.length) * 100) : 0,
+      autoCount,
+      new145Done,
+      new145Total
+    };
+  }
+
+  function renderAchievements(mount) {
+    if (!mount) return;
+    const list = window.TERRARIA_ACHIEVEMENTS || [];
+    const ctx = buildAchContext();
+    const sum = getAchievementsSummary();
+    const q = achSearch.trim().toLowerCase();
+
+    const catLabels = {
+      slayer: "Убийца",
+      collector: "Коллекционер",
+      explorer: "Исследователь",
+      challenger: "Испытания"
+    };
+
+    const enriched = list.map(a => {
+      const isAuto = evalAutoAchievement(a, ctx);
+      const isManual = ctx.manualSet.has(a.id);
+      return { ...a, isAuto, isManual, isDone: isAuto || isManual };
+    });
+
+    const filtered = enriched.filter(a => {
+      if (achFilter === "1.4.5" && a.ver !== "1.4.5") return false;
+      if (achFilter !== "all" && achFilter !== "1.4.5" && a.cat !== achFilter) return false;
+      if (achOnlyMissing && a.isDone) return false;
+      if (q) {
+        const hay = `${a.ru} ${a.en} ${a.desc} ${a.how}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    mount.innerHTML = `
+      <div class="glass-card ach-hero">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:10px;">
+          <div>
+            <h3 style="margin:0;font-size:20px;color:#fff;">🏆 Трекер всех достижений Terraria 1.4.5+</h3>
+            <div style="font-size:12.5px;color:var(--text-dim);margin-top:3px;">
+              Выполнено: <strong class="num" style="color:var(--accent);">${sum.done} / ${sum.total} (${sum.pct}%)</strong>
+              • Авто из .wld/.plr: <strong class="num" style="color:#fff;">${sum.autoCount}</strong>
+              • ✨ Новые 1.4.5: <strong class="num" style="color:#c084fc;">${sum.new145Done} / ${sum.new145Total}</strong>
+            </div>
+          </div>
+          <div style="display:flex;gap:7px;flex-wrap:wrap;">
+            <button type="button" class="chip ${achOnlyMissing ? "active" : ""}" id="btnAchOnlyMissing" style="margin:0;">Только невыполненные</button>
+          </div>
+        </div>
+        <div class="progress-bar" style="height:8px;"><div class="progress-fill" style="width:${sum.pct}%"></div></div>
+      </div>
+
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:12px 0;">
+        <div class="chip-row" style="margin:0;">
+          <button type="button" class="chip ${achFilter === "all" ? "active" : ""}" data-ach-f="all">Все (${sum.total})</button>
+          <button type="button" class="chip ${achFilter === "1.4.5" ? "active" : ""}" data-ach-f="1.4.5" style="border-color:rgba(192,132,252,0.5);">✨ Новые 1.4.5 (${sum.new145Total})</button>
+          <button type="button" class="chip ${achFilter === "slayer" ? "active" : ""}" data-ach-f="slayer">⚔️ Убийца</button>
+          <button type="button" class="chip ${achFilter === "collector" ? "active" : ""}" data-ach-f="collector">🏆 Коллекционер</button>
+          <button type="button" class="chip ${achFilter === "explorer" ? "active" : ""}" data-ach-f="explorer">🧭 Исследователь</button>
+          <button type="button" class="chip ${achFilter === "challenger" ? "active" : ""}" data-ach-f="challenger">⚡ Испытания</button>
+        </div>
+        <input id="achSearchInp" class="form-input" style="max-width:300px;" placeholder="Поиск ачивки (RU / EN)..." value="${esc(achSearch)}" />
+      </div>
+
+      <div class="ach-grid">
+        ${filtered.length ? filtered.map(a => `
+          <article class="card ach-card ${a.isDone ? "is-done" : ""} ${a.ver === "1.4.5" ? "is-145" : ""}">
+            <div class="ach-card-top">
+              <button type="button" class="ach-check ${a.isDone ? "checked" : ""}" data-ach-toggle="${esc(a.id)}" title="${a.isAuto ? "Засчитано автоматически из .wld/.plr (клик — отметить вручную)" : "Отметить выполненным"}">
+                ${a.isDone ? window.Icons.svg("check") : ""}
+              </button>
+              <div class="item-mini-slot" style="width:36px;height:36px;">${window.Icons.titleSprite(a.wiki, 28, true)}</div>
+              <div style="min-width:0;flex:1;">
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  <strong class="ach-title">${esc(a.ru)}</strong>
+                  ${a.ver === "1.4.5" ? `<span class="tag tag-purple" style="font-size:10px;padding:1px 6px;">✨ 1.4.5</span>` : ""}
+                  ${a.isAuto ? `<span class="tag tag-accent" style="font-size:10px;padding:1px 6px;">Авто ✓</span>` : ""}
+                </div>
+                <div class="ach-en">${esc(a.en)} • ${esc(catLabels[a.cat] || a.cat)}</div>
+              </div>
+              <button type="button" class="btn btn-sm btn-wiki" data-open-wiki="${esc(a.wiki)}" style="padding:4px 8px;font-size:11px;">Вики</button>
+            </div>
+            <div class="ach-desc">${esc(a.desc)}</div>
+            <div class="ach-how"><strong>Как получить:</strong> ${esc(a.how)}</div>
+          </article>
+        `).join("") : `<div class="card" style="grid-column:1/-1;text-align:center;color:var(--text-dim);padding:26px;">По этому фильтру достижений не найдено</div>`}
+      </div>
+    `;
+
+    mount.querySelectorAll("[data-ach-f]").forEach(btn => {
+      btn.addEventListener("click", () => { achFilter = btn.dataset.achF; renderAchievements(mount); });
+    });
+    const missBtn = mount.querySelector("#btnAchOnlyMissing");
+    if (missBtn) {
+      missBtn.addEventListener("click", () => { achOnlyMissing = !achOnlyMissing; renderAchievements(mount); });
+    }
+    const sInp = mount.querySelector("#achSearchInp");
+    if (sInp) {
+      sInp.addEventListener("input", () => {
+        achSearch = sInp.value;
+        const pos = sInp.selectionStart;
+        renderAchievements(mount);
+        const nxt = document.getElementById("achSearchInp");
+        if (nxt) { nxt.focus(); nxt.setSelectionRange(pos, pos); }
+      });
+    }
+    mount.querySelectorAll("[data-ach-toggle]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const aid = btn.dataset.achToggle;
+        const set = new Set((window.App.getState().completedAchievements) || []);
+        if (set.has(aid)) set.delete(aid);
+        else set.add(aid);
+        await window.App.saveStatePatch({ completedAchievements: Array.from(set) });
+        renderAchievements(mount);
+      });
+    });
+  }
+
   return {
     invalidateCaches,
     renderHomeDayStripHtml,
@@ -1213,6 +1435,8 @@ window.SmartSuite = (() => {
     renderBuildDoctor,
     renderLoadoutPlanner,
     renderWorldVillages,
-    getWorldDayInfo
+    getWorldDayInfo,
+    renderAchievements,
+    getAchievementsSummary
   };
 })();

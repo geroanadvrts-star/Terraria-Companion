@@ -144,7 +144,7 @@ impl AppServerState {
     pub fn get_active_session(&self, force: bool) -> Value {
         if !force {
             if let Some((ts, ref val)) = *self.session_cache.lock().unwrap() {
-                if ts.elapsed() < Duration::from_millis(2200) {
+                if ts.elapsed() < Duration::from_secs(6) {
                     return val.clone();
                 }
             }
@@ -447,11 +447,10 @@ impl AppServerState {
     }
 
     pub fn spawn_background_watcher(self: &Arc<Self>) {
-        // Fast 500ms watcher for pending Misc .plr edits (auto-reapplies right after Terraria Save & Exit overwrites .plr!)
+        // Adaptive watcher for pending Misc .plr edits: 2s idle when empty, 500ms fast when edits are queued!
         let app_reapply = Arc::clone(self);
         std::thread::spawn(move || {
             loop {
-                std::thread::sleep(Duration::from_millis(500));
                 let now = now_sec();
                 let maybe_target: Option<(String, u64)> = {
                     let mut q = app_reapply.pending_plr_edits.lock().unwrap();
@@ -464,8 +463,10 @@ impl AppServerState {
                     }
                 };
                 let Some((plr_path, expected_hash)) = maybe_target else {
+                    std::thread::sleep(Duration::from_millis(2000));
                     continue;
                 };
+                std::thread::sleep(Duration::from_millis(500));
                 let pp = Path::new(&plr_path);
                 let Some(cur_hash) = hash_file_bytes(pp) else {
                     continue;
@@ -531,9 +532,11 @@ impl AppServerState {
             let mut last_seen_worlds: HashMap<String, (i64, u64)> = HashMap::new();
             let mut last_seen_player: Option<(String, i64, u64)> = None;
             let mut last_seen_map: Option<(String, i64)> = None;
+            let mut tick_count: u64 = 0;
 
             loop {
-                std::thread::sleep(Duration::from_millis(1500));
+                std::thread::sleep(Duration::from_millis(2500));
+                tick_count = tick_count.wrapping_add(1);
                 let st = app_clone.state_store.get_state();
                 // 1. Watch linked .wld files
                 if let Some(worlds) = st["worlds"].as_object() {
@@ -602,7 +605,10 @@ impl AppServerState {
                     }
                 }
 
-                // 3. Watch active Terraria world via .map files
+                // 3. Watch active Terraria world via .map files (throttled to every 3rd tick ~7.5s)
+                if tick_count % 3 != 1 {
+                    continue;
+                }
                 let sess = app_clone.get_active_session(true);
                 if let Some(act) = sess.get("active").filter(|v| v.is_object()) {
                     if let Some(mpath) = act["path"].as_str() {
@@ -1460,7 +1466,7 @@ async fn api_misc_items(Query(params): Query<HashMap<String, String>>) -> Respon
     Json(json!({ "items": out })).into_response()
 }
 
-const APP_VERSION: &str = "2.5.0";
+const APP_VERSION: &str = "2.6.0";
 
 fn parse_semver_tuple(raw: &str) -> (u32, u32, u32) {
     let cleaned = raw

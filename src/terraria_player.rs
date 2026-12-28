@@ -1,11 +1,16 @@
 use aes::Aes128;
 use cbc::cipher::{block_padding::NoPadding, BlockDecryptMut, BlockEncryptMut, KeyIvInit};
+use once_cell::sync::Lazy;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
+
+static MAP_HEADER_CACHE: Lazy<Mutex<HashMap<String, (i64, Value)>>> =
+    Lazy::new(|| Mutex::new(HashMap::new()));
 
 use crate::search_engine::SEARCH_ENGINE;
 use crate::terraria_save::{
@@ -866,6 +871,14 @@ pub fn parse_map_header(path: &Path) -> Option<Value> {
     }
     let meta = fs::metadata(path).ok()?;
     let mtime = file_mtime_sec(path);
+    let cache_key = canonical_string(path).to_lowercase();
+    if let Ok(guard) = MAP_HEADER_CACHE.lock() {
+        if let Some((cm, val)) = guard.get(&cache_key) {
+            if *cm == mtime {
+                return Some(val.clone());
+            }
+        }
+    }
     let mut f = File::open(path).ok()?;
     let mut head = [0u8; 512];
     let n = f.read(&mut head).ok()?;
@@ -893,7 +906,7 @@ pub fn parse_map_header(path: &Path) -> Option<Value> {
     let tiles_y = if r.pos + 4 <= r.len() { r.read_i32().unwrap_or(0) } else { 0 };
     let tiles_x = if r.pos + 4 <= r.len() { r.read_i32().unwrap_or(0) } else { 0 };
 
-    Some(json!({
+    let res = json!({
         "path": canonical_string(path),
         "fileName": path.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(),
         "worldGuid": path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(),
@@ -904,7 +917,14 @@ pub fn parse_map_header(path: &Path) -> Option<Value> {
         "tilesY": tiles_y,
         "mtime": mtime,
         "size": meta.len(),
-    }))
+    });
+    if let Ok(mut guard) = MAP_HEADER_CACHE.lock() {
+        if guard.len() > 128 {
+            guard.clear();
+        }
+        guard.insert(cache_key, (mtime, res.clone()));
+    }
+    Some(res)
 }
 
 pub fn is_terraria_running() -> bool {

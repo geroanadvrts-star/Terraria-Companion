@@ -58,15 +58,24 @@ window.App = (() => {
   }
 
   let snowEnabled = true;
+  let ecoMode = false;
   let snowController = null;
   let hudMode = false;
   let windowOpacity = 1.0;
 
   function setSnowEnabled(on) {
     snowEnabled = !!on;
-    document.body.classList.toggle("snow-off", !snowEnabled);
+    document.body.classList.toggle("snow-off", !snowEnabled || ecoMode);
     try { localStorage.setItem("tc_snow", snowEnabled ? "1" : "0"); } catch (_) {}
-    if (snowController) snowController.setEnabled(snowEnabled);
+    if (snowController) snowController.setEnabled(snowEnabled && !ecoMode);
+  }
+
+  function setEcoMode(on) {
+    ecoMode = !!on;
+    document.body.classList.toggle("eco-mode", ecoMode);
+    document.body.classList.toggle("snow-off", !snowEnabled || ecoMode);
+    try { localStorage.setItem("tc_eco", ecoMode ? "1" : "0"); } catch (_) {}
+    if (snowController) snowController.setEnabled(snowEnabled && !ecoMode);
   }
 
   function applyAmbientTheme() {
@@ -738,6 +747,7 @@ window.App = (() => {
   }
 
   const TAB_ORDER = ["home", "bosses", "builds", "inventory", "wiki", "crafts", "npcs", "guides", "misc"];
+  const dirtyTabs = new Set();
   let tabLeaveTimer = 0;
   let navHistory = ["home"];
   let navIdx = 0;
@@ -762,8 +772,16 @@ window.App = (() => {
     });
 
     if (tabId === "home") window.ViewsModule.renderHome();
-    if (tabId === "inventory") window.ViewsModule.renderInventory();
-    if (tabId === "misc" && window.ViewsModule.renderMisc) window.ViewsModule.renderMisc();
+    else if (tabId === "inventory") window.ViewsModule.renderInventory();
+    else if (tabId === "misc" && window.ViewsModule.renderMisc) window.ViewsModule.renderMisc();
+    else if (dirtyTabs.has(tabId)) {
+      dirtyTabs.delete(tabId);
+      if (tabId === "bosses") window.ViewsModule.renderBosses();
+      else if (tabId === "builds") window.ViewsModule.renderBuilds();
+      else if (tabId === "crafts") window.ViewsModule.renderCrafts();
+      else if (tabId === "npcs") window.ViewsModule.renderNpcs();
+      else if (tabId === "guides") window.ViewsModule.renderGuides();
+    }
 
     if (!nextEl) return;
     if (prevTab === tabId && nextEl.classList.contains("active")) return;
@@ -876,6 +894,14 @@ window.App = (() => {
       </div>
 
       <div class="form-field">
+        <label>Энергосбережение (CPU / GPU)</label>
+        <div class="chip-row" style="margin:0;">
+          <button class="chip ${!ecoMode ? "active" : ""}" id="btnSettingsEcoOff">Плавный 144 Гц (авто-пауза в фоне)</button>
+          <button class="chip ${ecoMode ? "active" : ""}" id="btnSettingsEcoOn">⚡ Экономный (мин. GPU)</button>
+        </div>
+      </div>
+
+      <div class="form-field">
         <label>Атмосфера фона (подсветка мира)</label>
         <div class="chip-row" style="margin:0;">
           <button class="chip ${(s.ambientTheme || "auto") !== "neutral" ? "active" : ""}" id="btnSettingsAmbientAuto">Авто по миру</button>
@@ -907,7 +933,7 @@ window.App = (() => {
       <div class="form-field">
         <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
           <span>Версия приложения и обновления (GitHub)</span>
-          <span class="tag tag-accent num">v2.5.0-rust</span>
+          <span class="tag tag-accent num">v2.6.0-rust</span>
         </label>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
           <button class="btn btn-sm" id="btnSettingsCheckUpdate">🚀 Проверить обновления</button>
@@ -977,6 +1003,18 @@ window.App = (() => {
     document.getElementById("btnSettingsSnowOff").addEventListener("click", () => {
       setSnowEnabled(false);
       showSettingsModal();
+    });
+    document.getElementById("btnSettingsEcoOn").addEventListener("click", async () => {
+      setEcoMode(true);
+      await saveStatePatch({ ecoMode: true });
+      showSettingsModal();
+      toast("Экономный режим включён (минимальная нагрузка на GPU)");
+    });
+    document.getElementById("btnSettingsEcoOff").addEventListener("click", async () => {
+      setEcoMode(false);
+      await saveStatePatch({ ecoMode: false });
+      showSettingsModal();
+      toast("Плавный режим 144 Гц (с авто-паузой снега в фоне)");
     });
     document.getElementById("btnSettingsAmbientAuto").addEventListener("click", async () => {
       await saveStatePatch({ ambientTheme: "auto" });
@@ -1992,6 +2030,13 @@ window.App = (() => {
         tag: "НИПы",
         icoHtml: window.Icons.svg("user"),
         run: () => { if (window.ViewsModule.openNpcSubTab) window.ViewsModule.openNpcSubTab("villages"); switchTab("npcs"); }
+      },
+      {
+        title: "Трекер всех ачивок Terraria (включая 22 новых 1.4.5!)",
+        sub: "Авто-отметка из .wld/.plr + прогресс, фильтры и подсказки «Как получить»",
+        tag: "Ачивки",
+        icoHtml: window.Icons.titleSprite("Зенит", 22, true),
+        run: () => { window.ViewsModule.openGuideSubTab("achievements"); switchTab("guides"); }
       }
     ];
 
@@ -2156,10 +2201,13 @@ window.App = (() => {
     });
   }
 
-  /* ==================== LIVE SYNC POLLING ==================== */
+  /* ==================== LIVE SYNC POLLING (LOW-OVERHEAD) ==================== */
   function startCoopSync() {
-    setInterval(async () => {
+    let lastLiveSig = "";
+    const runSyncTick = async (force = false) => {
+      const liveActive = !!(liveServerStatus && liveServerStatus.running);
       if (document.hidden) return;
+      if (!force && !document.hasFocus() && !liveActive && !hudMode) return;
       try {
         const [freshResp, sessResp, liveResp] = await Promise.all([
           fetch("/api/state"),
@@ -2168,8 +2216,12 @@ window.App = (() => {
         ]);
         if (liveResp.ok) {
           liveServerStatus = await liveResp.json();
-          if (hudMode && window.ViewsModule && window.ViewsModule.renderHudOverlay) {
-            window.ViewsModule.renderHudOverlay();
+          const sig = `${liveServerStatus.running ? 1 : 0}|${(liveServerStatus.events || []).length}|${(liveServerStatus.players || []).length}`;
+          if (sig !== lastLiveSig) {
+            lastLiveSig = sig;
+            if (hudMode && window.ViewsModule && window.ViewsModule.renderHudOverlay) {
+              window.ViewsModule.renderHudOverlay();
+            }
           }
         }
         if (sessResp.ok) {
@@ -2202,20 +2254,32 @@ window.App = (() => {
           await refreshCraftMatches();
           updateChrome();
           if (worldChanged && window.ViewsModule.syncBuildStageToWorld) window.ViewsModule.syncBuildStageToWorld();
-          window.ViewsModule.renderHome();
-          window.ViewsModule.renderBosses();
-          window.ViewsModule.renderBuilds();
-          window.ViewsModule.renderCrafts();
-          window.ViewsModule.renderGuides();
-          if (activeTab === "inventory") window.ViewsModule.renderInventory();
-          if (playerChanged && window.ViewsModule.invalidatePlayerCache) window.ViewsModule.invalidatePlayerCache();
-          else if (activeTab === "misc" && window.ViewsModule.refreshMiscLive) window.ViewsModule.refreshMiscLive();
+          if ((worldChanged || playerChanged) && window.SmartSuite && window.SmartSuite.invalidateCaches) window.SmartSuite.invalidateCaches();
           if (worldChanged && window.ProTools && window.ProTools.invalidateWorldScan) window.ProTools.invalidateWorldScan();
-          window.WikiModule.refreshBookmarksUI();
-          if (window.WikiModule.refreshCurrentArticle) window.WikiModule.refreshCurrentArticle();
+          if (playerChanged && window.ViewsModule.invalidatePlayerCache) window.ViewsModule.invalidatePlayerCache();
+
+          // Mark inactive tabs dirty so they render lazily when visited, and render ONLY the active tab now
+          for (const tid of ["bosses", "builds", "crafts", "npcs", "guides"]) {
+            if (tid !== activeTab) dirtyTabs.add(tid);
+          }
+          if (activeTab === "home") window.ViewsModule.renderHome();
+          else if (activeTab === "bosses") window.ViewsModule.renderBosses();
+          else if (activeTab === "builds") window.ViewsModule.renderBuilds();
+          else if (activeTab === "crafts") window.ViewsModule.renderCrafts();
+          else if (activeTab === "guides") window.ViewsModule.renderGuides();
+          else if (activeTab === "npcs") window.ViewsModule.renderNpcs();
+          else if (activeTab === "inventory") window.ViewsModule.renderInventory();
+          else if (activeTab === "misc" && window.ViewsModule.refreshMiscLive) window.ViewsModule.refreshMiscLive();
+          else if (activeTab === "wiki") {
+            window.WikiModule.refreshBookmarksUI();
+            if (window.WikiModule.refreshCurrentArticle) window.WikiModule.refreshCurrentArticle();
+          }
+          if (hudMode && window.ViewsModule.renderHudOverlay) window.ViewsModule.renderHudOverlay();
         }
       } catch (_) {}
-    }, 1800);
+    };
+    setInterval(() => runSyncTick(false), 3500);
+    window.addEventListener("focus", () => runSyncTick(true), { passive: true });
   }
 
   /* ==================== 144HZ LIQUID GLASS MOTION ==================== */
@@ -2350,6 +2414,7 @@ window.App = (() => {
     };
 
     document.addEventListener("pointermove", (e) => {
+      if (ecoMode) return;
       const card = e.target && e.target.closest ? e.target.closest(GLARE_SEL) : null;
       pendingX = e.clientX;
       pendingY = e.clientY;
@@ -2455,8 +2520,9 @@ window.App = (() => {
     ];
 
     let w = 0, h = 0, dpr = 1;
-    const COUNT = 96;
+    const COUNT = 60;
     const flakes = [];
+    let enabledFlag = true;
     let running = false;
     let rafId = 0;
     let lastTs = 0;
@@ -2466,6 +2532,7 @@ window.App = (() => {
     let lastMouseX = null;
 
     document.addEventListener("pointermove", (e) => {
+      if (!running) return;
       if (lastMouseX !== null) {
         const dx = e.clientX - lastMouseX;
         windTarget = Math.max(-75, Math.min(75, windTarget + dx * 0.45));
@@ -2489,7 +2556,8 @@ window.App = (() => {
     };
 
     const resize = () => {
-      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      // Soft radial snow renders identically at DPR=1.0 while cutting GPU fill-rate by 2.25x!
+      dpr = 1;
       w = window.innerWidth;
       h = window.innerHeight;
       canvas.width = Math.round(w * dpr);
@@ -2497,7 +2565,7 @@ window.App = (() => {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       if (!flakes.length) {
         for (let i = 0; i < COUNT; i++) {
-          const layer = i < 46 ? 0 : (i < 76 ? 1 : 2);
+          const layer = i < 28 ? 0 : (i < 48 ? 1 : 2);
           const f = { layer };
           resetFlake(f, true);
           flakes.push(f);
@@ -2505,11 +2573,25 @@ window.App = (() => {
       }
     };
 
+    const pauseRaf = () => {
+      running = false;
+      if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+    };
+
+    const resumeRafIfNeeded = () => {
+      if (!enabledFlag || document.hidden || (!document.hasFocus() && !hudMode)) {
+        pauseRaf();
+        return;
+      }
+      if (running) return;
+      running = true;
+      lastTs = 0;
+      if (!rafId) rafId = requestAnimationFrame(tick);
+    };
+
     const tick = (ts) => {
-      if (!running) { rafId = 0; return; }
-      if (document.hidden) {
-        lastTs = ts;
-        rafId = requestAnimationFrame(tick);
+      if (!running || document.hidden) {
+        pauseRaf();
         return;
       }
       const dt = lastTs ? Math.min((ts - lastTs) * 0.001, 0.05) : 0.007;
@@ -2540,17 +2622,21 @@ window.App = (() => {
     };
 
     const start = () => {
-      if (running) return;
-      running = true;
-      lastTs = 0;
-      if (!rafId) rafId = requestAnimationFrame(tick);
+      enabledFlag = true;
+      resumeRafIfNeeded();
     };
 
     const stop = () => {
-      running = false;
-      if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+      enabledFlag = false;
+      pauseRaf();
       ctx.clearRect(0, 0, w, h);
     };
+
+    document.addEventListener("visibilitychange", resumeRafIfNeeded);
+    window.addEventListener("focus", resumeRafIfNeeded, { passive: true });
+    window.addEventListener("blur", () => {
+      if (!hudMode) pauseRaf();
+    }, { passive: true });
 
     const makeFrostCorner = (w, h, side, seed) => {
       const c = document.createElement("canvas");
@@ -2813,7 +2899,12 @@ window.App = (() => {
     setupLiquidMotion();
     snowController = setupSnowfall();
     let savedSnow = true;
-    try { savedSnow = localStorage.getItem("tc_snow") !== "0"; } catch (_) {}
+    let savedEco = !!getState().ecoMode;
+    try {
+      savedSnow = localStorage.getItem("tc_snow") !== "0";
+      if (localStorage.getItem("tc_eco") === "1") savedEco = true;
+    } catch (_) {}
+    setEcoMode(savedEco);
     setSnowEnabled(savedSnow);
     startCoopSync();
 

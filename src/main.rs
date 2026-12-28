@@ -302,6 +302,8 @@ fn main() {
     let data_dir = resolve_data_dir();
 
     let rt = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .max_blocking_threads(4)
         .enable_all()
         .build()
         .expect("tokio runtime");

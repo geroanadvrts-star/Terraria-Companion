@@ -211,6 +211,18 @@ impl StateStore {
             if let Some(arr) = p.get("customLoadouts").and_then(|v| v.as_array()) {
                 st["customLoadouts"] = Value::Array(arr.iter().take(24).cloned().collect());
             }
+            if let Some(eco) = p.get("ecoMode").and_then(|v| v.as_bool()) {
+                st["ecoMode"] = json!(eco);
+            }
+            if let Some(arr) = p.get("completedAchievements").and_then(|v| v.as_array()) {
+                let cleaned: Vec<String> = arr
+                    .iter()
+                    .filter_map(|x| x.as_str().map(|s| s.trim().to_string()))
+                    .filter(|s| !s.is_empty())
+                    .take(200)
+                    .collect();
+                st["completedAchievements"] = json!(cleaned);
+            }
             if let Some(tsp) = p.get("tshockPath") {
                 if tsp.is_null() {
                     st["tshockPath"] = Value::Null;
