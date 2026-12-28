@@ -11,6 +11,7 @@ window.ViewsModule = (() => {
   let craftRecipeLoading = false;
   let craftRecipeError = "";
   let craftRecipeData = null;
+  let activeBuildMode = "builds";
   let activeBuildClass = "melee";
   let activeBuildStage = "pre_boss";
   let lastBuildTrackPct = 0;
@@ -1659,6 +1660,34 @@ window.ViewsModule = (() => {
     const build = stage.builds[cls.id];
     const recommendedStageId = detectStageFromWorld();
 
+    if (activeBuildMode === "academy") {
+      el.innerHTML = `
+        <div class="page-header">
+          <div>
+            <h2 class="page-title">Школа классов и подклассов (1.4.5+)</h2>
+            <p class="page-subtitle">Подробные туториалы по 4 классам, 14 стилям игры, шпаргалкам и тест-подборщик</p>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <div class="chip-row" style="margin:0;">
+              <button type="button" class="chip" data-build-mode="builds">Сборки по этапам</button>
+              <button type="button" class="chip active" data-build-mode="academy">🎓 Туториалы и подклассы</button>
+            </div>
+          </div>
+        </div>
+        <div id="classAcademyMount"></div>
+      `;
+      el.querySelectorAll("[data-build-mode]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          activeBuildMode = btn.dataset.buildMode;
+          renderBuilds();
+        });
+      });
+      if (window.ClassAcademy && window.ClassAcademy.renderAcademy) {
+        window.ClassAcademy.renderAcademy(el.querySelector("#classAcademyMount"));
+      }
+      return;
+    }
+
     const shortStageLabels = {
       pre_boss: "Старт",
       pre_skeletron: "До Скелетрона",
@@ -1683,7 +1712,12 @@ window.ViewsModule = (() => {
           <p class="page-subtitle">${esc(stage.name)} • клик по предмету открывает Terraria Wiki</p>
         </div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <div class="chip-row" style="margin:0;">
+            <button type="button" class="chip active" data-build-mode="builds">Сборки по этапам</button>
+            <button type="button" class="chip" data-build-mode="academy">🎓 Туториалы и подклассы</button>
+          </div>
           <button class="btn btn-sm btn-primary" id="btnAutoStage">${window.Icons.svg("sparkle")} Под мой этап</button>
+          <button class="btn btn-sm" id="btnHowToPlayClass" title="Открыть подробный туториал и подклассы для «${esc(cls.name)}»">🎓 Как играть?</button>
           <span class="tag tag-gold">Перековка: ${esc(cls.reforge)}</span>
         </div>
       </div>
@@ -1822,6 +1856,25 @@ window.ViewsModule = (() => {
       requestAnimationFrame(() => { fillEl.style.width = `${trackFillPct}%`; });
     }
 
+    el.querySelectorAll("[data-build-mode]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        activeBuildMode = btn.dataset.buildMode;
+        if (activeBuildMode === "academy" && window.ClassAcademy && window.ClassAcademy.setAcademySection) {
+          window.ClassAcademy.setAcademySection(activeBuildClass);
+        }
+        renderBuilds();
+      });
+    });
+    const howPlayBtn = el.querySelector("#btnHowToPlayClass");
+    if (howPlayBtn) {
+      howPlayBtn.addEventListener("click", () => {
+        activeBuildMode = "academy";
+        if (window.ClassAcademy && window.ClassAcademy.setAcademySection) {
+          window.ClassAcademy.setAcademySection(activeBuildClass);
+        }
+        renderBuilds();
+      });
+    }
     el.querySelectorAll("[data-build-class]").forEach(btn => {
       btn.addEventListener("click", () => { activeBuildClass = btn.dataset.buildClass; renderBuilds(); });
     });
@@ -2548,6 +2601,12 @@ window.ViewsModule = (() => {
       bodyHtml = `<div id="proArenasMount"></div>`;
     } else if (activeGuideSubTab === "drops") {
       bodyHtml = `<div id="proDropsMount"></div>`;
+    } else if (activeGuideSubTab === "mobility") {
+      bodyHtml = `<div id="acadMobilityMount"></div>`;
+    } else if (activeGuideSubTab === "seeds") {
+      bodyHtml = `<div id="acadSeedsMount"></div>`;
+    } else if (activeGuideSubTab === "farms") {
+      bodyHtml = `<div id="acadFarmsMount"></div>`;
     } else {
       bodyHtml = `
         <div class="guide-grid">
@@ -2579,6 +2638,9 @@ window.ViewsModule = (() => {
         <button class="chip ${activeGuideSubTab === "dps" ? "active" : ""}" data-guide-tab="dps">Калькулятор DPS</button>
         <button class="chip ${activeGuideSubTab === "arenas" ? "active" : ""}" data-guide-tab="arenas">Арены</button>
         <button class="chip ${activeGuideSubTab === "drops" ? "active" : ""}" data-guide-tab="drops">Охота за дропом</button>
+        <button class="chip ${activeGuideSubTab === "mobility" ? "active" : ""}" data-guide-tab="mobility">Крылья и маунты</button>
+        <button class="chip ${activeGuideSubTab === "seeds" ? "active" : ""}" data-guide-tab="seeds">Секретные сиды</button>
+        <button class="chip ${activeGuideSubTab === "farms" ? "active" : ""}" data-guide-tab="farms">АФК-фермы</button>
         <button class="chip ${activeGuideSubTab === "hardmode" ? "active" : ""}" data-guide-tab="hardmode">К Хардмоду</button>
         <button class="chip ${activeGuideSubTab === "defense" ? "active" : ""}" data-guide-tab="defense">Калькулятор защиты</button>
         <button class="chip ${activeGuideSubTab === "shimmer" ? "active" : ""}" data-guide-tab="shimmer">Мерцание</button>
@@ -2591,6 +2653,9 @@ window.ViewsModule = (() => {
     if (activeGuideSubTab === "dps" && window.ProTools) window.ProTools.renderDpsCalc(el.querySelector("#proDpsMount"));
     if (activeGuideSubTab === "arenas" && window.ProTools) window.ProTools.renderArenaBuilder(el.querySelector("#proArenasMount"));
     if (activeGuideSubTab === "drops" && window.ProTools) window.ProTools.renderDropHunter(el.querySelector("#proDropsMount"));
+    if (activeGuideSubTab === "mobility" && window.ClassAcademy) window.ClassAcademy.renderMobility(el.querySelector("#acadMobilityMount"));
+    if (activeGuideSubTab === "seeds" && window.ClassAcademy) window.ClassAcademy.renderSecretSeeds(el.querySelector("#acadSeedsMount"));
+    if (activeGuideSubTab === "farms" && window.ClassAcademy) window.ClassAcademy.renderAfkFarms(el.querySelector("#acadFarmsMount"));
 
     el.querySelectorAll("[data-guide-tab]").forEach(btn => {
       btn.addEventListener("click", () => { activeGuideSubTab = btn.dataset.guideTab; renderGuides(); });
@@ -3645,7 +3710,20 @@ window.ViewsModule = (() => {
     openGuideSubTab(sub) { activeGuideSubTab = sub; renderGuides(); },
     openCraftSubTab(sub) { craftSubTab = sub; renderCrafts(); },
     openMiscSubTab(sub) { activeMiscSubTab = sub; renderMisc(true); },
-    openRecommendedBuild() { activeBuildStage = detectStageFromWorld(); renderBuilds(); },
+    openRecommendedBuild() { activeBuildMode = "builds"; activeBuildStage = detectStageFromWorld(); renderBuilds(); },
+    openBuildForClass(clsId) {
+      activeBuildMode = "builds";
+      if (clsId) activeBuildClass = clsId;
+      activeBuildStage = detectStageFromWorld();
+      renderBuilds();
+    },
+    openClassAcademy(section) {
+      activeBuildMode = "academy";
+      if (section && window.ClassAcademy && window.ClassAcademy.setAcademySection) {
+        window.ClassAcademy.setAcademySection(section);
+      }
+      renderBuilds();
+    },
     isMiscSubOpen() { return !!activeMiscSubTab; },
     resetMiscHub() { activeMiscSubTab = null; renderMisc(false); },
     refreshMiscLive() { refreshMiscPlrData(); }

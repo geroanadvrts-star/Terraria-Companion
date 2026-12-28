@@ -1887,6 +1887,48 @@ window.App = (() => {
         tag: "Отчёт",
         icoHtml: window.Icons.itemSprite(262, "Gold Crown", 22, true),
         run: () => { if (window.ViewsModule.openMiscSubTab) window.ViewsModule.openMiscSubTab("recap"); switchTab("misc"); }
+      },
+      {
+        title: "Школа классов и 14 подклассов (1.4.5+)",
+        sub: "Подробные туториалы: Воин, Стрелок, Маг, Призыватель, Гибриды, топ-5 ошибок",
+        tag: "Туториал",
+        icoHtml: window.Icons.svg("shieldSword"),
+        run: () => { if (window.ViewsModule.openClassAcademy) window.ViewsModule.openClassAcademy("melee"); switchTab("builds"); }
+      },
+      {
+        title: "Тест: какой класс и подкласс Terraria мне подойдёт?",
+        sub: "5 вопросов (15 секунд) → точная рекомендация стиля игры и переход в сборку",
+        tag: "Квиз",
+        icoHtml: window.Icons.svg("sparkle"),
+        run: () => { if (window.ViewsModule.openClassAcademy) window.ViewsModule.openClassAcademy("quiz"); switchTab("builds"); }
+      },
+      {
+        title: "Профи-шпаргалки: Пули/Стрелы, Whip-Stacking и Болезнь маны",
+        sub: "Матрица боеприпасов по боссам, цепочки хлыстов и механика I-frames",
+        tag: "Шпаргалка",
+        icoHtml: window.Icons.titleSprite("Калейдоскоп", 22, true),
+        run: () => { if (window.ViewsModule.openClassAcademy) window.ViewsModule.openClassAcademy("sheets"); switchTab("builds"); }
+      },
+      {
+        title: "Сравнительная таблица Крыльев, Крюков и Маунтов (1.4.5+)",
+        sub: "Сортировка по высоте, скорости, парению + подсветка уже найденных в .plr",
+        tag: "Справочник",
+        icoHtml: window.Icons.titleSprite("Небесная доска", 22, true),
+        run: () => { window.ViewsModule.openGuideSubTab("mobility"); switchTab("guides"); }
+      },
+      {
+        title: "Секретные сиды Terraria 1.4.5 (Zenith, Skyblock, Drunk...)",
+        sub: "Все 9 официальных сидов, копирование в 1 клик, Мехдуза и эксклюзивный лут",
+        tag: "Сиды",
+        icoHtml: window.Icons.svg("globe"),
+        run: () => { window.ViewsModule.openGuideSubTab("seeds"); switchTab("guides"); }
+      },
+      {
+        title: "Гайд по 4 главным АФК-фермам (168×94, Травы, Хлорофит, Платина)",
+        sub: "Точные размеры в блоках, SVG-схемы и автопроверка материалов по .plr",
+        tag: "Фермы",
+        icoHtml: window.Icons.titleSprite("Хлорофитовая руда", 22, true),
+        run: () => { window.ViewsModule.openGuideSubTab("farms"); switchTab("guides"); }
       }
     ];
 
@@ -2114,7 +2156,7 @@ window.App = (() => {
   function setupLiquidMotion() {
     if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
-    const GLARE_SEL = ".world-banner-card, .home-panel, .wiki-hero-card, .wiki-obtain-card, .build-box, .picked-craft-row, .drop-card, .build-item-btn, .boss-row, .craft-selector-card, .class-tab, .wiki-result-card, .misc-hub-tile";
+    const GLARE_SEL = ".world-banner-card, .home-panel, .wiki-hero-card, .wiki-obtain-card, .build-box, .picked-craft-row, .drop-card, .build-item-btn, .boss-row, .craft-selector-card, .class-tab, .wiki-result-card, .misc-hub-tile, .acad-sub-card, .acad-seed-card, .acad-quiz-opt";
     const TILT_SEL = ".world-banner-card, .home-panel, .wiki-hero-card, .wiki-obtain-card, .build-box, .class-tab, .drop-card, .picked-craft-row, .misc-hub-tile";
     const RIPPLE_SEL = ".btn, .glass-circle-btn, .icon-btn, .gnav-circle, .chip";
     const SPARKLE_SEL = ".boss-row-check, .tree-item-left, #btnHomeBossDone, #btnToggleBossDefeat, .btn-connect, .stage-node";
