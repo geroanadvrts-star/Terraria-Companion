@@ -69,6 +69,16 @@ window.ProTools = (() => {
     [226, 238, 252]   // 16 cloud / island
   ];
 
+  function invalidateWorldScan() {
+    scanData = null;
+    scanError = "";
+    scanSelectedPin = null;
+    const mount = document.getElementById("proScannerMount");
+    if (mount && document.getElementById("view-misc")?.classList.contains("active")) {
+      loadWorldScan(false);
+    }
+  }
+
   /* =========================================================
      1 & 2. WORLD SCANNER + 100% INFECTION TRACKER
      ========================================================= */
@@ -1099,9 +1109,11 @@ window.ProTools = (() => {
     }
     const saveKills = async (id, nextVal) => {
       const w = window.App.getActiveWorld();
-      const next = { ...(w.dropHuntKills || {}), [id]: Math.max(0, nextVal) };
-      await window.App.saveStatePatch({ world: { id: w.id, dropHuntKills: next } });
+      const clamped = Math.max(0, nextVal);
+      if (!w.dropHuntKills) w.dropHuntKills = {};
+      w.dropHuntKills[id] = clamped;
       renderDropHunter(mountEl);
+      await window.App.saveStatePatch({ world: { id: w.id, dropHuntKills: { ...w.dropHuntKills } } });
     };
     mountEl.querySelectorAll("[data-hunt-add]").forEach(btn => {
       btn.addEventListener("click", () => {
@@ -1117,6 +1129,7 @@ window.ProTools = (() => {
 
   return {
     renderWorldScanner,
+    invalidateWorldScan,
     renderRecapCard,
     renderCraftNow,
     evalCraftNowList,

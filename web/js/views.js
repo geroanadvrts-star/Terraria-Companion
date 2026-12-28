@@ -3601,6 +3601,18 @@ window.ViewsModule = (() => {
     }
   }
 
+  function invalidatePlayerCache() {
+    miscPlrData = null;
+    const miscView = document.getElementById("view-misc");
+    if (miscView && miscView.classList.contains("active")) {
+      refreshMiscPlrData();
+    }
+  }
+
+  function syncBuildStageToWorld() {
+    activeBuildStage = detectStageFromWorld();
+  }
+
   function renderAll() {
     ensureInventoryTooltip();
     renderHome();
@@ -3625,6 +3637,8 @@ window.ViewsModule = (() => {
     renderGuides,
     renderMisc,
     renderHudOverlay,
+    invalidatePlayerCache,
+    syncBuildStageToWorld,
     selectCraft(id) { activeCraftId = id; renderCrafts(); },
     selectBoss(id) { selectedBossId = `boss:${id}`; renderBosses(); },
     selectEvent(id) { selectedBossId = `event:${id}`; renderBosses(); },

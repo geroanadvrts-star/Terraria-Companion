@@ -199,6 +199,31 @@ window.App = (() => {
     if (btn) btn.addEventListener("click", showDetectedWorldsModal);
   }
 
+  async function refreshAfterSaveChange(opts = {}) {
+    const { worldChanged = false, playerChanged = false } = opts;
+    const w = getActiveWorld();
+    lastSyncStamp = w.updatedAt || 0;
+    if (w.lastSyncNotice && w.lastSyncNotice.id) lastNoticeId = w.lastSyncNotice.id;
+    if (worldChanged && window.ViewsModule && window.ViewsModule.syncBuildStageToWorld) {
+      window.ViewsModule.syncBuildStageToWorld();
+    }
+    await refreshCraftMatches();
+    updateChrome();
+    if (window.ViewsModule) {
+      window.ViewsModule.renderAll();
+      if (playerChanged && window.ViewsModule.invalidatePlayerCache) {
+        window.ViewsModule.invalidatePlayerCache();
+      }
+    }
+    if (worldChanged && window.ProTools && window.ProTools.invalidateWorldScan) {
+      window.ProTools.invalidateWorldScan();
+    }
+    if (window.WikiModule) {
+      if (window.WikiModule.refreshBookmarksUI) window.WikiModule.refreshBookmarksUI();
+      if (window.WikiModule.refreshCurrentArticle) window.WikiModule.refreshCurrentArticle();
+    }
+  }
+
   async function switchToDetectedWorld(entry) {
     if (!entry || !entry.worldName) return;
     try {
@@ -217,11 +242,7 @@ window.App = (() => {
       state = data;
       const w = getActiveWorld();
       const pName = state.playerMeta && state.playerMeta.name;
-      lastSyncStamp = w.updatedAt || 0;
-      if (w.lastSyncNotice && w.lastSyncNotice.id) lastNoticeId = w.lastSyncNotice.id;
-      await refreshCraftMatches();
-      updateChrome();
-      window.ViewsModule.renderAll();
+      await refreshAfterSaveChange({ worldChanged: true, playerChanged: !!entry.playerPath });
       toast(
         entry.isRemoteCoop
           ? `Мир друга «${w.name}»${pName ? ` • персонаж ${pName} привязан` : ""}`
@@ -821,9 +842,7 @@ window.App = (() => {
       const data = await resp.json();
       if (!resp.ok) throw new Error(data.error || "Ошибка");
       state = data;
-      await refreshCraftMatches();
-      updateChrome();
-      window.ViewsModule.renderAll();
+      await refreshAfterSaveChange({ playerChanged: true });
       toast("Персонаж обновлён из .plr");
     } catch (err) { toast("Ошибка: " + err.message); }
   }
@@ -932,8 +951,7 @@ window.App = (() => {
 
     document.getElementById("settingsWorldSelect").addEventListener("change", async (e) => {
       await saveStatePatch({ activeWorldId: e.target.value });
-      await refreshCraftMatches();
-      window.ViewsModule.renderAll();
+      await refreshAfterSaveChange({ worldChanged: true });
       toast(`Выбран мир «${getActiveWorld().name}»`);
     });
     document.getElementById("btnSettingsWorlds").addEventListener("click", showWorldsModal);
@@ -1132,9 +1150,7 @@ window.App = (() => {
         body: JSON.stringify({ name, difficulty, evil })
       });
       state = await resp.json();
-      await refreshCraftMatches();
-      updateChrome();
-      window.ViewsModule.renderAll();
+      await refreshAfterSaveChange({ worldChanged: true });
       closeModal();
       toast(`Профиль «${name}» создан`);
     });
@@ -1143,9 +1159,7 @@ window.App = (() => {
       btn.addEventListener("click", async () => {
         const resp = await fetch(`/api/worlds/${encodeURIComponent(btn.dataset.delWorld)}`, { method: "DELETE" });
         state = await resp.json();
-        await refreshCraftMatches();
-        updateChrome();
-        window.ViewsModule.renderAll();
+        await refreshAfterSaveChange({ worldChanged: true });
         showWorldsModal();
       });
     });
@@ -1163,16 +1177,9 @@ window.App = (() => {
       if (!resp.ok) throw new Error(data.error || "Ошибка");
       state = data;
       const w = getActiveWorld();
-      lastSyncStamp = w.updatedAt || 0;
-      if (w.lastSyncNotice && w.lastSyncNotice.id) {
-        lastNoticeId = w.lastSyncNotice.id;
-        toast(w.lastSyncNotice.message);
-      } else {
-        toast("Мир синхронизирован с Terraria");
-      }
-      await refreshCraftMatches();
-      updateChrome();
-      window.ViewsModule.renderAll();
+      const noticeMsg = (w.lastSyncNotice && w.lastSyncNotice.message) || "Мир синхронизирован с Terraria";
+      await refreshAfterSaveChange({ worldChanged: true });
+      toast(noticeMsg);
     } catch (err) { toast("Ошибка: " + err.message); }
   }
 
@@ -1253,43 +1260,45 @@ window.App = (() => {
         </div>
       `;
 
-      const doLinkWorld = async (savePath) => {
-        const resp = await fetch("/api/game/link", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ path: savePath, worldId: currentWorld.id, syncName: true })
-        });
-        const data = await resp.json();
-        if (!resp.ok) { toast("Ошибка: " + (data.error || "")); return; }
-        state = data;
-        const w = getActiveWorld();
-        lastSyncStamp = w.updatedAt || 0;
-        if (w.lastSyncNotice && w.lastSyncNotice.id) { lastNoticeId = w.lastSyncNotice.id; toast(w.lastSyncNotice.message); }
-        await refreshCraftMatches();
-        updateChrome();
-        window.ViewsModule.renderAll();
-        closeModal();
+      const doLinkWorld = async (savePath, btnEl = null) => {
+        if (btnEl) { btnEl.disabled = true; btnEl.textContent = "Привязка..."; }
+        try {
+          const resp = await fetch("/api/game/link", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ path: savePath, worldId: currentWorld.id, syncName: true })
+          });
+          const data = await resp.json();
+          if (!resp.ok) { toast("Ошибка: " + (data.error || "")); if (btnEl) { btnEl.disabled = false; btnEl.textContent = "Выбрать"; } return; }
+          state = data;
+          const w = getActiveWorld();
+          const msg = (w.lastSyncNotice && w.lastSyncNotice.message) || `Мир «${w.name}» привязан`;
+          closeModal();
+          await refreshAfterSaveChange({ worldChanged: true });
+          toast(msg);
+        } catch (err) {
+          toast("Ошибка: " + err.message);
+          if (btnEl) { btnEl.disabled = false; btnEl.textContent = "Выбрать"; }
+        }
       };
       body.querySelectorAll("[data-link-world]").forEach(btn => {
-        btn.addEventListener("click", () => { const it = found[Number(btn.dataset.linkWorld)]; if (it) doLinkWorld(it.path); });
+        btn.addEventListener("click", () => { const it = found[Number(btn.dataset.linkWorld)]; if (it) doLinkWorld(it.path, btn); });
       });
-      body.querySelector("#btnLinkCustomWld").addEventListener("click", () => {
+      body.querySelector("#btnLinkCustomWld").addEventListener("click", (e) => {
         const p = body.querySelector("#customWldPath").value.trim().replace(/^"|"$/g, "");
-        if (p) doLinkWorld(p);
+        if (p) doLinkWorld(p, e.currentTarget);
       });
       const jp = body.querySelector("#btnHubJumpPlayer");
       if (jp) jp.addEventListener("click", () => showSyncHubModal("player"));
       const jc = body.querySelector("#btnHubJumpCoop");
       if (jc) jc.addEventListener("click", showCoopModal);
       const sb = body.querySelector("#btnHubSyncWorld");
-      if (sb) sb.addEventListener("click", async () => { await syncLinkedWorldNow(); closeModal(); });
+      if (sb) sb.addEventListener("click", async () => { closeModal(); await syncLinkedWorldNow(); });
       const ub = body.querySelector("#btnHubUnlinkWorld");
       if (ub) ub.addEventListener("click", async () => {
         state = await (await fetch("/api/game/unlink", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ worldId: currentWorld.id }) })).json();
-        await refreshCraftMatches();
-        updateChrome();
-        window.ViewsModule.renderAll();
         closeModal();
+        await refreshAfterSaveChange({ worldChanged: true });
         toast("Мир отвязан");
       });
     } else if (tab === "player") {
@@ -1327,34 +1336,54 @@ window.App = (() => {
             </div>
           `;
         }).join("") || `<div class="tag">Персонажи .plr не найдены.</div>`}
+        <div class="form-field" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border);">
+          <label>Или укажите путь к .plr файлу вручную:</label>
+          <div style="display:flex;gap:8px;">
+            <input id="customPlrPath" class="form-input" placeholder="C:\\...\\Player.plr" />
+            <button class="btn btn-sm btn-primary" id="btnLinkCustomPlr">Привязать</button>
+          </div>
+        </div>
       `;
 
-      body.querySelectorAll("[data-link-plr]").forEach(btn => {
-        btn.addEventListener("click", async () => {
-          const item = found[Number(btn.dataset.linkPlr)];
-          if (!item) return;
+      const doLinkPlayer = async (plrPath, labelName = "", btnEl = null) => {
+        if (btnEl) { btnEl.disabled = true; btnEl.textContent = "Привязка..."; }
+        try {
           const resp = await fetch("/api/game/player/link", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ path: item.path })
+            body: JSON.stringify({ path: plrPath })
           });
           const data = await resp.json();
-          if (!resp.ok) { toast("Ошибка: " + (data.error || "")); return; }
+          if (!resp.ok) { toast("Ошибка: " + (data.error || "")); if (btnEl) { btnEl.disabled = false; btnEl.textContent = "Выбрать"; } return; }
           state = data;
-          await refreshCraftMatches();
-          updateChrome();
-          window.ViewsModule.renderAll();
+          const pName = (state.playerMeta && state.playerMeta.name) || labelName || "Персонаж";
           closeModal();
-          toast(`Персонаж «${item.name}» подключён`);
+          await refreshAfterSaveChange({ playerChanged: true });
+          toast(`Персонаж «${pName}» подключён`);
+        } catch (err) {
+          toast("Ошибка: " + err.message);
+          if (btnEl) { btnEl.disabled = false; btnEl.textContent = "Выбрать"; }
+        }
+      };
+
+      body.querySelectorAll("[data-link-plr]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const item = found[Number(btn.dataset.linkPlr)];
+          if (item) doLinkPlayer(item.path, item.name, btn);
         });
       });
+      const btnCustomPlr = body.querySelector("#btnLinkCustomPlr");
+      if (btnCustomPlr) {
+        btnCustomPlr.addEventListener("click", () => {
+          const p = body.querySelector("#customPlrPath").value.trim().replace(/^"|"$/g, "");
+          if (p) doLinkPlayer(p, "", btnCustomPlr);
+        });
+      }
       const ub = body.querySelector("#btnHubUnlinkPlr");
       if (ub) ub.addEventListener("click", async () => {
         state = await (await fetch("/api/game/player/unlink", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })).json();
-        await refreshCraftMatches();
-        updateChrome();
-        window.ViewsModule.renderAll();
         closeModal();
+        await refreshAfterSaveChange({ playerChanged: true });
         toast("Персонаж отвязан");
       });
     } else if (tab === "backup") {
@@ -2052,21 +2081,28 @@ window.App = (() => {
         const freshWorld = fresh.worlds[fresh.activeWorldId];
         const worldSwitched = state && fresh.activeWorldId !== state.activeWorldId;
         if (freshWorld && (worldSwitched || (freshWorld.updatedAt && freshWorld.updatedAt !== lastSyncStamp))) {
+          const prevPlrPath = state && state.linkedPlayerPath;
+          const prevSavePath = state && state.worlds && state.worlds[state.activeWorldId]?.linkedSavePath;
           state = fresh;
           lastSyncStamp = freshWorld.updatedAt;
           if (freshWorld.lastSyncNotice && freshWorld.lastSyncNotice.id !== lastNoticeId) {
             lastNoticeId = freshWorld.lastSyncNotice.id;
             toast(freshWorld.lastSyncNotice.message);
           }
+          const worldChanged = worldSwitched || prevSavePath !== freshWorld.linkedSavePath;
+          const playerChanged = prevPlrPath !== fresh.linkedPlayerPath;
           await refreshCraftMatches();
           updateChrome();
+          if (worldChanged && window.ViewsModule.syncBuildStageToWorld) window.ViewsModule.syncBuildStageToWorld();
           window.ViewsModule.renderHome();
           window.ViewsModule.renderBosses();
           window.ViewsModule.renderBuilds();
           window.ViewsModule.renderCrafts();
           window.ViewsModule.renderGuides();
           if (activeTab === "inventory") window.ViewsModule.renderInventory();
-          if (activeTab === "misc" && window.ViewsModule.refreshMiscLive) window.ViewsModule.refreshMiscLive();
+          if (playerChanged && window.ViewsModule.invalidatePlayerCache) window.ViewsModule.invalidatePlayerCache();
+          else if (activeTab === "misc" && window.ViewsModule.refreshMiscLive) window.ViewsModule.refreshMiscLive();
+          if (worldChanged && window.ProTools && window.ProTools.invalidateWorldScan) window.ProTools.invalidateWorldScan();
           window.WikiModule.refreshBookmarksUI();
           if (window.WikiModule.refreshCurrentArticle) window.WikiModule.refreshCurrentArticle();
         }
@@ -2817,15 +2853,7 @@ window.App = (() => {
   async function applyExternalState(nextState) {
     if (!nextState) return;
     state = nextState;
-    lastSyncStamp = getActiveWorld().updatedAt || 0;
-    await refreshCraftMatches();
-    updateChrome();
-    if (window.ViewsModule) {
-      window.ViewsModule.renderHome();
-      window.ViewsModule.renderBuilds();
-      window.ViewsModule.renderCrafts();
-      if (activeTab === "inventory") window.ViewsModule.renderInventory();
-    }
+    await refreshAfterSaveChange({ playerChanged: true });
   }
 
   return {

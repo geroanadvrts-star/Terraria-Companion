@@ -133,6 +133,12 @@ impl AppServerState {
         })
     }
 
+    pub fn invalidate_save_caches(&self) {
+        *self.owned_cache.lock().unwrap() = None;
+        *self.world_scan_cache.lock().unwrap() = None;
+        *self.session_cache.lock().unwrap() = None;
+    }
+
     pub fn get_active_session(&self, force: bool) -> Value {
         if !force {
             if let Some((ts, ref val)) = *self.session_cache.lock().unwrap() {
@@ -892,7 +898,11 @@ async fn api_game_link(State(app): State<Arc<AppServerState>>, Json(body): Json<
     let wid = body["worldId"].as_str().map(|s| s.to_string());
     let sync_name = body["syncName"].as_bool().unwrap_or(true);
     match parse_world_file(Path::new(&save_path)) {
-        Ok(parsed) => Json(app.state_store.apply_world_sync(&parsed, wid.as_deref(), sync_name, false)).into_response(),
+        Ok(parsed) => {
+            let st = app.state_store.apply_world_sync(&parsed, wid.as_deref(), sync_name, false);
+            app.invalidate_save_caches();
+            Json(st).into_response()
+        }
         Err(e) => json_err(StatusCode::NOT_FOUND, e),
     }
 }
@@ -907,13 +917,19 @@ async fn api_game_sync(State(app): State<Arc<AppServerState>>, Json(body): Json<
         return json_err(StatusCode::BAD_REQUEST, "К этому профилю не привязан файл мира .wld");
     };
     match parse_world_file(Path::new(sp)) {
-        Ok(parsed) => Json(app.state_store.apply_world_sync(&parsed, Some(&wid), false, false)).into_response(),
+        Ok(parsed) => {
+            let st = app.state_store.apply_world_sync(&parsed, Some(&wid), false, false);
+            app.invalidate_save_caches();
+            Json(st).into_response()
+        }
         Err(e) => json_err(StatusCode::NOT_FOUND, e),
     }
 }
 
 async fn api_game_unlink(State(app): State<Arc<AppServerState>>, Json(body): Json<Value>) -> impl IntoResponse {
-    Json(app.state_store.unlink_world_save(body["worldId"].as_str()))
+    let st = app.state_store.unlink_world_save(body["worldId"].as_str());
+    app.invalidate_save_caches();
+    Json(st)
 }
 
 async fn api_player_link(State(app): State<Arc<AppServerState>>, Json(body): Json<Value>) -> Response {
@@ -922,7 +938,11 @@ async fn api_player_link(State(app): State<Arc<AppServerState>>, Json(body): Jso
         return json_err(StatusCode::BAD_REQUEST, "Не указан путь к файлу .plr");
     }
     match parse_player_file(Path::new(plr_path)) {
-        Ok(parsed) => Json(app.state_store.apply_player_sync(&parsed)).into_response(),
+        Ok(parsed) => {
+            let st = app.state_store.apply_player_sync(&parsed);
+            app.invalidate_save_caches();
+            Json(st).into_response()
+        }
         Err(e) => json_err(StatusCode::NOT_FOUND, e),
     }
 }
@@ -933,13 +953,21 @@ async fn api_player_sync(State(app): State<Arc<AppServerState>>) -> Response {
         return json_err(StatusCode::BAD_REQUEST, "Персонаж .plr не привязан");
     };
     match parse_player_file(Path::new(pp)) {
-        Ok(parsed) => Json(app.state_store.apply_player_sync(&parsed)).into_response(),
+        Ok(parsed) => {
+            let st = app.state_store.apply_player_sync(&parsed);
+            app.invalidate_save_caches();
+            Json(st).into_response()
+        }
         Err(e) => json_err(StatusCode::NOT_FOUND, e),
     }
 }
 
 async fn api_player_unlink(State(app): State<Arc<AppServerState>>) -> impl IntoResponse {
-    Json(app.state_store.unlink_player())
+    app.pending_plr_edits.lock().unwrap().clear();
+    *app.pending_plr_hash.lock().unwrap() = None;
+    let st = app.state_store.unlink_player();
+    app.invalidate_save_caches();
+    Json(st)
 }
 
 async fn api_switch_detected(State(app): State<Arc<AppServerState>>, Json(body): Json<Value>) -> Response {
@@ -956,6 +984,7 @@ async fn api_switch_detected(State(app): State<Arc<AppServerState>>, Json(body):
             updated = app.state_store.apply_player_sync(&parsed_plr);
         }
     }
+    app.invalidate_save_caches();
     Json(updated).into_response()
 }
 
@@ -979,6 +1008,7 @@ async fn api_live_start(State(app): State<Arc<AppServerState>>, Json(body): Json
     let updated = app
         .state_store
         .switch_or_create_detected_world(&title, parsed_w["worldId"].as_i64(), Some(&parsed_w), false);
+    app.invalidate_save_caches();
     let wid = updated["activeWorldId"].as_str().map(|s| s.to_string());
     let port = body["port"].as_u64().unwrap_or(7777) as u16;
     let pass = body["password"].as_str().unwrap_or("");
