@@ -45,7 +45,7 @@ window.ViewsModule = (() => {
   let reforgeBaseGold = 10;
   let reforgeHappy = true;
   let reforgeDiscountCard = false;
-  let activeMiscSubTab = "dup";
+  let activeMiscSubTab = null;
   let miscPlrData = null;
   let miscPlrLoading = false;
   let miscSlotFilter = "all";
@@ -3098,26 +3098,122 @@ window.ViewsModule = (() => {
       `;
     }
 
+    const MISC_TILES = [
+      {
+        id: "dup",
+        title: "Дюп предметов",
+        desc: "Удваивай стаки ×2, делай 9999 или клонируй оружие и аксессуары вместе с префиксом",
+        badge: linked ? `Предметов: ${filledSlots.length}` : "Нужен .plr",
+        accent: "emerald",
+        spriteHtml: window.Icons.itemSprite(4131, "Void Bag", 68, false),
+        miniSpriteHtml: window.Icons.itemSprite(4131, "Void Bag", 20, true)
+      },
+      {
+        id: "spawner",
+        title: "Выдача любого предмета",
+        desc: "Поиск по всей базе 6 195+ предметов Terraria 1.4.5, выбор количества и лучшего модификатора",
+        badge: "6 195+ предметов",
+        accent: "cyan",
+        spriteHtml: window.Icons.itemSprite(4956, "Zenith", 68, false),
+        miniSpriteHtml: window.Icons.itemSprite(4956, "Zenith", 20, true)
+      },
+      {
+        id: "sandbox",
+        title: "Песочница .plr",
+        desc: "+999 Платины, максимум 500 HP / 200 MP, все 6 бонусов Мерцания и 30 квестов Рыбака в 1 клик",
+        badge: linked ? `${plr.statLifeMax || 0} HP • ${plr.statManaMax || 0} MP` : "Чит-кнопки",
+        accent: "gold",
+        spriteHtml: window.Icons.itemSprite(1291, "Life Fruit", 68, false),
+        miniSpriteHtml: window.Icons.itemSprite(1291, "Life Fruit", 20, true)
+      },
+      {
+        id: "fun",
+        title: "Рулетка и жребий",
+        desc: "Генератор безумных челленджей на боссов со случайным классом и жребий для коопа",
+        badge: "16 челленджей",
+        accent: "purple",
+        spriteHtml: window.Icons.itemSprite(1326, "Rod of Discord", 68, false),
+        miniSpriteHtml: window.Icons.itemSprite(1326, "Rod of Discord", 20, true)
+      }
+    ];
+
+    if (!activeMiscSubTab) {
+      el.innerHTML = `
+        <div class="misc-hub-wrap">
+          <div class="page-header" style="margin-bottom:14px;">
+            <div>
+              <h2 class="page-title">Прочее</h2>
+              <p class="page-subtitle">Выберите инструмент — безопасный редактор .plr с автобэкапом и фановые фишки для коопа</p>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              ${d.lastBackup ? `<button type="button" class="btn btn-sm" id="btnMiscRestore">⏪ Откатить .plr</button>` : ""}
+              <button type="button" class="btn btn-sm" id="btnMiscPickPlr">${window.Icons.svg("link")} ${linked ? esc(plr.name || "Персонаж") : "Привязать .plr"}</button>
+            </div>
+          </div>
+
+          <div class="misc-hub-grid">
+            ${MISC_TILES.map(t => `
+              <button type="button" class="glass-card misc-hub-tile accent-${t.accent}" data-misc-tab="${t.id}">
+                <span class="misc-hub-glow" aria-hidden="true"></span>
+                <div class="misc-hub-top">
+                  <span class="misc-hub-badge num">${esc(t.badge)}</span>
+                  <span class="misc-hub-arrow">${window.Icons.svg("arrowRight")}</span>
+                </div>
+                <div class="misc-hub-center">
+                  <span class="misc-hub-sprite-box">${t.spriteHtml}</span>
+                </div>
+                <div class="misc-hub-bottom">
+                  <div class="misc-hub-title">${esc(t.title)}</div>
+                  <div class="misc-hub-desc">${esc(t.desc)}</div>
+                </div>
+              </button>
+            `).join("")}
+          </div>
+        </div>
+      `;
+
+      el.querySelectorAll("[data-misc-tab]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          activeMiscSubTab = btn.dataset.miscTab;
+          renderMisc(true);
+        });
+      });
+      const btnPickHub = el.querySelector("#btnMiscPickPlr");
+      if (btnPickHub) btnPickHub.addEventListener("click", () => window.App.showSyncHubModal("player"));
+      const btnRestHub = el.querySelector("#btnMiscRestore");
+      if (btnRestHub) btnRestHub.addEventListener("click", () => restoreMiscPlrBackup());
+      return;
+    }
+
+    const activeTile = MISC_TILES.find(t => t.id === activeMiscSubTab) || MISC_TILES[0];
+
     el.innerHTML = `
-      <div class="page-header">
-        <div>
-          <h2 class="page-title">Прочее — Дюп, выдача и фан</h2>
-          <p class="page-subtitle">Безопасный дюп любых предметов из .plr, выдача с нужным модификатором, песочница и рулетка челленджей</p>
+      <div class="misc-sub-header">
+        <button type="button" class="btn btn-sm misc-back-btn" id="btnMiscBack">
+          ${window.Icons.svg("arrowLeft")} Прочее
+        </button>
+        <div class="misc-mini-switcher">
+          ${MISC_TILES.map(t => `
+            <button type="button" class="misc-mini-pill accent-${t.accent} ${activeMiscSubTab === t.id ? "active" : ""}" data-misc-tab="${t.id}">
+              <span class="misc-mini-pill-ico">${t.miniSpriteHtml}</span>
+              <span>${esc(t.title)}</span>
+            </button>
+          `).join("")}
         </div>
       </div>
 
       ${activeMiscSubTab !== "fun" ? safetyBanner : ""}
 
-      <div class="chip-row">
-        <button type="button" class="chip ${activeMiscSubTab === "dup" ? "active" : ""}" data-misc-tab="dup">Дюп предметов</button>
-        <button type="button" class="chip ${activeMiscSubTab === "spawner" ? "active" : ""}" data-misc-tab="spawner">Выдача любого предмета</button>
-        <button type="button" class="chip ${activeMiscSubTab === "sandbox" ? "active" : ""}" data-misc-tab="sandbox">Песочница .plr</button>
-        <button type="button" class="chip ${activeMiscSubTab === "fun" ? "active" : ""}" data-misc-tab="fun">Рулетка и жребий</button>
-      </div>
-
       ${bodyHtml}
     `;
 
+    const btnBack = el.querySelector("#btnMiscBack");
+    if (btnBack) {
+      btnBack.addEventListener("click", () => {
+        activeMiscSubTab = null;
+        renderMisc(false);
+      });
+    }
     el.querySelectorAll("[data-misc-tab]").forEach(btn => {
       btn.addEventListener("click", () => {
         activeMiscSubTab = btn.dataset.miscTab;
@@ -3257,6 +3353,8 @@ window.ViewsModule = (() => {
     selectBoss(id) { selectedBossId = `boss:${id}`; renderBosses(); },
     selectEvent(id) { selectedBossId = `event:${id}`; renderBosses(); },
     openGuideSubTab(sub) { activeGuideSubTab = sub; renderGuides(); },
-    openRecommendedBuild() { activeBuildStage = detectStageFromWorld(); renderBuilds(); }
+    openRecommendedBuild() { activeBuildStage = detectStageFromWorld(); renderBuilds(); },
+    isMiscSubOpen() { return !!activeMiscSubTab; },
+    resetMiscHub() { activeMiscSubTab = null; renderMisc(false); }
   };
 })();

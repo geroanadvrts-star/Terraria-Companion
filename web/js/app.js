@@ -2031,8 +2031,8 @@ window.App = (() => {
   function setupLiquidMotion() {
     if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
-    const GLARE_SEL = ".world-banner-card, .home-panel, .wiki-hero-card, .wiki-obtain-card, .build-box, .picked-craft-row, .drop-card, .build-item-btn, .boss-row, .craft-selector-card, .class-tab, .wiki-result-card";
-    const TILT_SEL = ".world-banner-card, .home-panel, .wiki-hero-card, .wiki-obtain-card, .build-box, .class-tab, .drop-card, .picked-craft-row";
+    const GLARE_SEL = ".world-banner-card, .home-panel, .wiki-hero-card, .wiki-obtain-card, .build-box, .picked-craft-row, .drop-card, .build-item-btn, .boss-row, .craft-selector-card, .class-tab, .wiki-result-card, .misc-hub-tile";
+    const TILT_SEL = ".world-banner-card, .home-panel, .wiki-hero-card, .wiki-obtain-card, .build-box, .class-tab, .drop-card, .picked-craft-row, .misc-hub-tile";
     const RIPPLE_SEL = ".btn, .glass-circle-btn, .icon-btn, .gnav-circle, .chip";
     const SPARKLE_SEL = ".boss-row-check, .tree-item-left, #btnHomeBossDone, #btnToggleBossDefeat, .btn-connect, .stage-node";
 
@@ -2628,7 +2628,13 @@ window.App = (() => {
 
     document.getElementById("brandLogo").addEventListener("click", () => switchTab("home"));
     document.querySelectorAll(".gnav-item").forEach(btn => {
-      btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+      btn.addEventListener("click", () => {
+        if (btn.dataset.tab === "misc" && activeTab === "misc" && window.ViewsModule.isMiscSubOpen && window.ViewsModule.isMiscSubOpen()) {
+          window.ViewsModule.resetMiscHub();
+          return;
+        }
+        switchTab(btn.dataset.tab);
+      });
     });
 
     document.getElementById("mainContent").addEventListener("click", (e) => {
@@ -2661,6 +2667,10 @@ window.App = (() => {
       const cmd = document.getElementById("cmdBackdrop");
       if (cmd && cmd.classList.contains("open")) { cmd.classList.remove("open"); return true; }
       if (activeTab === "wiki" && window.WikiModule && window.WikiModule.goBack && window.WikiModule.goBack()) {
+        return true;
+      }
+      if (activeTab === "misc" && window.ViewsModule && window.ViewsModule.isMiscSubOpen && window.ViewsModule.isMiscSubOpen()) {
+        window.ViewsModule.resetMiscHub();
         return true;
       }
       if (navIdx > 0) {
