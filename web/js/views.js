@@ -45,6 +45,19 @@ window.ViewsModule = (() => {
   let reforgeBaseGold = 10;
   let reforgeHappy = true;
   let reforgeDiscountCard = false;
+  let activeMiscSubTab = "dup";
+  let miscPlrData = null;
+  let miscPlrLoading = false;
+  let miscSlotFilter = "all";
+  let miscSearchQuery = "";
+  let miscSearchItems = [];
+  let miscSearchTimer = 0;
+  let miscGiveStack = 1;
+  let miscGivePrefix = 0;
+  let miscBusy = false;
+  let miscRouletteResult = null;
+  let miscLotteryNames = "Игрок 1, Игрок 2, Игрок 3";
+  let miscLotteryWinner = null;
 
   function esc(str) {
     return String(str || "")
@@ -2760,6 +2773,462 @@ window.ViewsModule = (() => {
     });
   }
 
+  /* =========================================================
+     7. MISC / FUN TOOLS TAB (DUP, ITEM SPAWNER, SANDBOX, ROULETTE)
+     ========================================================= */
+  const MISC_PREFIXES = [
+    { id: 0, label: "Без префикса" },
+    { id: 81, label: "Легендарный (Ближний / Хлыст)" },
+    { id: 82, label: "Нереальный (Дальний)" },
+    { id: 83, label: "Мифический (Магия)" },
+    { id: 59, label: "Божественный (Йо-йо / Универс.)" },
+    { id: 57, label: "Безжалостный (Призыватель)" },
+    { id: 65, label: "Охранный (+4 защиты, акс.)" },
+    { id: 72, label: "Грозный (+4% урона, акс.)" },
+    { id: 68, label: "Удачливый (+4% крит, акс.)" },
+    { id: 76, label: "Стремительный (+4% скорость, акс.)" },
+    { id: 15, label: "Лёгкий (Инструменты)" }
+  ];
+
+  const FUN_CHALLENGES = [
+    "Без зелий лечения весь бой (только реген и сердечки)",
+    "Только ОДНО выбранное оружие на весь бой — свайп запрещён!",
+    "Без крыльев и полёта (только ботинки, прыжки и крюк)",
+    "Арена в 1 уровень без платформ — чистый земляной пол",
+    "Без зелий-баффов (разрешена только еда и костёр)",
+    "Снять шлем и нагрудник — оставить только поножи и аксессуары",
+    "Никаких уклонений щитом Ктулху / ниндзя — только бег",
+    "Бой с перевёрнутой гравитацией (Зелье гравитации!)",
+    "Каждый друг в команде обязан взять разный класс оружия",
+    "После каждой смерти — поменять основное оружие на случайное из сундука",
+    "Победить босса на вагонетке по рельсам туда-сюда",
+    "Запрещён любой хотбарный предмет кроме 1 оружия и крюка",
+    "Убить босса без единого NPC-помощника и Медсестры",
+    "Только метательное / йо-йо / бумеранги на этот бой",
+    "Кто первым умрёт — фармит травы на следующую партию зелий!",
+    "Победить без света (без факелов на арене и без пета-фонарика)"
+  ];
+
+  async function refreshMiscPlrData() {
+    miscPlrLoading = true;
+    try {
+      const resp = await fetch("/api/misc/plr-slots");
+      if (resp.ok) miscPlrData = await resp.json();
+    } catch (_) {}
+    miscPlrLoading = false;
+    renderMisc(false);
+  }
+
+  async function refreshMiscItems() {
+    try {
+      const resp = await fetch(`/api/misc/items?q=${encodeURIComponent(miscSearchQuery)}&limit=24`);
+      if (resp.ok) {
+        const d = await resp.json();
+        miscSearchItems = d.items || [];
+      }
+    } catch (_) {}
+    renderMisc(false);
+  }
+
+  async function runMiscPlrAction(payload) {
+    if (miscBusy) return;
+    miscBusy = true;
+    try {
+      const resp = await fetch("/api/misc/plr-edit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.error || "Ошибка редактирования .plr");
+      if (data.state && window.App.applyExternalState) {
+        await window.App.applyExternalState(data.state);
+      }
+      await refreshMiscPlrData();
+      window.App.toast(data.message || "Готово!");
+    } catch (err) {
+      window.App.toast("Ошибка: " + err.message);
+    } finally {
+      miscBusy = false;
+    }
+  }
+
+  async function restoreMiscPlrBackup() {
+    if (miscBusy) return;
+    miscBusy = true;
+    try {
+      const resp = await fetch("/api/misc/plr-restore", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.error || "Ошибка отката");
+      if (data.state && window.App.applyExternalState) {
+        await window.App.applyExternalState(data.state);
+      }
+      await refreshMiscPlrData();
+      window.App.toast(data.message || "Бэкап восстановлен!");
+    } catch (err) {
+      window.App.toast("Ошибка: " + err.message);
+    } finally {
+      miscBusy = false;
+    }
+  }
+
+  function renderMisc(autoFetch = true) {
+    const el = document.getElementById("view-misc");
+    if (!el) return;
+    if (autoFetch && !miscPlrData && !miscPlrLoading) {
+      refreshMiscPlrData();
+    }
+    if (autoFetch && activeMiscSubTab === "spawner" && !miscSearchItems.length) {
+      refreshMiscItems();
+    }
+
+    const d = miscPlrData || { linked: false, terrariaRunning: false, lastBackup: null, slots: [] };
+    const linked = !!d.linked;
+    const plr = d.player || {};
+    const slots = Array.isArray(d.slots) ? d.slots : [];
+    const filledSlots = slots.filter(s => s.id > 0 && s.stack > 0);
+    const freeBagCount = slots.slice(0, 50).filter(s => s.id <= 0 || s.stack <= 0).length;
+
+    const kindLabels = { hotbar: "Хотбар", bag: "Рюкзак", coins: "Монеты", ammo: "Патроны" };
+
+    const safetyBanner = `
+      <div class="misc-warn-banner ${d.terrariaRunning ? "is-running" : ""}">
+        <div class="misc-warn-main">
+          <strong style="color:${d.terrariaRunning ? "#fde68a" : "#fff"};">
+            ${d.terrariaRunning
+              ? "⚠ Terraria сейчас запущена — выйди в меню выбора персонажа перед дюпом!"
+              : "Безопасный редактор .plr с автобэкапом и проверкой целостности"}
+          </strong>
+          <div style="font-size:12px;color:var(--text-dim);margin-top:2px;">
+            Перед каждым изменением сохраняется точная копия .plr. После дюпа просто зайди персонажем обратно в мир — предмет уже будет в рюкзаке.
+          </div>
+        </div>
+        <div style="display:flex;gap:7px;flex-wrap:wrap;align-items:center;">
+          ${d.lastBackup ? `<button type="button" class="btn btn-sm" id="btnMiscRestore">⏪ Откатить .plr</button>` : ""}
+          <button type="button" class="btn btn-sm" id="btnMiscRefresh">${window.Icons.svg("refresh")} Обновить</button>
+          <button type="button" class="btn btn-sm" id="btnMiscPickPlr">${window.Icons.svg("link")} ${linked ? esc(plr.name || "Персонаж") : "Привязать .plr"}</button>
+        </div>
+      </div>
+    `;
+
+    let bodyHtml = "";
+
+    if (activeMiscSubTab === "dup") {
+      if (!linked) {
+        bodyHtml = `
+          <div class="card empty-state">
+            <h3 style="margin:0 0 8px;color:#fff;">Привяжите персонажа (.plr)</h3>
+            <p style="max-width:460px;margin:0 auto 14px;">Чтобы дюпать предметы, удваивать стаки или клонировать оружие/аксессуары, выберите свой файл <code>.plr</code>.</p>
+            <button type="button" class="btn btn-primary" id="btnMiscLinkEmpty">Выбрать файл персонажа</button>
+          </div>
+        `;
+      } else {
+        const shownSlots = filledSlots.filter(s => miscSlotFilter === "all" || s.kind === miscSlotFilter);
+        bodyHtml = `
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+            <div class="chip-row" style="margin:0;">
+              <button type="button" class="chip ${miscSlotFilter === "all" ? "active" : ""}" data-misc-filter="all">Все (${filledSlots.length})</button>
+              <button type="button" class="chip ${miscSlotFilter === "hotbar" ? "active" : ""}" data-misc-filter="hotbar">Хотбар</button>
+              <button type="button" class="chip ${miscSlotFilter === "bag" ? "active" : ""}" data-misc-filter="bag">Рюкзак</button>
+              <button type="button" class="chip ${miscSlotFilter === "coins" ? "active" : ""}" data-misc-filter="coins">Монеты</button>
+              <button type="button" class="chip ${miscSlotFilter === "ammo" ? "active" : ""}" data-misc-filter="ammo">Патроны</button>
+            </div>
+            <span class="tag num">Свободных ячеек: ${freeBagCount} / 50</span>
+          </div>
+
+          ${shownSlots.length ? `
+            <div class="misc-slot-grid">
+              ${shownSlots.map(s => `
+                <div class="glass-card misc-slot-card">
+                  <div class="misc-slot-top">
+                    <span class="item-mini-slot">${window.Icons.itemSprite(s.id, s.en || s.name, 34, true)}</span>
+                    <div style="flex:1;min-width:0;">
+                      <div class="misc-slot-name" title="${esc(s.name)}">${esc(s.name)}</div>
+                      <div class="misc-slot-meta">
+                        <span class="num" style="color:var(--accent);font-weight:700;">x${s.stack}</span>
+                        <span>• ${esc(kindLabels[s.kind] || s.kind)} #${s.slot + 1}</span>
+                        ${s.prefixName ? `<span class="tag tag-gold" style="font-size:10px;padding:0 5px;">${esc(s.prefixName)}</span>` : ""}
+                      </div>
+                    </div>
+                  </div>
+                  <div class="misc-slot-actions">
+                    <button type="button" class="btn btn-sm btn-primary" data-dup-slot="${s.slot}" data-dup-mode="double" title="Удвоить количество в этом слоте">×2</button>
+                    <button type="button" class="btn btn-sm" data-dup-slot="${s.slot}" data-dup-mode="max" title="Сделать полный стак 9999">9999</button>
+                    <button type="button" class="btn btn-sm" data-dup-slot="${s.slot}" data-dup-mode="clone" title="Скопировать предмет (с префиксом!) в свободный слот">Клон</button>
+                    <button type="button" class="btn btn-sm misc-clear-btn" data-clear-slot="${s.slot}" title="Удалить предмет из этого слота">×</button>
+                  </div>
+                </div>
+              `).join("")}
+            </div>
+          ` : `
+            <div class="card empty-state" style="padding:36px;">В выбранной категории нет предметов.</div>
+          `}
+        `;
+      }
+    } else if (activeMiscSubTab === "spawner") {
+      bodyHtml = `
+        <div class="card misc-spawner-controls">
+          <div class="misc-spawner-row">
+            <input id="miscItemSearch" class="form-input" style="flex:1;min-width:220px;" placeholder="Название предмета (RU/EN) или ID — например: Зенит, Жезл раздора, 4956..." value="${esc(miscSearchQuery)}" />
+            <div style="display:flex;align-items:center;gap:6px;">
+              <label style="font-size:12px;color:var(--text-dim);">Кол-во:</label>
+              <input id="miscGiveStackInp" class="form-input num" type="number" min="1" max="9999" value="${miscGiveStack}" style="width:84px;" />
+            </div>
+            <select id="miscGivePrefixSel" class="form-input" style="max-width:250px;">
+              ${MISC_PREFIXES.map(pr => `<option value="${pr.id}" ${miscGivePrefix === pr.id ? "selected" : ""}>${esc(pr.label)}</option>`).join("")}
+            </select>
+          </div>
+          <div class="chip-row" style="margin:8px 0 0;">
+            ${[1, 10, 99, 999, 9999].map(n => `
+              <button type="button" class="chip ${miscGiveStack === n ? "active" : ""}" data-misc-stack="${n}">x${n}</button>
+            `).join("")}
+            <span style="margin-left:auto;font-size:12px;color:var(--text-dim);">
+              ${linked ? `Свободно ячеек в .plr: <strong class="num" style="color:#fff;">${freeBagCount}</strong>` : "Привяжите .plr, чтобы выдавать предметы"}
+            </span>
+          </div>
+        </div>
+
+        <div class="misc-spawner-grid">
+          ${miscSearchItems.map(it => `
+            <div class="glass-card misc-item-card">
+              <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">
+                <span class="item-mini-slot">${window.Icons.itemSprite(it.id, it.en || it.ru, 34, true)}</span>
+                <div style="min-width:0;">
+                  <div class="misc-slot-name" title="${esc(it.ru)}">${esc(it.ru)}</div>
+                  <div class="misc-slot-meta">${esc(it.en)} <span class="num" style="opacity:.65;">#${it.id}</span></div>
+                </div>
+              </div>
+              <button type="button" class="btn btn-sm btn-primary" data-give-item="${it.id}" ${!linked ? "disabled" : ""}>Выдать</button>
+            </div>
+          `).join("")}
+        </div>
+      `;
+    } else if (activeMiscSubTab === "sandbox") {
+      const up = plr.upgrades || {};
+      const shCount = ["usedAegisCrystal", "usedArcaneCrystal", "usedAegisFruit", "usedAmbrosia", "usedGummyWorm", "usedGalaxyPearl"].filter(k => up[k]).length;
+      bodyHtml = `
+        <div class="misc-sandbox-grid">
+          <div class="glass-card misc-sandbox-card">
+            <div class="misc-sb-ico">${window.Icons.titleSprite("Платиновая монета", 36, true)}</div>
+            <div class="misc-sb-body">
+              <strong>+999 Платиновых монет</strong>
+              <p>Кладёт 999 Платины прямо в слот монет или рюкзака персонажа — хватит на миллион перековок у Гоблина.</p>
+            </div>
+            <button type="button" class="btn btn-primary" id="btnSbPlat" ${!linked ? "disabled" : ""}>Подкинуть 999 пл.</button>
+          </div>
+
+          <div class="glass-card misc-sandbox-card">
+            <div class="misc-sb-ico">${window.Icons.titleSprite("Фрукт жизни", 36, true)}</div>
+            <div class="misc-sb-body">
+              <strong>Максимум HP и MP (500 / 200)</strong>
+              <p>Текущие статы: <span class="num">${linked ? `${plr.statLifeMax || 0} HP / ${plr.statManaMax || 0} MP` : "—"}</span>. Мгновенно поднимает лимит здоровья и маны до капа.</p>
+            </div>
+            <button type="button" class="btn btn-primary" id="btnSbMaxStats" ${!linked ? "disabled" : ""}>Выставить 500/200</button>
+          </div>
+
+          <div class="glass-card misc-sandbox-card">
+            <div class="misc-sb-ico">${window.Icons.titleSprite("Эгида", 36, true)}</div>
+            <div class="misc-sb-body">
+              <strong>Все 6 перманентных бонусов Мерцания</strong>
+              <p>Сейчас открыто: <span class="num">${linked ? `${shCount}/6` : "—"}</span>. Активирует Живой/Тайный кристаллы, Эгиду, Амброзию, Червя и Жемчужину.</p>
+            </div>
+            <button type="button" class="btn btn-primary" id="btnSbShimmer" ${!linked ? "disabled" : ""}>Открыть все 6/6</button>
+          </div>
+
+          <div class="glass-card misc-sandbox-card">
+            <div class="misc-sb-ico">${window.Icons.titleSprite("Золотая удочка", 36, true)}</div>
+            <div class="misc-sb-body">
+              <strong>30 квестов Рыбака</strong>
+              <p>Сейчас выполнено: <span class="num">${linked ? (plr.anglerQuests || 0) : "—"}</span>. Ставит ровно 30 квестов для мгновенной разблокировки наград Рыбака.</p>
+            </div>
+            <button type="button" class="btn btn-primary" id="btnSbAngler" ${!linked ? "disabled" : ""}>Поставить 30 кв.</button>
+          </div>
+        </div>
+      `;
+    } else {
+      const classes = (window.TERRARIA_BUILDS && window.TERRARIA_BUILDS.classes) || [];
+      bodyHtml = `
+        <div class="misc-fun-grid">
+          <div class="card">
+            <h4 style="margin:0 0 6px;color:#fff;">🎲 Рулетка челленджей на босса</h4>
+            <p style="margin:0 0 12px;font-size:12.5px;color:var(--text-dim);">Скучно убивать босса стандартно? Крутите рулетку — она выдаст случайный класс, босса и безумное условие боя!</p>
+            <button type="button" class="btn btn-primary" id="btnRollChallenge">Крутить рулетку челленджа!</button>
+
+            ${miscRouletteResult ? `
+              <div class="roulette-stage">
+                <div class="roulette-row">
+                  <div class="sprite-slot">${window.Icons.bossSprite(miscRouletteResult.boss.id, 30, miscRouletteResult.boss.name)}</div>
+                  <div>
+                    <div style="font-size:11px;color:var(--text-dim);text-transform:uppercase;">Цель</div>
+                    <strong style="font-size:16px;color:#fff;">${esc(miscRouletteResult.boss.name)}</strong>
+                  </div>
+                </div>
+                <div class="roulette-row">
+                  <div class="sprite-slot">${window.Icons.classSprite(miscRouletteResult.cls.id, 28, miscRouletteResult.cls.name)}</div>
+                  <div>
+                    <div style="font-size:11px;color:var(--text-dim);text-transform:uppercase;">Обязательный класс</div>
+                    <strong style="font-size:16px;color:${miscRouletteResult.cls.color || "#fff"};">${esc(miscRouletteResult.cls.name)}</strong>
+                  </div>
+                </div>
+                <div class="tip-box" style="margin:0;border-left-color:var(--gold);background:rgba(245,185,66,0.09);">
+                  <strong>Условие челленджа:</strong> ${esc(miscRouletteResult.challenge)}
+                </div>
+              </div>
+            ` : `
+              <div class="roulette-stage empty">Нажмите кнопку выше, чтобы вытянуть случайный челлендж</div>
+            `}
+          </div>
+
+          <div class="card">
+            <h4 style="margin:0 0 6px;color:#fff;">🪙 Кооперативный жребий</h4>
+            <p style="margin:0 0 10px;font-size:12.5px;color:var(--text-dim);">Выпал один Жезл раздора на троих или нужно решить, кто строит арену? Введите ники друзей через запятую:</p>
+            <input id="miscLotteryInp" class="form-input" style="margin-bottom:10px;" value="${esc(miscLotteryNames)}" placeholder="Ники через запятую..." />
+            <button type="button" class="btn btn-primary" id="btnRollLottery">Бросить жребий!</button>
+
+            ${miscLotteryWinner ? `
+              <div class="roulette-stage winner">
+                <div style="font-size:11.5px;color:var(--text-dim);text-transform:uppercase;">Выбран жребием</div>
+                <div style="font-size:24px;font-weight:800;color:var(--accent-bright);margin-top:4px;">🏆 ${esc(miscLotteryWinner)}</div>
+              </div>
+            ` : `
+              <div class="roulette-stage empty">Победитель жребия появится здесь</div>
+            `}
+          </div>
+        </div>
+      `;
+    }
+
+    el.innerHTML = `
+      <div class="page-header">
+        <div>
+          <h2 class="page-title">Прочее — Дюп, выдача и фан</h2>
+          <p class="page-subtitle">Безопасный дюп любых предметов из .plr, выдача с нужным модификатором, песочница и рулетка челленджей</p>
+        </div>
+      </div>
+
+      ${activeMiscSubTab !== "fun" ? safetyBanner : ""}
+
+      <div class="chip-row">
+        <button type="button" class="chip ${activeMiscSubTab === "dup" ? "active" : ""}" data-misc-tab="dup">Дюп предметов</button>
+        <button type="button" class="chip ${activeMiscSubTab === "spawner" ? "active" : ""}" data-misc-tab="spawner">Выдача любого предмета</button>
+        <button type="button" class="chip ${activeMiscSubTab === "sandbox" ? "active" : ""}" data-misc-tab="sandbox">Песочница .plr</button>
+        <button type="button" class="chip ${activeMiscSubTab === "fun" ? "active" : ""}" data-misc-tab="fun">Рулетка и жребий</button>
+      </div>
+
+      ${bodyHtml}
+    `;
+
+    el.querySelectorAll("[data-misc-tab]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        activeMiscSubTab = btn.dataset.miscTab;
+        renderMisc(true);
+      });
+    });
+    const btnRefresh = el.querySelector("#btnMiscRefresh");
+    if (btnRefresh) btnRefresh.addEventListener("click", () => refreshMiscPlrData());
+    const btnPick = el.querySelector("#btnMiscPickPlr");
+    if (btnPick) btnPick.addEventListener("click", () => window.App.showSyncHubModal("player"));
+    const btnLinkEmpty = el.querySelector("#btnMiscLinkEmpty");
+    if (btnLinkEmpty) btnLinkEmpty.addEventListener("click", () => window.App.showSyncHubModal("player"));
+    const btnRestore = el.querySelector("#btnMiscRestore");
+    if (btnRestore) btnRestore.addEventListener("click", () => restoreMiscPlrBackup());
+
+    el.querySelectorAll("[data-misc-filter]").forEach(btn => {
+      btn.addEventListener("click", () => { miscSlotFilter = btn.dataset.miscFilter; renderMisc(false); });
+    });
+    el.querySelectorAll("[data-dup-slot]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        runMiscPlrAction({
+          action: "dup",
+          slot: parseInt(btn.dataset.dupSlot, 10),
+          mode: btn.dataset.dupMode
+        });
+      });
+    });
+    el.querySelectorAll("[data-clear-slot]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        runMiscPlrAction({ action: "clear_slot", slot: parseInt(btn.dataset.clearSlot, 10) });
+      });
+    });
+
+    const spSearch = el.querySelector("#miscItemSearch");
+    if (spSearch) {
+      spSearch.addEventListener("input", () => {
+        miscSearchQuery = spSearch.value;
+        const pos = spSearch.selectionStart;
+        clearTimeout(miscSearchTimer);
+        miscSearchTimer = setTimeout(async () => {
+          await refreshMiscItems();
+          const nextInp = document.getElementById("miscItemSearch");
+          if (nextInp) { nextInp.focus(); nextInp.setSelectionRange(pos, pos); }
+        }, 120);
+      });
+    }
+    const stackInp = el.querySelector("#miscGiveStackInp");
+    if (stackInp) {
+      stackInp.addEventListener("input", () => {
+        miscGiveStack = Math.max(1, Math.min(9999, parseInt(stackInp.value, 10) || 1));
+      });
+    }
+    const prefSel = el.querySelector("#miscGivePrefixSel");
+    if (prefSel) {
+      prefSel.addEventListener("change", () => { miscGivePrefix = parseInt(prefSel.value, 10) || 0; });
+    }
+    el.querySelectorAll("[data-misc-stack]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        miscGiveStack = parseInt(btn.dataset.miscStack, 10) || 1;
+        renderMisc(false);
+      });
+    });
+    el.querySelectorAll("[data-give-item]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        runMiscPlrAction({
+          action: "give",
+          itemId: parseInt(btn.dataset.giveItem, 10),
+          stack: miscGiveStack,
+          prefix: miscGivePrefix
+        });
+      });
+    });
+
+    const btnPlat = el.querySelector("#btnSbPlat");
+    if (btnPlat) btnPlat.addEventListener("click", () => runMiscPlrAction({ action: "platinum", amount: 999 }));
+    const btnMax = el.querySelector("#btnSbMaxStats");
+    if (btnMax) btnMax.addEventListener("click", () => runMiscPlrAction({ action: "max_stats" }));
+    const btnSh = el.querySelector("#btnSbShimmer");
+    if (btnSh) btnSh.addEventListener("click", () => runMiscPlrAction({ action: "unlock_shimmer" }));
+    const btnAng = el.querySelector("#btnSbAngler");
+    if (btnAng) btnAng.addEventListener("click", () => runMiscPlrAction({ action: "set_angler", count: 30 }));
+
+    const btnRoll = el.querySelector("#btnRollChallenge");
+    if (btnRoll) {
+      btnRoll.addEventListener("click", () => {
+        const bosses = window.TERRARIA_BOSSES || [];
+        const classes = (window.TERRARIA_BUILDS && window.TERRARIA_BUILDS.classes) || [];
+        if (!bosses.length || !classes.length) return;
+        const boss = bosses[Math.floor(Math.random() * bosses.length)];
+        const cls = classes[Math.floor(Math.random() * classes.length)];
+        const challenge = FUN_CHALLENGES[Math.floor(Math.random() * FUN_CHALLENGES.length)];
+        miscRouletteResult = { boss, cls, challenge };
+        renderMisc(false);
+      });
+    }
+    const lotInp = el.querySelector("#miscLotteryInp");
+    if (lotInp) lotInp.addEventListener("input", () => { miscLotteryNames = lotInp.value; });
+    const btnLot = el.querySelector("#btnRollLottery");
+    if (btnLot) {
+      btnLot.addEventListener("click", () => {
+        const parts = miscLotteryNames.split(/[,;\n]+/).map(s => s.trim()).filter(Boolean);
+        if (!parts.length) {
+          window.App.toast("Введите хотя бы одно имя!");
+          return;
+        }
+        miscLotteryWinner = parts[Math.floor(Math.random() * parts.length)];
+        renderMisc(false);
+      });
+    }
+  }
+
   function renderAll() {
     ensureInventoryTooltip();
     renderHome();
@@ -2769,6 +3238,7 @@ window.ViewsModule = (() => {
     renderBuilds();
     renderNpcs();
     renderGuides();
+    renderMisc(false);
     if (window.App.isHudMode && window.App.isHudMode()) renderHudOverlay();
   }
 
@@ -2781,6 +3251,7 @@ window.ViewsModule = (() => {
     renderBuilds,
     renderNpcs,
     renderGuides,
+    renderMisc,
     renderHudOverlay,
     selectCraft(id) { activeCraftId = id; renderCrafts(); },
     selectBoss(id) { selectedBossId = `boss:${id}`; renderBosses(); },

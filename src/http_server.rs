@@ -19,7 +19,10 @@ use tokio::net::TcpListener;
 use crate::live_server::LiveServerManager;
 use crate::search_engine::{normalize_text, SEARCH_ENGINE};
 use crate::state_store::StateStore;
-use crate::terraria_player::{detect_active_session, discover_player_files, parse_player_file};
+use crate::terraria_player::{
+    detect_active_session, discover_player_files, edit_player_file, get_last_plr_backup_info,
+    is_terraria_running, parse_player_file, restore_last_plr_backup,
+};
 use crate::terraria_save::{
     canonical_string, compute_auto_craft_matches, discover_world_files, file_mtime_sec, parse_world_chests,
     parse_world_file,
@@ -995,6 +998,148 @@ async fn api_wiki_img(
     }
 }
 
+async fn api_misc_plr_slots(State(app): State<Arc<AppServerState>>) -> Response {
+    let st = app.state_store.get_state();
+    let backup_dir = app.backups_dir().join("plr_misc_auto");
+    let last_backup = get_last_plr_backup_info(&backup_dir);
+    let running = is_terraria_running();
+    let Some(pp) = st["linkedPlayerPath"].as_str() else {
+        return Json(json!({
+            "linked": false,
+            "terrariaRunning": running,
+            "lastBackup": last_backup,
+        }))
+        .into_response();
+    };
+    match parse_player_file(Path::new(pp)) {
+        Ok(parsed) => Json(json!({
+            "linked": true,
+            "terrariaRunning": running,
+            "lastBackup": last_backup,
+            "player": {
+                "name": parsed["name"],
+                "path": parsed["path"],
+                "fileName": parsed["fileName"],
+                "statLifeMax": parsed["statLifeMax"],
+                "statManaMax": parsed["statManaMax"],
+                "anglerQuests": parsed["anglerQuests"],
+                "upgrades": parsed["upgrades"],
+                "version": parsed["version"],
+            },
+            "slots": parsed["inventorySlots"],
+        }))
+        .into_response(),
+        Err(err) => json_err(StatusCode::BAD_REQUEST, &err),
+    }
+}
+
+async fn api_misc_plr_edit(
+    State(app): State<Arc<AppServerState>>,
+    Json(payload): Json<Value>,
+) -> Response {
+    let st = app.state_store.get_state();
+    let Some(pp) = st["linkedPlayerPath"].as_str() else {
+        return json_err(StatusCode::BAD_REQUEST, "Сначала привяжите файл персонажа (.plr)");
+    };
+    let backup_dir = app.backups_dir().join("plr_misc_auto");
+    match edit_player_file(Path::new(pp), &backup_dir, &payload) {
+        Ok((parsed, message)) => {
+            let new_state = app.state_store.apply_player_sync(&parsed);
+            *app.owned_cache.lock().unwrap() = None;
+            Json(json!({
+                "ok": true,
+                "message": message,
+                "state": new_state,
+                "slots": parsed["inventorySlots"],
+                "lastBackup": get_last_plr_backup_info(&backup_dir),
+            }))
+            .into_response()
+        }
+        Err(err) => json_err(StatusCode::BAD_REQUEST, &err),
+    }
+}
+
+async fn api_misc_plr_restore(State(app): State<Arc<AppServerState>>) -> Response {
+    let backup_dir = app.backups_dir().join("plr_misc_auto");
+    match restore_last_plr_backup(&backup_dir) {
+        Ok((parsed, message)) => {
+            let new_state = app.state_store.apply_player_sync(&parsed);
+            *app.owned_cache.lock().unwrap() = None;
+            Json(json!({
+                "ok": true,
+                "message": message,
+                "state": new_state,
+                "slots": parsed["inventorySlots"],
+                "lastBackup": get_last_plr_backup_info(&backup_dir),
+            }))
+            .into_response()
+        }
+        Err(err) => json_err(StatusCode::BAD_REQUEST, &err),
+    }
+}
+
+async fn api_misc_items(Query(params): Query<HashMap<String, String>>) -> Response {
+    let q = params.get("q").map(|s| s.trim()).unwrap_or("");
+    let limit = params
+        .get("limit")
+        .and_then(|s| s.parse::<usize>().ok())
+        .unwrap_or(24)
+        .clamp(1, 50);
+
+    let mut out = Vec::new();
+    if let Ok(iid) = q.parse::<i32>() {
+        if let Some(ent) = SEARCH_ENGINE.get_by_id(iid) {
+            out.push(json!({
+                "id": iid,
+                "ru": ent.ru,
+                "en": ent.en,
+            }));
+        }
+    }
+    if !q.is_empty() {
+        for hit in SEARCH_ENGINE.search(q, limit * 2) {
+            if let Some(iid) = hit.id {
+                if !out.iter().any(|x| x["id"].as_i64() == Some(iid as i64)) {
+                    out.push(json!({
+                        "id": iid,
+                        "ru": hit.ru,
+                        "en": hit.en,
+                    }));
+                    if out.len() >= limit {
+                        break;
+                    }
+                }
+            }
+        }
+    } else {
+        // Popular fun/iconic items when search box is empty
+        let popular_ids = [
+            4956, // Zenith
+            757,  // Terra Blade
+            4923, // Terraprisma
+            3541, // Last Prism
+            5005, // Terraspark Boots
+            1613, // Ankh Shield
+            5358, // Shellphone
+            1326, // Rod of Discord
+            5335, // Rod of Harmony
+            74,   // Platinum Coin
+            4989, // Soaring Insignia
+            3467, // Luminite Bar
+        ];
+        for iid in popular_ids {
+            if let Some(ent) = SEARCH_ENGINE.get_by_id(iid) {
+                out.push(json!({
+                    "id": iid,
+                    "ru": ent.ru,
+                    "en": ent.en,
+                }));
+            }
+        }
+    }
+    Json(json!({ "items": out })).into_response()
+}
+
 async fn api_wiki_sprite(
     State(app): State<Arc<AppServerState>>,
     Query(params): Query<HashMap<String, String>>,
@@ -1092,6 +1237,10 @@ pub async fn start_http_server(data_dir: PathBuf, preferred_port: u16) -> Result
         .route("/api/live-server/stop", post(api_live_stop))
         .route("/api/coop/export", post(api_coop_export))
         .route("/api/coop/import", post(api_coop_import))
+        .route("/api/misc/plr-slots", get(api_misc_plr_slots))
+        .route("/api/misc/plr-edit", post(api_misc_plr_edit))
+        .route("/api/misc/plr-restore", post(api_misc_plr_restore))
+        .route("/api/misc/items", get(api_misc_items))
         .route("/api/wiki/suggest", get(api_wiki_suggest))
         .route("/api/wiki/search", get(api_wiki_search))
         .route("/api/wiki/article", get(api_wiki_article))

@@ -1,10 +1,11 @@
 use aes::Aes128;
-use cbc::cipher::{block_padding::NoPadding, BlockDecryptMut, KeyIvInit};
+use cbc::cipher::{block_padding::NoPadding, BlockDecryptMut, BlockEncryptMut, KeyIvInit};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::search_engine::SEARCH_ENGINE;
 use crate::terraria_save::{
@@ -12,6 +13,7 @@ use crate::terraria_save::{
 };
 
 type Aes128CbcDec = cbc::Decryptor<Aes128>;
+type Aes128CbcEnc = cbc::Encryptor<Aes128>;
 
 // "h3y_gUyZ" encoded as UTF-16LE (16 bytes)
 const TERRARIA_PLR_KEY: [u8; 16] = [
@@ -38,6 +40,73 @@ fn decrypt_plr(raw: &[u8]) -> Result<Vec<u8>, String> {
     dec.decrypt_padded_mut::<NoPadding>(&mut buf)
         .map_err(|_| "Не удалось расшифровать .plr файл".to_string())?;
     Ok(buf)
+}
+
+fn encrypt_plr(plain: &[u8]) -> Result<Vec<u8>, String> {
+    if plain.len() < 16 || plain.len() % 16 != 0 {
+        return Err("Некорректный размер буфера для шифрования .plr".to_string());
+    }
+    let mut buf = plain.to_vec();
+    let enc = Aes128CbcEnc::new_from_slices(&TERRARIA_PLR_KEY, &TERRARIA_PLR_KEY)
+        .map_err(|e| format!("AES enc init error: {}", e))?;
+    enc.encrypt_padded_mut::<NoPadding>(&mut buf, plain.len())
+        .map_err(|_| "Не удалось зашифровать .plr файл".to_string())?;
+    Ok(buf)
+}
+
+pub fn prefix_name_ru(prefix: u8) -> &'static str {
+    match prefix {
+        0 => "",
+        15 => "Лёгкий",
+        57 => "Безжалостный",
+        59 => "Божественный",
+        60 => "Демонический",
+        65 => "Охранный",
+        68 => "Удачливый",
+        72 => "Грозный",
+        76 => "Стремительный",
+        80 => "Насильственный",
+        81 => "Легендарный",
+        82 => "Нереальный",
+        83 => "Мифический",
+        84 => "Легендарный (Террариан)",
+        _ => "С префиксом",
+    }
+}
+
+#[derive(Clone, Debug)]
+struct PlrSlotOffset {
+    index: usize,
+    offset: usize,
+    id: i32,
+    stack: i32,
+    prefix: u8,
+}
+
+#[derive(Clone, Debug)]
+struct PlrEditLayout {
+    stat_life_off: usize,
+    shimmer_off: Option<usize>,
+    angler_quests_off: Option<usize>,
+    inv_slots: Vec<PlrSlotOffset>,
+}
+
+fn write_i32_le(buf: &mut [u8], offset: usize, val: i32) -> Result<(), String> {
+    if offset + 4 > buf.len() {
+        return Err("Выход за границы буфера .plr при записи i32".to_string());
+    }
+    buf[offset..offset + 4].copy_from_slice(&val.to_le_bytes());
+    Ok(())
+}
+
+fn write_slot(buf: &mut [u8], slot: &PlrSlotOffset, item_id: i32, stack: i32, prefix: u8) -> Result<(), String> {
+    if slot.offset + 9 > buf.len() {
+        return Err("Выход за границы буфера .plr при записи слота".to_string());
+    }
+    buf[slot.offset..slot.offset + 4].copy_from_slice(&item_id.to_le_bytes());
+    buf[slot.offset + 4..slot.offset + 8].copy_from_slice(&stack.to_le_bytes());
+    buf[slot.offset + 8] = prefix;
+    Ok(())
 }
 
 fn read_bank_items(r: &mut BinReader<'_>, count: usize, with_fav: bool) -> Result<Vec<(i32, i32)>, String> {
@@ -137,7 +206,12 @@ pub fn parse_player_file(path: &Path) -> Result<Value, String> {
     }
     let raw = fs::read(path).map_err(|e| format!("Ошибка чтения .plr: {}", e))?;
     let dec = decrypt_plr(&raw)?;
-    let mut r = BinReader::new(&dec);
+    let (val, _) = parse_player_bytes(&dec, path)?;
+    Ok(val)
+}
+
+fn parse_player_bytes(dec: &[u8], path: &Path) -> Result<(Value, PlrEditLayout), String> {
+    let mut r = BinReader::new(dec);
 
     let version = r.read_u32()?;
     if version < 135 {
@@ -175,6 +249,7 @@ pub fn parse_player_file(path: &Path) -> Result<Value, String> {
         let _ = r.read_bool()?;
     }
 
+    let stat_life_off = r.pos;
     let stat_life = r.read_i32()?;
     let stat_life_max = r.read_i32()?;
     let stat_mana = r.read_i32()?;
@@ -189,6 +264,7 @@ pub fn parse_player_file(path: &Path) -> Result<Value, String> {
     let mut used_galaxy_pearl = false;
     let mut used_gummy_worm = false;
     let mut used_ambrosia = false;
+    let mut shimmer_off: Option<usize> = None;
 
     if version >= 229 {
         unlocked_biome_torches = r.read_bool()?;
@@ -200,6 +276,7 @@ pub fn parse_player_file(path: &Path) -> Result<Value, String> {
             let _reserved = r.read_bool()?;
         }
         if version >= 260 {
+            shimmer_off = Some(r.pos);
             used_aegis_crystal = r.read_bool()?;
             used_aegis_fruit = r.read_bool()?;
             used_arcane_crystal = r.read_bool()?;
@@ -228,6 +305,9 @@ pub fn parse_player_file(path: &Path) -> Result<Value, String> {
         ("Сумка пустоты", Vec::new()),
     ];
 
+    let mut inv_slots: Vec<PlrSlotOffset> = Vec::with_capacity(58);
+    let mut inv_slots_json: Vec<Value> = Vec::with_capacity(58);
+
     if version >= 38 {
         if version >= 124 {
             for _ in 0..20 {
@@ -248,13 +328,54 @@ pub fn parse_player_file(path: &Path) -> Result<Value, String> {
             }
         }
         if version >= 58 {
-            for _ in 0..58 {
+            for idx in 0..58usize {
+                let slot_off = r.pos;
                 let net_id = r.read_i32()?;
                 let stack = r.read_i32()?;
-                let _prefix = r.read_byte()?;
-                if version >= 114 { let _ = r.read_bool()?; }
+                let prefix = r.read_byte()?;
+                let fav = if version >= 114 { r.read_bool()? } else { false };
+                inv_slots.push(PlrSlotOffset {
+                    index: idx,
+                    offset: slot_off,
+                    id: net_id,
+                    stack,
+                    prefix,
+                });
+                let kind = if idx < 10 {
+                    "hotbar"
+                } else if idx < 50 {
+                    "bag"
+                } else if idx < 54 {
+                    "coins"
+                } else {
+                    "ammo"
+                };
                 if net_id > 0 && stack > 0 {
                     storages[1].1.push((net_id, stack));
+                    let en = SEARCH_ENGINE.get_by_id(net_id).map(|e| e.en.clone()).unwrap_or_default();
+                    inv_slots_json.push(json!({
+                        "slot": idx,
+                        "id": net_id,
+                        "name": SEARCH_ENGINE.get_item_name_ru(net_id),
+                        "en": en,
+                        "stack": stack,
+                        "prefix": prefix,
+                        "prefixName": prefix_name_ru(prefix),
+                        "favorited": fav,
+                        "kind": kind,
+                    }));
+                } else {
+                    inv_slots_json.push(json!({
+                        "slot": idx,
+                        "id": 0,
+                        "name": "",
+                        "en": "",
+                        "stack": 0,
+                        "prefix": 0,
+                        "prefixName": "",
+                        "favorited": false,
+                        "kind": kind,
+                    }));
                 }
             }
         }
@@ -304,6 +425,7 @@ pub fn parse_player_file(path: &Path) -> Result<Value, String> {
 
     if version >= 16 { let _ = r.read_bool()?; }
     if version >= 115 { r.read_bytes(13)?; }
+    let angler_quests_off = if version >= 98 { Some(r.pos) } else { None };
     let angler_quests = if version >= 98 { r.read_i32()? } else { 0 };
 
     let mut item_totals: HashMap<i32, i32> = HashMap::new();
@@ -335,7 +457,14 @@ pub fn parse_player_file(path: &Path) -> Result<Value, String> {
     let totals_str: HashMap<String, i32> = item_totals.iter().map(|(k, v)| (k.to_string(), *v)).collect();
     let locs_str: HashMap<String, Vec<String>> = item_locations.iter().map(|(k, v)| (k.to_string(), v.clone())).collect();
 
-    Ok(json!({
+    let layout = PlrEditLayout {
+        stat_life_off,
+        shimmer_off,
+        angler_quests_off,
+        inv_slots,
+    };
+
+    let val = json!({
         "path": canonical_string(path),
         "fileName": path.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(),
         "mtime": file_mtime_sec(path),
@@ -363,8 +492,225 @@ pub fn parse_player_file(path: &Path) -> Result<Value, String> {
         "itemTotals": totals_str,
         "itemLocations": locs_str,
         "items": detailed_items,
+        "inventorySlots": inv_slots_json,
         "totalUniqueItems": item_totals.len(),
-    }))
+    });
+    Ok((val, layout))
+}
+
+pub fn get_last_plr_backup_info(backup_dir: &Path) -> Option<Value> {
+    let meta_path = backup_dir.join("last_plr_backup.json");
+    let text = fs::read_to_string(&meta_path).ok()?;
+    let val: Value = serde_json::from_str(&text).ok()?;
+    let bp = val["backupPath"].as_str()?;
+    if Path::new(bp).is_file() {
+        Some(val)
+    } else {
+        None
+    }
+}
+
+fn save_auto_plr_backup(src_path: &Path, raw_bytes: &[u8], backup_dir: &Path) -> Result<PathBuf, String> {
+    let _ = fs::create_dir_all(backup_dir);
+    let ts = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let stem = src_path
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "player".to_string());
+    let bpath = backup_dir.join(format!("plr_auto_{}_{}.plr", ts, stem));
+    fs::write(&bpath, raw_bytes).map_err(|e| format!("Не удалось сохранить автобэкап .plr: {}", e))?;
+
+    let meta = json!({
+        "originalPath": canonical_string(src_path),
+        "backupPath": canonical_string(&bpath),
+        "playerFile": src_path.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(),
+        "createdAt": ts as i64,
+    });
+    let _ = fs::write(
+        backup_dir.join("last_plr_backup.json"),
+        serde_json::to_string_pretty(&meta).unwrap_or_default(),
+    );
+
+    // Keep at most 20 recent auto-backups to avoid disk bloat
+    if let Ok(rd) = fs::read_dir(backup_dir) {
+        let mut autos: Vec<PathBuf> = rd
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| {
+                p.file_name()
+                    .and_then(|n| n.to_str())
+                    .map(|s| s.starts_with("plr_auto_") && s.ends_with(".plr"))
+                    .unwrap_or(false)
+            })
+            .collect();
+        autos.sort();
+        if autos.len() > 20 {
+            for old in &autos[..autos.len() - 20] {
+                let _ = fs::remove_file(old);
+            }
+        }
+    }
+    Ok(bpath)
+}
+
+pub fn edit_player_file(path: &Path, backup_dir: &Path, req: &Value) -> Result<(Value, String), String> {
+    if !path.is_file() {
+        return Err(format!("Файл персонажа не найден: {}", path.display()));
+    }
+    let raw = fs::read(path).map_err(|e| format!("Ошибка чтения .plr: {}", e))?;
+    let mut dec = decrypt_plr(&raw)?;
+    let (_, layout) = parse_player_bytes(&dec, path)?;
+    if layout.inv_slots.len() < 58 {
+        return Err("Слишком старый формат .plr для редактирования инвентаря".to_string());
+    }
+
+    let action = req["action"].as_str().unwrap_or("");
+    let message: String;
+
+    match action {
+        "dup" => {
+            let slot_idx = req["slot"].as_u64().ok_or("Не указан слот инвентаря")? as usize;
+            let slot = layout.inv_slots.get(slot_idx).ok_or("Некорректный индекс слота")?;
+            if slot.id <= 0 || slot.stack <= 0 {
+                return Err("Выбранный слот пуст".to_string());
+            }
+            let item_name = SEARCH_ENGINE.get_item_name_ru(slot.id);
+            let mode = req["mode"].as_str().unwrap_or("double");
+            match mode {
+                "double" => {
+                    let next_stack = (slot.stack.saturating_mul(2)).clamp(1, 9999);
+                    write_slot(&mut dec, slot, slot.id, next_stack, slot.prefix)?;
+                    message = format!("«{}»: количество увеличено до x{}", item_name, next_stack);
+                }
+                "max" => {
+                    write_slot(&mut dec, slot, slot.id, 9999, slot.prefix)?;
+                    message = format!("«{}»: выставлен полный стак x9999", item_name);
+                }
+                "set" => {
+                    let target = req["stack"].as_i64().unwrap_or(slot.stack as i64).clamp(1, 9999) as i32;
+                    write_slot(&mut dec, slot, slot.id, target, slot.prefix)?;
+                    message = format!("«{}»: выставлено x{}", item_name, target);
+                }
+                "clone" => {
+                    let empty = layout.inv_slots[0..50]
+                        .iter()
+                        .find(|s| s.id <= 0 || s.stack <= 0)
+                        .ok_or("В инвентаре нет свободного слота для клонирования (освободите хотя бы 1 ячейку)")?;
+                    write_slot(&mut dec, empty, slot.id, slot.stack, slot.prefix)?;
+                    message = format!("«{}» клонирован в слот #{}", item_name, empty.index + 1);
+                }
+                _ => return Err("Неизвестный режим дюпа".to_string()),
+            }
+        }
+        "clear_slot" => {
+            let slot_idx = req["slot"].as_u64().ok_or("Не указан слот")? as usize;
+            let slot = layout.inv_slots.get(slot_idx).ok_or("Некорректный индекс слота")?;
+            write_slot(&mut dec, slot, 0, 0, 0)?;
+            message = format!("Слот #{} очищен", slot_idx + 1);
+        }
+        "give" => {
+            let item_id = req["itemId"].as_i64().ok_or("Не указан ID предмета")? as i32;
+            if item_id <= 0 || item_id > 10000 {
+                return Err("Некорректный ID предмета".to_string());
+            }
+            let stack = req["stack"].as_i64().unwrap_or(1).clamp(1, 9999) as i32;
+            let prefix = req["prefix"].as_u64().unwrap_or(0).min(255) as u8;
+            let is_coin = (71..=74).contains(&item_id);
+            let target_slot = if is_coin {
+                layout.inv_slots[50..54]
+                    .iter()
+                    .find(|s| s.id <= 0 || s.stack <= 0)
+                    .or_else(|| layout.inv_slots[0..50].iter().find(|s| s.id <= 0 || s.stack <= 0))
+            } else {
+                layout.inv_slots[0..50].iter().find(|s| s.id <= 0 || s.stack <= 0)
+            }
+            .ok_or("В инвентаре нет свободного слота — освободите 1 ячейку и попробуйте снова")?;
+            write_slot(&mut dec, target_slot, item_id, stack, prefix)?;
+            let item_name = SEARCH_ENGINE.get_item_name_ru(item_id);
+            let pref_lbl = prefix_name_ru(prefix);
+            message = if pref_lbl.is_empty() {
+                format!("Выдан «{}» x{} (слот #{})", item_name, stack, target_slot.index + 1)
+            } else {
+                format!("Выдан «{} {}» x{} (слот #{})", pref_lbl, item_name, stack, target_slot.index + 1)
+            };
+        }
+        "platinum" => {
+            let add_amount = req["amount"].as_i64().unwrap_or(999).clamp(1, 9999) as i32;
+            if let Some(existing) = layout.inv_slots[0..54].iter().find(|s| s.id == 74 && s.stack > 0 && s.stack < 9999) {
+                let next = (existing.stack.saturating_add(add_amount)).min(9999);
+                write_slot(&mut dec, existing, 74, next, 0)?;
+                message = format!("Платиновые монеты пополнены до x{}", next);
+            } else {
+                let target_slot = layout.inv_slots[50..54]
+                    .iter()
+                    .find(|s| s.id <= 0 || s.stack <= 0)
+                    .or_else(|| layout.inv_slots[0..50].iter().find(|s| s.id <= 0 || s.stack <= 0))
+                    .ok_or("Нет свободного слота под Платиновые монеты")?;
+                write_slot(&mut dec, target_slot, 74, add_amount, 0)?;
+                message = format!("Выдано {} Платиновых монет (слот #{})", add_amount, target_slot.index + 1);
+            }
+        }
+        "max_stats" => {
+            let off = layout.stat_life_off;
+            write_i32_le(&mut dec, off, 500)?;
+            write_i32_le(&mut dec, off + 4, 500)?;
+            write_i32_le(&mut dec, off + 8, 200)?;
+            write_i32_le(&mut dec, off + 12, 200)?;
+            message = "Выставлены максимальные статы: 500 HP и 200 MP".to_string();
+        }
+        "unlock_shimmer" => {
+            let off = layout
+                .shimmer_off
+                .ok_or("Версия .plr старше 1.4.4 — перманентные бонусы Мерцания не поддерживаются")?;
+            if off + 6 > dec.len() {
+                return Err("Некорректное смещение Мерцания".to_string());
+            }
+            for i in 0..6 {
+                dec[off + i] = 1;
+            }
+            message = "Все 6 перманентных бонусов Мерцания активированы!".to_string();
+        }
+        "set_angler" => {
+            let off = layout.angler_quests_off.ok_or("Версия .plr не содержит счётчик Рыбака")?;
+            let count = req["count"].as_i64().unwrap_or(30).clamp(0, 999) as i32;
+            write_i32_le(&mut dec, off, count)?;
+            message = format!("Счётчик квестов Рыбака установлен на {}", count);
+        }
+        _ => return Err("Неизвестная команда редактирования .plr".to_string()),
+    }
+
+    // Round-trip encrypt + decrypt + re-parse verification BEFORE touching the user's file!
+    let enc = encrypt_plr(&dec)?;
+    let verify_dec = decrypt_plr(&enc)?;
+    let (parsed_after, _) = parse_player_bytes(&verify_dec, path)
+        .map_err(|e| format!("Проверка целостности .plr не прошла (файл не изменён): {}", e))?;
+
+    // Save automatic backup of original raw bytes first
+    save_auto_plr_backup(path, &raw, backup_dir)?;
+
+    // Write verified encrypted bytes to .plr
+    fs::write(path, &enc).map_err(|e| format!("Ошибка записи .plr: {}", e))?;
+
+    // Re-parse from disk to get exact new mtime
+    let fresh = parse_player_file(path).unwrap_or(parsed_after);
+    Ok((fresh, message))
+}
+
+pub fn restore_last_plr_backup(backup_dir: &Path) -> Result<(Value, String), String> {
+    let info = get_last_plr_backup_info(backup_dir)
+        .ok_or("Автобэкап .plr не найден — сначала измените персонажа")?;
+    let orig = PathBuf::from(info["originalPath"].as_str().ok_or("Путь оригинала повреждён")?);
+    let bpath = PathBuf::from(info["backupPath"].as_str().ok_or("Путь бэкапа повреждён")?);
+    let raw = fs::read(&bpath).map_err(|e| format!("Не удалось прочитать бэкап: {}", e))?;
+    // Verify backup is a valid .plr before restoring
+    let dec = decrypt_plr(&raw)?;
+    let _ = parse_player_bytes(&dec, &orig)?;
+    fs::write(&orig, &raw).map_err(|e| format!("Ошибка восстановления .plr: {}", e))?;
+    let fresh = parse_player_file(&orig)?;
+    Ok((fresh, "Персонаж .plr восстановлен из последнего автобэкапа".to_string()))
 }
 
 pub fn parse_map_header(path: &Path) -> Option<Value> {

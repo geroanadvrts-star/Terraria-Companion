@@ -630,7 +630,7 @@ body.is-desktop .win-resize-grip {
   transition: opacity 0.22s var(--ease-spring) 40ms, transform 0.26s var(--ease-spring) 40ms;
 }
 
-/* Main Content Area (144Hz GPU-only exact squeeze — ZERO overlap, ZERO layout reflow!) */
+/* Main Content Area (144Hz GPU-only smooth slide — ZERO overlap, ZERO squishing, ZERO layout reflow!) */
 .content {
   position: relative;
   flex: 1;
@@ -640,13 +640,12 @@ body.is-desktop .win-resize-grip {
   overflow-x: hidden;
   padding-right: 4px;
   contain: layout style;
-  transform-origin: right center;
-  transform: scale3d(1, 1, 1);
+  transform: translate3d(0, 0, 0);
   transition: transform 0.26s var(--ease-spring);
   will-change: transform;
 }
 .app-body.sidebar-expanded .content {
-  transform: scale3d(var(--content-squeeze, 0.85), 1, 1);
+  transform: translate3d(var(--sb-shift), 0, 0);
 }
 
 .tab-view {
@@ -4772,3 +4771,161 @@ body.is-hud-mode .hud-overlay-root {
 .coin-p { color: #e2e8f0; font-weight: 700; }
 .coin-g { color: #fbbf24; font-weight: 700; }
 .coin-s { color: #cbd5e1; font-weight: 600; }
+
+/* 9. Misc / Fun Tab (Dup, Spawner, Sandbox, Roulette) */
+.misc-warn-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 15px;
+  border-radius: 14px;
+  background: rgba(56, 189, 248, 0.08);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  margin-bottom: 12px;
+}
+.misc-warn-banner.is-running {
+  background: rgba(245, 158, 11, 0.12);
+  border-color: rgba(251, 191, 36, 0.45);
+}
+.misc-warn-main {
+  flex: 1;
+  min-width: 240px;
+}
+.misc-slot-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(265px, 1fr));
+  gap: 10px;
+}
+.misc-slot-card {
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.misc-slot-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.misc-slot-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.misc-slot-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+  color: var(--text-dim);
+  margin-top: 2px;
+}
+.misc-slot-actions {
+  display: flex;
+  gap: 6px;
+}
+.misc-slot-actions .btn {
+  flex: 1;
+  padding: 5px 8px;
+  font-size: 12px;
+  justify-content: center;
+}
+.misc-slot-actions .misc-clear-btn {
+  flex: 0 0 30px;
+  color: var(--red);
+}
+.misc-spawner-controls {
+  margin-bottom: 12px;
+}
+.misc-spawner-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.misc-spawner-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 9px;
+}
+.misc-item-card {
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.misc-sandbox-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  gap: 12px;
+}
+.misc-sandbox-card {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: flex-start;
+}
+.misc-sb-ico {
+  width: 48px;
+  height: 48px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--glass-border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.misc-sb-body strong {
+  font-size: 15.5px;
+  color: #fff;
+}
+.misc-sb-body p {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--text-dim);
+  line-height: 1.4;
+}
+.misc-fun-grid {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 14px;
+}
+@media (max-width: 900px) {
+  .misc-fun-grid { grid-template-columns: 1fr; }
+}
+.roulette-stage {
+  margin-top: 14px;
+  padding: 14px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.roulette-stage.empty {
+  color: var(--text-dim);
+  font-size: 13px;
+  text-align: center;
+  padding: 26px 14px;
+}
+.roulette-stage.winner {
+  align-items: center;
+  text-align: center;
+  border-color: rgba(52, 211, 153, 0.45);
+  background: rgba(24, 168, 99, 0.11);
+}
+.roulette-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}

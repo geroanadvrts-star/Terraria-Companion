@@ -725,7 +725,7 @@ window.App = (() => {
     }
   }
 
-  const TAB_ORDER = ["home", "bosses", "builds", "inventory", "wiki", "crafts", "npcs", "guides"];
+  const TAB_ORDER = ["home", "bosses", "builds", "inventory", "wiki", "crafts", "npcs", "guides", "misc"];
   let tabLeaveTimer = 0;
   let navHistory = ["home"];
   let navIdx = 0;
@@ -751,6 +751,7 @@ window.App = (() => {
 
     if (tabId === "home") window.ViewsModule.renderHome();
     if (tabId === "inventory") window.ViewsModule.renderInventory();
+    if (tabId === "misc" && window.ViewsModule.renderMisc) window.ViewsModule.renderMisc();
 
     if (!nextEl) return;
     if (prevTab === tabId && nextEl.classList.contains("active")) return;
@@ -1804,6 +1805,13 @@ window.App = (() => {
         tag: "Оверлей",
         icoHtml: window.Icons.svg("minimize"),
         run: () => toggleHudMode()
+      },
+      {
+        title: "Прочее: дюп предметов, выдача и рулетка",
+        sub: "Дюп слотов .plr, выдача любых предметов, 999 платины и кооп-жребий",
+        tag: "Фан",
+        icoHtml: window.Icons.svg("dice"),
+        run: () => switchTab("misc")
       }
     ];
 
@@ -2568,24 +2576,9 @@ window.App = (() => {
     if (!sb || !body || !content) return;
     let leaveTimer = 0;
 
-    const syncSqueezeRatio = () => {
-      const w = content.offsetWidth;
-      if (w <= 0) return;
-      const shift = parseFloat(getComputedStyle(body).getPropertyValue("--sb-shift")) || 180;
-      const ratio = Math.max(0.55, Math.min(0.98, (w - shift) / w));
-      body.style.setProperty("--content-squeeze", ratio.toFixed(6));
-    };
-
-    syncSqueezeRatio();
-    window.addEventListener("resize", syncSqueezeRatio);
-    if (window.ResizeObserver) {
-      new ResizeObserver(syncSqueezeRatio).observe(body);
-    }
-
     const expand = () => {
       if (leaveTimer) { clearTimeout(leaveTimer); leaveTimer = 0; }
       if (!sb.classList.contains("is-expanded")) {
-        syncSqueezeRatio();
         sb.classList.add("is-expanded");
         body.classList.add("sidebar-expanded");
       }
@@ -2736,7 +2729,7 @@ window.App = (() => {
         return;
       }
       if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
-        const digitMatch = /^Digit([1-8])$/.exec(e.code || "") || /^([1-8])$/.exec(e.key || "");
+        const digitMatch = /^Digit([1-9])$/.exec(e.code || "") || /^([1-9])$/.exec(e.key || "");
         if (digitMatch) {
           const idx = parseInt(digitMatch[1], 10) - 1;
           if (TAB_ORDER[idx]) {
@@ -2764,8 +2757,23 @@ window.App = (() => {
 
   document.addEventListener("DOMContentLoaded", init);
 
+  async function applyExternalState(nextState) {
+    if (!nextState) return;
+    state = nextState;
+    lastSyncStamp = getActiveWorld().updatedAt || 0;
+    await refreshCraftMatches();
+    updateChrome();
+    if (window.ViewsModule) {
+      window.ViewsModule.renderHome();
+      window.ViewsModule.renderBuilds();
+      window.ViewsModule.renderCrafts();
+      if (activeTab === "inventory") window.ViewsModule.renderInventory();
+    }
+  }
+
   return {
     getState,
+    applyExternalState,
     getLang,
     getActiveWorld,
     getAutoCraftMatches,
