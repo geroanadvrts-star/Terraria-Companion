@@ -63,9 +63,14 @@
 
     <div class="header-divider"></div>
 
-    <!-- Body: Floating Hover-Expanding Glass Sidebar + Flex-Squeezing Content -->
-    <div class="app-body">
+    <!-- Body: 144Hz GPU-Composited Hover-Expanding Glass Sidebar + Content -->
+    <div class="app-body" id="appBody">
       <aside class="glass-sidebar" id="sidebar" aria-label="Навигация">
+        <div class="sb-shell" aria-hidden="true">
+          <span class="sb-cap-left"></span>
+          <span class="sb-mid"></span>
+          <span class="sb-cap-right"></span>
+        </div>
         <nav class="glass-nav" id="navList">
           <button class="gnav-item active" data-tab="home" title="Главная">
             <span class="gnav-circle" data-ico="home"></span>

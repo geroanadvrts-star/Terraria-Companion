@@ -380,44 +380,119 @@ body.is-desktop .win-resize-grip {
 }
 
 /* ==========================================================
-   APP BODY: HOVER-EXPANDING SIDEBAR + FLEX-COMPRESSING CONTENT
+   APP BODY: 144HZ ZERO-REFLOW GPU SIDEBAR + DEPTH-SHIFT CONTENT
    ========================================================== */
 .app-body {
+  --sb-collapsed: 88px;
+  --sb-expanded: 268px;
+  --sb-half: 44px;
+  --sb-shift: 180px;
+  --sb-pad: 18px;
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
-  gap: 18px;
-  padding: 14px 18px 18px;
+  padding: 14px var(--sb-pad) 18px;
   overflow: hidden;
 }
 
 .glass-sidebar {
-  width: 88px;
-  flex-shrink: 0;
-  border-radius: 44px;
-  background: var(--glass-bg) padding-box, var(--glass-rim) border-box;
-  border: 1px solid transparent;
-  box-shadow: var(--glass-shadow);
+  position: absolute;
+  left: var(--sb-pad);
+  top: 14px;
+  bottom: 18px;
+  width: var(--sb-expanded);
   padding: 10px 9px;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
-  transform: translateZ(0);
+  z-index: 25;
+  pointer-events: none;
   contain: layout style;
-  transition:
-    width 0.24s cubic-bezier(0.2, 0.9, 0.2, 1),
-    border-radius 0.24s cubic-bezier(0.2, 0.9, 0.2, 1);
-  will-change: width;
-  z-index: 20;
+  transform: translate3d(0, 0, 0);
+}
+.glass-sidebar.is-expanded {
+  pointer-events: auto;
 }
 
-.glass-sidebar:hover {
-  width: 268px;
-  border-radius: 30px;
-  background: var(--glass-bg) padding-box, var(--glass-rim-strong) border-box;
+/* 3-part GPU-composited Liquid Glass capsule (0 layout reflow, 0 border-radius repaint!) */
+.sb-shell {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  filter: drop-shadow(0 12px 26px rgba(0, 0, 0, 0.56));
+}
+.sb-cap-left,
+.sb-mid,
+.sb-cap-right {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  box-sizing: border-box;
+  backface-visibility: hidden;
+}
+.sb-cap-left {
+  left: 0;
+  width: calc(var(--sb-half) + 1px);
+  border-radius: var(--sb-half) 0 0 var(--sb-half);
+  background: linear-gradient(90deg, #101013 0%, #141418 100%) padding-box,
+    linear-gradient(90deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0.03) 100%) border-box;
+  border: 1px solid transparent;
+  border-right: 0;
+  pointer-events: auto;
+}
+.sb-mid {
+  left: calc(var(--sb-half) - 0.5px);
+  width: calc(var(--sb-shift) + 1px);
+  background: linear-gradient(90deg, #141418 0%, #17171c 100%) padding-box,
+    linear-gradient(90deg, rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0.04)) border-box;
+  border-top: 1px solid rgba(255, 255, 255, 0.04);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+  transform-origin: 0 50%;
+  transform: scale3d(0.0001, 1, 1);
+  transition: transform 0.26s var(--ease-spring);
+  will-change: transform;
+}
+.sb-cap-right {
+  left: var(--sb-half);
+  width: var(--sb-half);
+  border-radius: 0 var(--sb-half) var(--sb-half) 0;
+  background: linear-gradient(90deg, #17171c 0%, #1e1e24 100%) padding-box,
+    linear-gradient(90deg, rgba(255, 255, 255, 0.04) 0%, rgba(255, 255, 255, 0.48) 100%) border-box;
+  border: 1px solid transparent;
+  border-left: 0;
+  transform: translate3d(0, 0, 0);
+  transition: transform 0.26s var(--ease-spring);
+  will-change: transform;
+  pointer-events: auto;
+}
+.sb-cap-right::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 1px solid transparent;
+  border-left: 0;
+  background: transparent padding-box,
+    linear-gradient(90deg, rgba(255, 255, 255, 0.04) 0%, rgba(255, 255, 255, 0.68) 100%) border-box;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+  pointer-events: none;
+}
+
+.glass-sidebar.is-expanded .sb-mid {
+  transform: scale3d(1, 1, 1);
+}
+.glass-sidebar.is-expanded .sb-cap-right {
+  transform: translate3d(var(--sb-shift), 0, 0);
+}
+.glass-sidebar.is-expanded .sb-cap-right::after {
+  opacity: 1;
 }
 
 .glass-nav {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -426,10 +501,15 @@ body.is-desktop .win-resize-grip {
   overflow-y: auto;
   overflow-x: hidden;
   scrollbar-width: none;
+  pointer-events: none;
+}
+.glass-sidebar.is-expanded .glass-nav {
+  pointer-events: auto;
 }
 .glass-nav::-webkit-scrollbar { display: none; }
 
 .gnav-item {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 15px;
@@ -440,23 +520,51 @@ body.is-desktop .win-resize-grip {
   color: var(--text-dim);
   cursor: pointer;
   white-space: nowrap;
-  transition: all 0.2s ease;
+  transition: color 0.16s ease;
   width: 100%;
   text-align: left;
+  pointer-events: none;
 }
-.gnav-item:hover {
-  background: rgba(255, 255, 255, 0.06);
+.glass-sidebar.is-expanded .gnav-item {
+  pointer-events: auto;
+}
+.gnav-item::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  opacity: 0;
+  transform: scale3d(0.92, 0.96, 1);
+  transform-origin: left center;
+  transition: opacity 0.18s ease, transform 0.22s var(--ease-spring);
+  pointer-events: none;
+  z-index: 0;
+}
+.gnav-item > * {
+  position: relative;
+  z-index: 1;
+}
+.glass-sidebar.is-expanded .gnav-item:hover {
   color: #fff;
+}
+.glass-sidebar.is-expanded .gnav-item:hover::before {
+  opacity: 0.72;
+  transform: scale3d(1, 1, 1);
 }
 .gnav-item.active {
   color: #fff;
 }
-.glass-sidebar:hover .gnav-item.active {
-  background: rgba(255, 255, 255, 0.09);
-  border-color: rgba(255, 255, 255, 0.16);
+.glass-sidebar.is-expanded .gnav-item.active::before {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.18);
+  transform: scale3d(1, 1, 1);
 }
 
 .gnav-circle {
+  position: relative;
   width: 64px;
   height: 64px;
   min-width: 64px;
@@ -468,7 +576,9 @@ body.is-desktop .win-resize-grip {
   align-items: center;
   justify-content: center;
   color: rgba(255, 255, 255, 0.94);
-  transition: transform 0.18s ease, box-shadow 0.18s ease;
+  pointer-events: auto;
+  will-change: transform;
+  transition: transform 0.24s var(--ease-bounce);
 }
 .gnav-circle .ui-ico,
 .gnav-circle svg {
@@ -478,11 +588,10 @@ body.is-desktop .win-resize-grip {
 
 .gnav-item:hover .gnav-circle {
   background: linear-gradient(95deg, #19191f, #34343d) padding-box, var(--glass-rim-sm-strong) border-box;
-  transform: scale(1.04);
+  transform: scale3d(1.06, 1.06, 1);
 }
 .gnav-item.active .gnav-circle {
   background: linear-gradient(95deg, #1e1e25, #40404c) padding-box, var(--glass-rim-sm-strong) border-box;
-  box-shadow: 0 0 16px rgba(255, 255, 255, 0.14);
   color: #fff;
 }
 
@@ -490,14 +599,16 @@ body.is-desktop .win-resize-grip {
   font-size: 18px;
   font-weight: 500;
   opacity: 0;
-  transform: translateX(-8px);
-  transition: opacity 0.22s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  transform: translate3d(-14px, 0, 0);
+  transition: opacity 0.14s ease, transform 0.18s ease;
+  will-change: transform, opacity;
   overflow: hidden;
   flex: 1;
 }
-.glass-sidebar:hover .gnav-label {
+.glass-sidebar.is-expanded .gnav-label {
   opacity: 1;
-  transform: translateX(0);
+  transform: translate3d(0, 0, 0);
+  transition: opacity 0.22s var(--ease-spring), transform 0.28s var(--ease-spring);
 }
 
 .gnav-badge {
@@ -508,20 +619,34 @@ body.is-desktop .win-resize-grip {
   background: rgba(255, 255, 255, 0.1);
   color: var(--text-dim);
   opacity: 0;
-  transition: opacity 0.2s ease;
+  transform: translate3d(-10px, 0, 0);
+  transition: opacity 0.14s ease, transform 0.16s ease;
+  will-change: transform, opacity;
 }
-.glass-sidebar:hover .gnav-badge { opacity: 1; }
+.glass-sidebar.is-expanded .gnav-badge {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  transition: opacity 0.22s var(--ease-spring) 40ms, transform 0.26s var(--ease-spring) 40ms;
+}
 
-/* Main Content Area (smoothly squeezes when sidebar expands!) */
+/* Main Content Area (144Hz GPU-only depth shift — ZERO layout reflow!) */
 .content {
   position: relative;
   flex: 1;
   min-width: 0;
+  margin-left: calc(var(--sb-collapsed) + 18px);
   overflow-y: auto;
   overflow-x: hidden;
   padding-right: 4px;
   contain: layout style;
-  transform: translateZ(0);
+  transform-origin: right center;
+  transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
+  transition: transform 0.26s var(--ease-spring), opacity 0.22s ease;
+  will-change: transform;
+}
+.app-body.sidebar-expanded .content {
+  transform: translate3d(26px, 0, 0) scale3d(0.986, 0.986, 1);
+  opacity: 0.86;
 }
 
 .tab-view {
@@ -2163,9 +2288,16 @@ body.is-desktop .win-resize-grip {
 @media (max-width: 680px) {
   .brand-name-stack { display: none; }
   .header-divider { margin: 0 18px; }
-  .app-body { gap: 10px; padding: 10px; }
-  .glass-sidebar { width: 68px; padding: 8px 6px; border-radius: 34px; }
-  .glass-sidebar:hover { width: 210px; }
+  .app-body {
+    --sb-collapsed: 68px;
+    --sb-expanded: 224px;
+    --sb-half: 34px;
+    --sb-shift: 156px;
+    --sb-pad: 10px;
+    padding: 10px;
+  }
+  .glass-sidebar { top: 10px; bottom: 10px; padding: 8px 6px; }
+  .content { margin-left: calc(var(--sb-collapsed) + 10px); }
   .gnav-circle { width: 50px; height: 50px; min-width: 50px; }
   .gnav-circle .ui-ico, .gnav-circle svg { width: 24px; height: 24px; }
   .world-banner-actions .btn { min-width: 0; padding: 8px 14px; font-size: 14px; }
@@ -2490,49 +2622,47 @@ body.is-desktop .win-resize-grip {
   transform: rotate(120deg) scale(1.08);
 }
 
-/* Sidebar spring expand, active halo pulse, icon bounce & crisp staggered labels */
-.glass-sidebar {
-  transition:
-    width 0.32s var(--ease-spring),
-    border-radius 0.32s var(--ease-spring);
-}
+/* Sidebar 144Hz GPU active halo pulse (opacity only!), icon bounce & staggered labels */
 .gnav-circle {
   position: relative;
-  overflow: hidden;
-  transition: transform 0.28s var(--ease-bounce), box-shadow 0.24s ease;
+  overflow: visible;
+  transition: transform 0.26s var(--ease-bounce);
 }
 .gnav-circle svg {
-  transition: transform 0.28s var(--ease-bounce);
+  transition: transform 0.26s var(--ease-bounce);
+  will-change: transform;
 }
 .gnav-item:hover .gnav-circle {
-  transform: scale3d(1.1, 1.1, 1);
-  box-shadow: 0 0 20px rgba(215, 236, 255, 0.22);
+  transform: scale3d(1.09, 1.09, 1);
 }
 .gnav-item:hover .gnav-circle svg {
-  transform: scale3d(1.14, 1.14, 1) rotate(-5deg);
+  transform: scale3d(1.12, 1.12, 1) rotate(-5deg);
 }
 .gnav-item:active .gnav-circle {
   transform: scale3d(0.91, 0.91, 1);
   transition-duration: 0.075s;
 }
-@keyframes activeHalo {
-  0%, 100% { box-shadow: 0 0 14px rgba(220, 238, 255, 0.16); }
-  50% { box-shadow: 0 0 24px rgba(220, 238, 255, 0.34); }
+@keyframes activeHaloOpacity {
+  0%, 100% { opacity: 0.42; }
+  50% { opacity: 0.95; }
 }
-.gnav-item.active .gnav-circle {
-  animation: activeHalo 2.8s ease-in-out infinite;
+.gnav-item.active .gnav-circle::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  box-shadow: 0 0 22px rgba(220, 238, 255, 0.34);
+  pointer-events: none;
+  will-change: opacity;
+  animation: activeHaloOpacity 2.8s ease-in-out infinite;
 }
-.gnav-label {
-  transform: translateX(-16px);
-  transition: opacity 0.26s var(--ease-spring), transform 0.34s var(--ease-spring);
-}
-.glass-sidebar:hover .gnav-item:nth-child(2) .gnav-label { transition-delay: 24ms; }
-.glass-sidebar:hover .gnav-item:nth-child(3) .gnav-label { transition-delay: 48ms; }
-.glass-sidebar:hover .gnav-item:nth-child(4) .gnav-label { transition-delay: 72ms; }
-.glass-sidebar:hover .gnav-item:nth-child(5) .gnav-label { transition-delay: 96ms; }
-.glass-sidebar:hover .gnav-item:nth-child(6) .gnav-label { transition-delay: 120ms; }
-.glass-sidebar:hover .gnav-item:nth-child(7) .gnav-label { transition-delay: 144ms; }
-.glass-sidebar:hover .gnav-item:nth-child(8) .gnav-label { transition-delay: 168ms; }
+.glass-sidebar.is-expanded .gnav-item:nth-child(2) .gnav-label { transition-delay: 16ms; }
+.glass-sidebar.is-expanded .gnav-item:nth-child(3) .gnav-label { transition-delay: 32ms; }
+.glass-sidebar.is-expanded .gnav-item:nth-child(4) .gnav-label { transition-delay: 48ms; }
+.glass-sidebar.is-expanded .gnav-item:nth-child(5) .gnav-label { transition-delay: 64ms; }
+.glass-sidebar.is-expanded .gnav-item:nth-child(6) .gnav-label { transition-delay: 80ms; }
+.glass-sidebar.is-expanded .gnav-item:nth-child(7) .gnav-label { transition-delay: 96ms; }
+.glass-sidebar.is-expanded .gnav-item:nth-child(8) .gnav-label { transition-delay: 112ms; }
 
 /* 4. Checkmark Celebration Pop (Bosses / Crafts / Done Circle) */
 @keyframes checkPop {
@@ -2728,7 +2858,6 @@ body.snow-off .snow-drifts {
 .card,
 .glass-search-bar,
 .glass-brand,
-.glass-sidebar,
 .cmd-dialog,
 .modal-card,
 .wiki-reader-card {
@@ -2739,7 +2868,6 @@ body.snow-off .snow-drifts {
 .card::before,
 .glass-search-bar::before,
 .glass-brand::before,
-.glass-sidebar::before,
 .cmd-dialog::before,
 .modal-card::before,
 .wiki-reader-card::before {
@@ -2766,11 +2894,32 @@ body.snow-off .snow-drifts {
   opacity: 0.95;
 }
 
-.glass-sidebar::before {
-  background-image: var(--frost-top), var(--frost-right), var(--frost-left);
-  background-position: top center, top right, bottom left;
-  background-size: 100% 7px, 110px 140px, 110px 130px;
+/* Pre-composited frost accent on sidebar caps (moves on GPU with zero repaint!) */
+.sb-cap-left::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-image: var(--frost-left);
+  background-position: bottom left;
+  background-size: 95px 120px;
+  background-repeat: no-repeat;
   opacity: 0.72;
+  pointer-events: none;
+  transition: opacity 0.35s ease;
+}
+.sb-cap-right::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-image: var(--frost-right);
+  background-position: top right;
+  background-size: 95px 128px;
+  background-repeat: no-repeat;
+  opacity: 0.72;
+  pointer-events: none;
+  transition: opacity 0.35s ease;
 }
 
 /* Ensure all direct children of frosted frames render cleanly above frost layer */
@@ -2778,7 +2927,6 @@ body.snow-off .snow-drifts {
 .card > *,
 .glass-search-bar > *,
 .glass-brand > *,
-.glass-sidebar > *,
 .cmd-dialog > *,
 .modal-card > *,
 .wiki-reader-card > * {
@@ -2795,7 +2943,8 @@ body.snow-off .glass-card::before,
 body.snow-off .card::before,
 body.snow-off .glass-search-bar::before,
 body.snow-off .glass-brand::before,
-body.snow-off .glass-sidebar::before,
+body.snow-off .sb-cap-left::before,
+body.snow-off .sb-cap-right::before,
 body.snow-off .cmd-dialog::before,
 body.snow-off .modal-card::before,
 body.snow-off .wiki-reader-card::before,

@@ -2280,6 +2280,39 @@ window.App = (() => {
     }
   }
 
+  /* ==================== 144HZ GPU SIDEBAR CONTROLLER ==================== */
+  function setupSidebar144Hz() {
+    const sb = document.getElementById("sidebar");
+    const body = document.getElementById("appBody");
+    if (!sb || !body) return;
+    let leaveTimer = 0;
+
+    const expand = () => {
+      if (leaveTimer) { clearTimeout(leaveTimer); leaveTimer = 0; }
+      if (!sb.classList.contains("is-expanded")) {
+        sb.classList.add("is-expanded");
+        body.classList.add("sidebar-expanded");
+      }
+    };
+    const collapse = () => {
+      if (leaveTimer) clearTimeout(leaveTimer);
+      leaveTimer = setTimeout(() => {
+        leaveTimer = 0;
+        sb.classList.remove("is-expanded");
+        body.classList.remove("sidebar-expanded");
+      }, 36);
+    };
+
+    sb.addEventListener("pointerenter", expand);
+    sb.addEventListener("pointerover", expand);
+    sb.addEventListener("pointerleave", collapse);
+    window.addEventListener("blur", () => {
+      if (leaveTimer) { clearTimeout(leaveTimer); leaveTimer = 0; }
+      sb.classList.remove("is-expanded");
+      body.classList.remove("sidebar-expanded");
+    });
+  }
+
   /* ==================== BOOT ==================== */
   async function init() {
     hydrateIcons();
@@ -2293,6 +2326,7 @@ window.App = (() => {
     window.WikiModule.renderShell();
     window.ViewsModule.renderAll();
     setupCommandPalette();
+    setupSidebar144Hz();
     setupLiquidMotion();
     snowController = setupSnowfall();
     let savedSnow = true;
