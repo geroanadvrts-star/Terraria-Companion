@@ -23,7 +23,7 @@ use crate::search_engine::{normalize_text, SEARCH_ENGINE};
 use crate::state_store::StateStore;
 use crate::terraria_player::{
     detect_active_session, discover_player_files, edit_player_file, get_last_plr_backup_info,
-    is_terraria_running, parse_player_file, restore_last_plr_backup,
+    is_plr_edit_already_present, is_terraria_running, parse_player_file, restore_last_plr_backup,
 };
 use crate::terraria_save::{
     canonical_string, compute_auto_craft_matches, discover_world_files, file_mtime_sec, parse_world_chests,
@@ -462,29 +462,50 @@ impl AppServerState {
                 // Terraria just overwrote .plr (Save & Exit / autosave)! Wait 450ms for file handle & .bak copy to settle.
                 std::thread::sleep(Duration::from_millis(450));
                 let edits: Vec<PendingPlrEdit> = {
-                    let mut q = app_reapply.pending_plr_edits.lock().unwrap();
-                    let taken = q.clone();
-                    q.clear();
-                    *app_reapply.pending_plr_hash.lock().unwrap() = None;
-                    taken
+                    let q = app_reapply.pending_plr_edits.lock().unwrap();
+                    q.clone()
                 };
                 if edits.is_empty() {
                     continue;
                 }
                 let backup_dir = app_reapply.backups_dir().join("plr_misc_auto");
+                let cur_parsed = parse_player_file(pp).ok();
+                let mut still_needed: Vec<PendingPlrEdit> = Vec::new();
                 let mut applied = 0usize;
                 let mut last_parsed: Option<Value> = None;
-                for ed in &edits {
+
+                for ed in edits {
+                    let already_in_game = cur_parsed
+                        .as_ref()
+                        .map(|p| is_plr_edit_already_present(p, &ed.payload))
+                        .unwrap_or(false);
+                    if already_in_game {
+                        // Player already loaded & saved with this edit in-game — safely retire it!
+                        continue;
+                    }
                     if let Ok((parsed, _)) = edit_player_file(Path::new(&ed.path), &backup_dir, &ed.payload) {
                         applied += 1;
                         last_parsed = Some(parsed);
+                        // Keep guarding against subsequent autosaves until player actually loads it or 5 min pass
+                        still_needed.push(ed);
                     }
                 }
+
+                {
+                    let mut q = app_reapply.pending_plr_edits.lock().unwrap();
+                    *q = still_needed;
+                    if q.is_empty() {
+                        *app_reapply.pending_plr_hash.lock().unwrap() = None;
+                    } else if let Some(nh) = hash_file_bytes(pp) {
+                        *app_reapply.pending_plr_hash.lock().unwrap() = Some((plr_path.clone(), nh));
+                    }
+                }
+
                 if let Some(parsed) = last_parsed {
                     app_reapply.state_store.apply_player_sync(&parsed);
                     *app_reapply.owned_cache.lock().unwrap() = None;
                     app_reapply.state_store.push_sync_notice(&format!(
-                        "✓ Terraria сохранила выход — правки ({}) применены поверх сохранения! Нажми «Назад» в Главное меню и заходи в мир.",
+                        "✓ Terraria сохранила файл — правки ({}) применены поверх! Выйди по кнопке «Назад» в Главное меню и заходи в мир.",
                         applied
                     ));
                 }
@@ -977,6 +998,40 @@ async fn api_live_stop(State(app): State<Arc<AppServerState>>) -> impl IntoRespo
     Json(json!({"ok": true, "live": live}))
 }
 
+async fn api_live_command(
+    State(app): State<Arc<AppServerState>>,
+    Json(payload): Json<Value>,
+) -> Response {
+    let cmd = payload["cmd"].as_str().unwrap_or("").trim();
+    let (raw_cmd, label) = match cmd {
+        "dawn" => ("dawn".to_string(), "Время: Рассвет (04:30)"),
+        "noon" => ("noon".to_string(), "Время: Полдень (12:00)"),
+        "dusk" => ("dusk".to_string(), "Время: Начало ночи (19:30)"),
+        "midnight" => ("midnight".to_string(), "Время: Полночь (00:00)"),
+        "settle" => ("settle".to_string(), "Успокоение жидкостей"),
+        "save" => ("save".to_string(), "Сохранение мира"),
+        "say" => {
+            let txt: String = payload["text"]
+                .as_str()
+                .unwrap_or("")
+                .replace(['\r', '\n'], " ")
+                .trim()
+                .chars()
+                .take(140)
+                .collect();
+            if txt.is_empty() {
+                return json_err(StatusCode::BAD_REQUEST, "Введите текст сообщения для чата");
+            }
+            (format!("say {}", txt), "Сообщение в чат")
+        }
+        _ => return json_err(StatusCode::BAD_REQUEST, "Неподдерживаемая команда сервера"),
+    };
+    match app.live_server.send_command(&raw_cmd, label) {
+        Ok(live) => Json(json!({ "ok": true, "message": label, "live": live })).into_response(),
+        Err(err) => json_err(StatusCode::BAD_REQUEST, &err),
+    }
+}
+
 async fn api_coop_export(State(app): State<Arc<AppServerState>>, Json(body): Json<Value>) -> impl IntoResponse {
     let st_now = app.state_store.get_state();
     let target_wid = body["worldId"]
@@ -1351,6 +1406,7 @@ pub async fn start_http_server(data_dir: PathBuf, preferred_port: u16) -> Result
         .route("/api/live-server/status", get(api_live_status))
         .route("/api/live-server/start", post(api_live_start))
         .route("/api/live-server/save", post(api_live_save))
+        .route("/api/live-server/command", post(api_live_command))
         .route("/api/live-server/stop", post(api_live_stop))
         .route("/api/coop/export", post(api_coop_export))
         .route("/api/coop/import", post(api_coop_import))

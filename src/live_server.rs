@@ -488,6 +488,24 @@ impl LiveServerManager {
         false
     }
 
+    pub fn send_command(&self, raw_cmd: &str, label: &str) -> Result<Value, String> {
+        let mut g = self.inner.lock().unwrap();
+        let Some(ref mut c) = g.child else {
+            return Err("Живой сервер не запущен — сначала запустите мир в режиме «Живой эфир»".to_string());
+        };
+        let Some(ref mut stdin) = c.stdin else {
+            return Err("Консоль сервера недоступна".to_string());
+        };
+        let line = format!("{}\r\n", raw_cmd.trim());
+        stdin
+            .write_all(line.as_bytes())
+            .and_then(|_| stdin.flush())
+            .map_err(|e| format!("Ошибка отправки команды серверу: {}", e))?;
+        Self::push_event(&mut g, "info", label, raw_cmd.trim());
+        drop(g);
+        Ok(self.status())
+    }
+
     pub fn stop(&self) -> Value {
         let mut child_opt = {
             let mut g = self.inner.lock().unwrap();

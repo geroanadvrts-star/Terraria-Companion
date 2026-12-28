@@ -3018,7 +3018,37 @@ window.ViewsModule = (() => {
     } else if (activeMiscSubTab === "sandbox") {
       const up = plr.upgrades || {};
       const shCount = ["usedAegisCrystal", "usedArcaneCrystal", "usedAegisFruit", "usedAmbrosia", "usedGummyWorm", "usedGalaxyPearl"].filter(k => up[k]).length;
+      const liveSrv = window.App.getLiveServerStatus ? window.App.getLiveServerStatus() : null;
+      const liveOn = !!(liveSrv && liveSrv.running);
       bodyHtml = `
+        <div class="card misc-live-panel" style="margin-bottom:14px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+            <div>
+              <strong style="font-size:15px;color:#fff;">⚡ Управление миром в прямом эфире (без перезахода!)</strong>
+              <div style="font-size:12px;color:var(--text-dim);margin-top:2px;">
+                ${liveOn
+                  ? `Подключено к Живому серверу «${esc(liveSrv.worldName || "Terraria")}» — команды срабатывают в игре мгновенно`
+                  : "Запустите мир через «Кооператив → Живой эфир», чтобы менять время суток, успокаивать воду и писать в чат прямо во время игры"}
+              </div>
+            </div>
+            ${liveOn
+              ? `<span class="tag tag-accent">● LIVE активен</span>`
+              : `<button type="button" class="btn btn-sm btn-primary" id="btnMiscOpenLive">Запустить Живой эфир</button>`}
+          </div>
+          <div class="chip-row" style="margin:0 0 10px;">
+            <button type="button" class="btn btn-sm" data-live-cmd="dawn" ${!liveOn ? "disabled" : ""}>🌅 Рассвет (4:30)</button>
+            <button type="button" class="btn btn-sm" data-live-cmd="noon" ${!liveOn ? "disabled" : ""}>☀️ Полдень (12:00)</button>
+            <button type="button" class="btn btn-sm" data-live-cmd="dusk" ${!liveOn ? "disabled" : ""}>🌇 Начало ночи (19:30)</button>
+            <button type="button" class="btn btn-sm" data-live-cmd="midnight" ${!liveOn ? "disabled" : ""}>🌙 Полночь (0:00)</button>
+            <button type="button" class="btn btn-sm" data-live-cmd="settle" ${!liveOn ? "disabled" : ""}>💧 Успокоить жидкости</button>
+            <button type="button" class="btn btn-sm" data-live-cmd="save" ${!liveOn ? "disabled" : ""}>💾 Сохранить мир</button>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <input id="miscLiveSayInp" class="form-input" placeholder="Отправить объявление всем в чат сервера..." ${!liveOn ? "disabled" : ""} />
+            <button type="button" class="btn btn-sm btn-primary" id="btnMiscLiveSay" ${!liveOn ? "disabled" : ""}>Отправить</button>
+          </div>
+        </div>
+
         <div class="misc-sandbox-grid">
           <div class="glass-card misc-sandbox-card">
             <div class="misc-sb-ico">${window.Icons.titleSprite("Платиновая монета", 36, true)}</div>
@@ -3315,6 +3345,42 @@ window.ViewsModule = (() => {
     if (btnSh) btnSh.addEventListener("click", () => runMiscPlrAction({ action: "unlock_shimmer" }));
     const btnAng = el.querySelector("#btnSbAngler");
     if (btnAng) btnAng.addEventListener("click", () => runMiscPlrAction({ action: "set_angler", count: 30 }));
+
+    const btnOpenLive = el.querySelector("#btnMiscOpenLive");
+    if (btnOpenLive) btnOpenLive.addEventListener("click", () => window.App.showCoopModal("live"));
+    el.querySelectorAll("[data-live-cmd]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        try {
+          const resp = await fetch("/api/live-server/command", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ cmd: btn.dataset.liveCmd })
+          });
+          const data = await resp.json();
+          if (!resp.ok) throw new Error(data.error || "Ошибка");
+          window.App.toast(`⚡ ${data.message}`);
+        } catch (err) { window.App.toast("Ошибка: " + err.message); }
+      });
+    });
+    const btnLiveSay = el.querySelector("#btnMiscLiveSay");
+    if (btnLiveSay) {
+      btnLiveSay.addEventListener("click", async () => {
+        const inp = el.querySelector("#miscLiveSayInp");
+        const txt = inp ? inp.value.trim() : "";
+        if (!txt) return;
+        try {
+          const resp = await fetch("/api/live-server/command", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ cmd: "say", text: txt })
+          });
+          const data = await resp.json();
+          if (!resp.ok) throw new Error(data.error || "Ошибка");
+          if (inp) inp.value = "";
+          window.App.toast("Сообщение отправлено в чат Terraria");
+        } catch (err) { window.App.toast("Ошибка: " + err.message); }
+      });
+    }
 
     const btnRoll = el.querySelector("#btnRollChallenge");
     if (btnRoll) {

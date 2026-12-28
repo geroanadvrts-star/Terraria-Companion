@@ -578,19 +578,36 @@ pub fn edit_player_file(path: &Path, backup_dir: &Path, req: &Value) -> Result<(
                 return Err("Выбранный слот пуст".to_string());
             }
             let item_name = SEARCH_ENGINE.get_item_name_ru(slot.id);
+            let is_low_coin = (71..=73).contains(&slot.id);
             let mode = req["mode"].as_str().unwrap_or("double");
             match mode {
                 "double" => {
                     let next_stack = (slot.stack.saturating_mul(2)).clamp(1, 9999);
-                    write_slot(&mut dec, slot, slot.id, next_stack, slot.prefix)?;
-                    message = format!("«{}»: количество увеличено до x{}", item_name, next_stack);
+                    if is_low_coin && next_stack >= 100 {
+                        write_slot(&mut dec, slot, 74, 999, 0)?;
+                        message = format!("«{}» имеет лимит 99 — заменено на 999 Платиновых монет!", item_name);
+                    } else {
+                        let cap = if slot.id == 74 { 999 } else { 9999 };
+                        let final_st = next_stack.min(cap);
+                        write_slot(&mut dec, slot, slot.id, final_st, slot.prefix)?;
+                        message = format!("«{}»: количество увеличено до x{}", item_name, final_st);
+                    }
                 }
                 "max" => {
-                    write_slot(&mut dec, slot, slot.id, 9999, slot.prefix)?;
-                    message = format!("«{}»: выставлен полный стак x9999", item_name);
+                    if is_low_coin {
+                        write_slot(&mut dec, slot, 74, 999, 0)?;
+                        message = format!("«{}» имеет лимит 99 — выдано 999 Платиновых монет в этот слот!", item_name);
+                    } else if slot.id == 74 {
+                        write_slot(&mut dec, slot, 74, 999, 0)?;
+                        message = "Платиновые монеты: выставлен безопасный максимум x999".to_string();
+                    } else {
+                        write_slot(&mut dec, slot, slot.id, 9999, slot.prefix)?;
+                        message = format!("«{}»: выставлен полный стак x9999", item_name);
+                    }
                 }
                 "set" => {
-                    let target = req["stack"].as_i64().unwrap_or(slot.stack as i64).clamp(1, 9999) as i32;
+                    let cap = if is_low_coin { 99 } else if slot.id == 74 { 999 } else { 9999 };
+                    let target = req["stack"].as_i64().unwrap_or(slot.stack as i64).clamp(1, cap) as i32;
                     write_slot(&mut dec, slot, slot.id, target, slot.prefix)?;
                     message = format!("«{}»: выставлено x{}", item_name, target);
                 }
@@ -616,7 +633,14 @@ pub fn edit_player_file(path: &Path, backup_dir: &Path, req: &Value) -> Result<(
             if item_id <= 0 || item_id > 10000 {
                 return Err("Некорректный ID предмета".to_string());
             }
-            let stack = req["stack"].as_i64().unwrap_or(1).clamp(1, 9999) as i32;
+            let max_cap = if (71..=73).contains(&item_id) {
+                99
+            } else if item_id == 74 {
+                999
+            } else {
+                9999
+            };
+            let stack = req["stack"].as_i64().unwrap_or(1).clamp(1, max_cap) as i32;
             let prefix = req["prefix"].as_u64().unwrap_or(0).min(255) as u8;
             let is_coin = (71..=74).contains(&item_id);
             let target_slot = if is_coin {
@@ -697,6 +721,72 @@ pub fn edit_player_file(path: &Path, backup_dir: &Path, req: &Value) -> Result<(
     // Re-parse from disk to get exact new mtime
     let fresh = parse_player_file(path).unwrap_or(parsed_after);
     Ok((fresh, message))
+}
+
+pub fn is_plr_edit_already_present(parsed: &Value, req: &Value) -> bool {
+    let action = req["action"].as_str().unwrap_or("");
+    let slots = parsed["inventorySlots"].as_array();
+    match action {
+        "platinum" => {
+            let amt = req["amount"].as_i64().unwrap_or(999).clamp(1, 999);
+            slots
+                .map(|arr| {
+                    arr.iter().any(|s| {
+                        s["id"].as_i64() == Some(74) && s["stack"].as_i64().unwrap_or(0) >= amt
+                    })
+                })
+                .unwrap_or(false)
+        }
+        "max_stats" => {
+            parsed["statLifeMax"].as_i64().unwrap_or(0) >= 500
+                && parsed["statManaMax"].as_i64().unwrap_or(0) >= 200
+        }
+        "unlock_shimmer" => {
+            let up = &parsed["upgrades"];
+            [
+                "usedAegisCrystal",
+                "usedAegisFruit",
+                "usedArcaneCrystal",
+                "usedGalaxyPearl",
+                "usedGummyWorm",
+                "usedAmbrosia",
+            ]
+            .iter()
+            .all(|k| up[k].as_bool().unwrap_or(false))
+        }
+        "set_angler" => {
+            let target = req["count"].as_i64().unwrap_or(30);
+            parsed["anglerQuests"].as_i64().unwrap_or(0) >= target
+        }
+        "give" => {
+            let iid = req["itemId"].as_i64().unwrap_or(0);
+            let pref = req["prefix"].as_i64().unwrap_or(0);
+            slots
+                .map(|arr| {
+                    arr.iter().any(|s| {
+                        s["id"].as_i64() == Some(iid)
+                            && (pref == 0 || s["prefix"].as_i64() == Some(pref))
+                            && s["stack"].as_i64().unwrap_or(0) > 0
+                    })
+                })
+                .unwrap_or(false)
+        }
+        "dup" => {
+            let slot_idx = req["slot"].as_u64().unwrap_or(999) as usize;
+            let mode = req["mode"].as_str().unwrap_or("double");
+            if let Some(s) = slots.and_then(|arr| arr.get(slot_idx)) {
+                let st = s["stack"].as_i64().unwrap_or(0);
+                let id = s["id"].as_i64().unwrap_or(0);
+                match mode {
+                    "max" => st >= 999 || (id == 74 && st >= 999),
+                    _ => false,
+                }
+            } else {
+                false
+            }
+        }
+        _ => false,
+    }
 }
 
 pub fn restore_last_plr_backup(backup_dir: &Path) -> Result<(Value, String), String> {
