@@ -185,8 +185,36 @@ pub fn parse_live_line(raw: &str) -> Option<LiveLineEvent> {
     None
 }
 
+fn find_tshock_server_exe(custom_path: Option<&str>) -> Option<PathBuf> {
+    let mut cands: Vec<PathBuf> = Vec::new();
+    if let Some(cp) = custom_path {
+        let p = PathBuf::from(cp.trim());
+        if p.is_file() {
+            return Some(p);
+        }
+        if p.is_dir() {
+            cands.push(p.join("TShock.Server.exe"));
+            cands.push(p.join("TerrariaServer.exe"));
+        }
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            cands.push(dir.join("tshock").join("TShock.Server.exe"));
+            cands.push(dir.join("TShock").join("TShock.Server.exe"));
+            cands.push(dir.join("TShock.Server.exe"));
+        }
+    }
+    if let Some(docs) = crate::terraria_save::get_documents_dir() {
+        cands.push(docs.join("My Games").join("Terraria").join("TShock").join("TShock.Server.exe"));
+        cands.push(docs.join("TShock").join("TShock.Server.exe"));
+    }
+    cands.into_iter().find(|p| p.is_file())
+}
+
 struct LiveInner {
     child: Option<Child>,
+    engine: String,
+    custom_tshock_path: Option<String>,
     world_path: Option<String>,
     world_id: Option<String>,
     world_name: Option<String>,
@@ -216,6 +244,8 @@ impl LiveServerManager {
         Self {
             inner: Arc::new(Mutex::new(LiveInner {
                 child: None,
+                engine: "vanilla".to_string(),
+                custom_tshock_path: None,
                 world_path: None,
                 world_id: None,
                 world_name: None,
@@ -261,9 +291,18 @@ impl LiveServerManager {
         Self::is_child_running(&mut g.child)
     }
 
+    pub fn set_tshock_path(&self, path: Option<String>) {
+        let mut g = self.inner.lock().unwrap();
+        g.custom_tshock_path = path.and_then(|s| {
+            let t = s.trim().to_string();
+            if t.is_empty() { None } else { Some(t) }
+        });
+    }
+
     pub fn status(&self) -> Value {
         let exe = find_terraria_server_exe();
         let mut g = self.inner.lock().unwrap();
+        let tshock_exe = find_tshock_server_exe(g.custom_tshock_path.as_deref());
         let running = Self::is_child_running(&mut g.child);
         let mut players: Vec<String> = if running {
             g.players.iter().cloned().collect()
@@ -276,6 +315,10 @@ impl LiveServerManager {
         json!({
             "available": exe.is_some(),
             "serverExe": exe.map(|p| p.to_string_lossy().into_owned()),
+            "tshockAvailable": tshock_exe.is_some(),
+            "tshockExe": tshock_exe.map(|p| p.to_string_lossy().into_owned()),
+            "tshockPath": g.custom_tshock_path.clone(),
+            "engine": if running { g.engine.clone() } else { "vanilla".to_string() },
             "running": running,
             "ready": running && g.ready,
             "worldPath": if running { g.world_path.clone() } else { None },
@@ -299,9 +342,16 @@ impl LiveServerManager {
         password: &str,
         max_players: u16,
         steam: bool,
+        use_tshock: bool,
     ) -> Result<Value, String> {
-        let exe = find_terraria_server_exe()
-            .ok_or_else(|| "TerrariaServer.exe не найден в библиотеках Steam.".to_string())?;
+        let custom_ts = self.inner.lock().unwrap().custom_tshock_path.clone();
+        let exe = if use_tshock {
+            find_tshock_server_exe(custom_ts.as_deref())
+                .ok_or_else(|| "TShock.Server.exe не найден — укажите папку с TShock в разделе «Прочее» или скачайте релиз TShock с GitHub.".to_string())?
+        } else {
+            find_terraria_server_exe()
+                .ok_or_else(|| "TerrariaServer.exe не найден в библиотеках Steam.".to_string())?
+        };
         let wp = Path::new(world_path);
         if !wp.is_file() {
             return Err(format!("Файл мира .wld не найден: {}", wp.display()));
@@ -347,6 +397,7 @@ impl LiveServerManager {
         let stdout = child.stdout.take().ok_or_else(|| "Нет stdout канала сервера".to_string())?;
 
         g.child = Some(child);
+        g.engine = if use_tshock { "tshock".to_string() } else { "vanilla".to_string() };
         g.world_path = Some(canon_wp);
         g.world_id = world_id;
         g.world_name = Some(world_name.clone());

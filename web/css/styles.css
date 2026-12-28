@@ -4957,11 +4957,17 @@ body.is-hud-mode .hud-overlay-root {
 .misc-hub-grid {
   flex: 1;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: repeat(2, minmax(230px, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(235px, 1fr));
+  gap: 15px;
 }
-@media (max-width: 780px) {
+@media (max-width: 1080px) {
+  .misc-hub-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto;
+  }
+}
+@media (max-width: 720px) {
   .misc-hub-grid {
     grid-template-columns: 1fr;
     grid-template-rows: auto;
@@ -4990,6 +4996,8 @@ body.is-hud-mode .hud-overlay-root {
 .misc-hub-tile:nth-child(2) { animation-delay: 60ms; }
 .misc-hub-tile:nth-child(3) { animation-delay: 120ms; }
 .misc-hub-tile:nth-child(4) { animation-delay: 180ms; }
+.misc-hub-tile:nth-child(5) { animation-delay: 240ms; }
+.misc-hub-tile:nth-child(6) { animation-delay: 300ms; }
 .misc-hub-tile > * {
   position: relative;
   z-index: 1;
@@ -5043,6 +5051,12 @@ body.is-hud-mode .hud-overlay-root {
 .misc-hub-tile.accent-purple .misc-hub-glow {
   background: radial-gradient(circle at 50% 42%, rgba(192, 132, 252, 0.22) 0%, rgba(155, 81, 224, 0.05) 48%, transparent 74%);
 }
+.misc-hub-tile.accent-teal .misc-hub-glow {
+  background: radial-gradient(circle at 50% 42%, rgba(45, 212, 191, 0.22) 0%, rgba(20, 184, 166, 0.05) 48%, transparent 74%);
+}
+.misc-hub-tile.accent-rose .misc-hub-glow {
+  background: radial-gradient(circle at 50% 42%, rgba(251, 113, 133, 0.22) 0%, rgba(225, 29, 72, 0.05) 48%, transparent 74%);
+}
 
 .misc-hub-top {
   display: flex;
@@ -5063,6 +5077,8 @@ body.is-hud-mode .hud-overlay-root {
 .misc-hub-tile.accent-cyan .misc-hub-badge { border-color: rgba(56, 189, 248, 0.42); color: #bae6fd; background: rgba(14, 165, 233, 0.14); }
 .misc-hub-tile.accent-gold .misc-hub-badge { border-color: rgba(245, 185, 66, 0.44); color: #fde68a; background: rgba(245, 158, 11, 0.14); }
 .misc-hub-tile.accent-purple .misc-hub-badge { border-color: rgba(192, 132, 252, 0.45); color: #e9d5ff; background: rgba(168, 85, 247, 0.15); }
+.misc-hub-tile.accent-teal .misc-hub-badge { border-color: rgba(45, 212, 191, 0.45); color: #99f6e4; background: rgba(20, 184, 166, 0.15); }
+.misc-hub-tile.accent-rose .misc-hub-badge { border-color: rgba(251, 113, 133, 0.45); color: #fecdd3; background: rgba(225, 29, 72, 0.15); }
 
 .misc-hub-arrow {
   width: 34px;
@@ -5183,6 +5199,8 @@ body.is-hud-mode .hud-overlay-root {
 .misc-mini-pill.accent-cyan.active { border-color: rgba(56, 189, 248, 0.55); }
 .misc-mini-pill.accent-gold.active { border-color: rgba(245, 185, 66, 0.55); }
 .misc-mini-pill.accent-purple.active { border-color: rgba(192, 132, 252, 0.55); }
+.misc-mini-pill.accent-teal.active { border-color: rgba(45, 212, 191, 0.55); }
+.misc-mini-pill.accent-rose.active { border-color: rgba(251, 113, 133, 0.55); }
 .misc-mini-pill-ico {
   width: 22px;
   height: 22px;
@@ -5195,4 +5213,328 @@ body.is-hud-mode .hud-overlay-root {
   height: 20px;
   object-fit: contain;
   image-rendering: pixelated;
+}
+
+/* ==========================================================
+   v2.3.0 — PRO TOOLS (WORLD SCANNER, INFECTION, RECAP PNG,
+   CRAFT-NOW, DPS CALC, ARENA BUILDER, DROP HUNTER & TSHOCK)
+   ========================================================== */
+.pro-scan-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.pro-map-card {
+  padding: 14px;
+  margin-bottom: 14px;
+}
+.pro-map-stage {
+  position: relative;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: #0b101d;
+}
+.pro-map-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+  transition: filter 0.35s ease, transform 0.35s ease;
+}
+.pro-map-stage.blurred .pro-map-canvas {
+  filter: blur(18px) brightness(0.45);
+  transform: scale(1.04);
+}
+.pro-map-spoiler-veil {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 20px;
+  background: radial-gradient(circle, rgba(10, 12, 18, 0.55), rgba(10, 12, 18, 0.8));
+}
+.pro-map-legend {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  font-size: 11.5px;
+  color: var(--text-dim);
+}
+.pro-map-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.pro-map-legend i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  display: inline-block;
+}
+.pro-struct-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 10px;
+}
+.pro-struct-card {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: transform 0.2s var(--ease-bounce), border-color 0.2s ease;
+}
+.pro-struct-card:hover {
+  transform: translate3d(0, -2px, 0);
+}
+.pro-struct-card.active {
+  border-color: rgba(52, 211, 153, 0.6);
+  box-shadow: 0 0 18px rgba(52, 211, 153, 0.16);
+}
+.pro-struct-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.pro-struct-ico {
+  font-size: 22px;
+  line-height: 1;
+}
+.pro-struct-coord {
+  font-size: 12.5px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  text-align: left;
+}
+.pro-inf-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 10px;
+}
+.pro-inf-meter {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.pro-inf-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  color: var(--text);
+}
+.pro-hotspot-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(235px, 1fr));
+  gap: 8px;
+}
+.pro-hotspot-btn {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-2);
+  cursor: pointer;
+  transition: border-color 0.18s ease, transform 0.18s var(--ease-bounce);
+}
+.pro-hotspot-btn:hover {
+  transform: translate3d(0, -2px, 0);
+  border-color: rgba(255, 255, 255, 0.3);
+}
+.pro-hotspot-btn.active {
+  border-color: rgba(52, 211, 153, 0.6);
+  background: rgba(24, 168, 99, 0.14);
+}
+.pro-hs-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+/* Discord Recap PNG Stage */
+.pro-recap-stage {
+  padding: 14px;
+  display: flex;
+  justify-content: center;
+}
+.pro-recap-canvas {
+  width: 100%;
+  max-width: 1080px;
+  height: auto;
+  border-radius: 16px;
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.65);
+}
+
+/* Craft-Now Scanner */
+.pro-section-lbl {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #fff;
+  margin-bottom: 10px;
+  letter-spacing: 0.3px;
+}
+.pro-cn-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 11px;
+}
+.pro-cn-card {
+  padding: 13px 15px;
+}
+.pro-cn-card.is-ready {
+  border-color: rgba(52, 211, 153, 0.55);
+  box-shadow: 0 0 22px rgba(24, 168, 99, 0.15);
+}
+.pro-cn-card.is-almost {
+  border-color: rgba(245, 185, 66, 0.42);
+}
+.pro-cn-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.pro-cn-title-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  min-width: 0;
+  color: inherit;
+}
+.pro-cn-ings {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.pro-cn-ing {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 9px;
+  font-size: 11.5px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  cursor: pointer;
+}
+.pro-cn-ing.ok {
+  border-color: rgba(52, 211, 153, 0.42);
+  background: rgba(24, 168, 99, 0.14);
+  color: #d1fae5;
+}
+.pro-cn-ing.miss {
+  opacity: 0.78;
+}
+
+/* DPS Comparison Bars */
+.pro-dps-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.pro-dps-row {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border);
+}
+.pro-dps-row.winner {
+  border-color: rgba(52, 211, 153, 0.5);
+  background: rgba(24, 168, 99, 0.09);
+}
+.pro-dps-row-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 7px;
+}
+.pro-dps-val {
+  font-size: 20px;
+  font-weight: 800;
+}
+.pro-dps-val span {
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.75;
+}
+.pro-dps-track {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+.pro-dps-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.35s var(--ease-spring);
+}
+
+/* Arena SVG Blueprint */
+.pro-arena-svg-box {
+  border-radius: 14px;
+  padding: 8px;
+  background: rgba(8, 12, 22, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+/* Rare Drop Hunter */
+.pro-drop-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 11px;
+}
+.pro-drop-card {
+  padding: 13px 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.pro-drop-card.is-owned {
+  border-color: rgba(52, 211, 153, 0.48);
+}
+.pro-drop-stats {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.035);
+}
+.pro-drop-counter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* TShock Setup Box inside Sandbox */
+.pro-tshock-box {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
 }

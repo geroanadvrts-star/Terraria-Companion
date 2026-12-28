@@ -2,6 +2,7 @@ window.ViewsModule = (() => {
   let bossFilter = "all";
   let selectedBossId = null;
   let activeCraftId = "zenith";
+  let craftSubTab = "trees";
   let craftOnlyMissing = false;
   let craftSearchQuery = "";
   let craftSearchResults = [];
@@ -766,10 +767,11 @@ window.ViewsModule = (() => {
                 </div>
               </div>
             </div>
-            <div style="display:flex;gap:8px;">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <button class="btn btn-sm ${currentDone ? "" : "btn-primary"}" ${isCurrentEvent ? `data-toggle-event="${current.id}"` : `data-toggle-boss="${current.id}"`}>
                 ${window.Icons.svg("check")} ${currentDone ? (isCurrentEvent ? "Пройдено" : "Побеждён") : (isCurrentEvent ? "Отметить пройденным" : "Отметить победу")}
               </button>
+              ${!isCurrentEvent ? `<button class="btn btn-sm" data-open-boss-arena="${current.id}" title="Открыть схему арены под этого босса">📐 Арена</button>` : ""}
               <button class="btn btn-sm btn-wiki" data-open-wiki="${esc(current.wiki)}">${window.Icons.svg("book")} Вики</button>
             </div>
           </div>
@@ -947,6 +949,14 @@ window.ViewsModule = (() => {
     if (linkBtn) linkBtn.addEventListener("click", () => window.App.showSyncHubModal("world"));
     const prepPlrBtn = el.querySelector("#btnPrepLinkPlr");
     if (prepPlrBtn) prepPlrBtn.addEventListener("click", () => window.App.showSyncHubModal("player"));
+    el.querySelectorAll("[data-open-boss-arena]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        if (window.ProTools && window.ProTools.openArenaForBoss) window.ProTools.openArenaForBoss(btn.dataset.openBossArena);
+        activeGuideSubTab = "arenas";
+        renderGuides();
+        window.App.switchTab("guides");
+      });
+    });
   }
 
   /* =========================================================
@@ -1205,6 +1215,33 @@ window.ViewsModule = (() => {
       `;
     })() : "";
 
+    const readyNowCnt = (window.ProTools && window.ProTools.evalCraftNowList)
+      ? window.ProTools.evalCraftNowList().filter(r => r.ready).length
+      : 0;
+
+    if (craftSubTab === "now") {
+      el.innerHTML = `
+        <div class="page-header">
+          <div>
+            <h2 class="page-title">Что я могу скрафтить прямо сейчас?</h2>
+            <p class="page-subtitle">Умный сканер проверяет 28 топовых апгрейдов по твоему .plr и подписанным сундукам мира</p>
+          </div>
+          <div class="chip-row" style="margin:0;">
+            <button type="button" class="chip" data-craft-sub="trees">Деревья крафтов</button>
+            <button type="button" class="chip active" data-craft-sub="now">✨ Что скрафтить сейчас? ${readyNowCnt > 0 ? `(${readyNowCnt})` : ""}</button>
+          </div>
+        </div>
+        <div id="proCraftNowMount"></div>
+      `;
+      el.querySelectorAll("[data-craft-sub]").forEach(btn => {
+        btn.addEventListener("click", () => { craftSubTab = btn.dataset.craftSub; renderCrafts(); });
+      });
+      if (window.ProTools && window.ProTools.renderCraftNow) {
+        window.ProTools.renderCraftNow(el.querySelector("#proCraftNowMount"));
+      }
+      return;
+    }
+
     el.innerHTML = `
       <div class="page-header">
         <div>
@@ -1213,7 +1250,9 @@ window.ViewsModule = (() => {
             ${pMeta ? `Автосинхронизация по персонажу «${esc(pMeta.name)}» активна` : "Ищите рецепт любого из 6 195+ предметов или собирайте главные деревья крафтов"}
           </p>
         </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <button type="button" class="chip active" data-craft-sub="trees" style="margin:0;">Деревья</button>
+          <button type="button" class="chip" data-craft-sub="now" style="margin:0;">✨ Что скрафтить сейчас? ${readyNowCnt > 0 ? `(${readyNowCnt})` : ""}</button>
           <button class="chip ${craftOnlyMissing ? "active" : ""}" id="btnCraftOnlyMissing" style="margin:0;">Только недостающие</button>
           ${!pMeta ? `<button class="btn btn-sm btn-primary" id="btnCraftLinkPlayer">Привязать .plr</button>` : ""}
           <button class="btn btn-sm btn-danger" id="btnResetCraft">Сбросить</button>
@@ -1346,6 +1385,9 @@ window.ViewsModule = (() => {
       });
     }
 
+    el.querySelectorAll("[data-craft-sub]").forEach(btn => {
+      btn.addEventListener("click", () => { craftSubTab = btn.dataset.craftSub; renderCrafts(); });
+    });
     el.querySelectorAll("[data-select-craft]").forEach(card => {
       card.addEventListener("click", () => {
         activeCraftId = card.dataset.selectCraft;
@@ -2500,6 +2542,12 @@ window.ViewsModule = (() => {
           </div>
         </div>
       `;
+    } else if (activeGuideSubTab === "dps") {
+      bodyHtml = `<div id="proDpsMount"></div>`;
+    } else if (activeGuideSubTab === "arenas") {
+      bodyHtml = `<div id="proArenasMount"></div>`;
+    } else if (activeGuideSubTab === "drops") {
+      bodyHtml = `<div id="proDropsMount"></div>`;
     } else {
       bodyHtml = `
         <div class="guide-grid">
@@ -2528,6 +2576,9 @@ window.ViewsModule = (() => {
       <div class="chip-row">
         <button class="chip ${activeGuideSubTab === "potions" ? "active" : ""}" data-guide-tab="potions">Зелья и таймеры</button>
         <button class="chip ${activeGuideSubTab === "reforge" ? "active" : ""}" data-guide-tab="reforge">Перековка</button>
+        <button class="chip ${activeGuideSubTab === "dps" ? "active" : ""}" data-guide-tab="dps">Калькулятор DPS</button>
+        <button class="chip ${activeGuideSubTab === "arenas" ? "active" : ""}" data-guide-tab="arenas">Арены</button>
+        <button class="chip ${activeGuideSubTab === "drops" ? "active" : ""}" data-guide-tab="drops">Охота за дропом</button>
         <button class="chip ${activeGuideSubTab === "hardmode" ? "active" : ""}" data-guide-tab="hardmode">К Хардмоду</button>
         <button class="chip ${activeGuideSubTab === "defense" ? "active" : ""}" data-guide-tab="defense">Калькулятор защиты</button>
         <button class="chip ${activeGuideSubTab === "shimmer" ? "active" : ""}" data-guide-tab="shimmer">Мерцание</button>
@@ -2536,6 +2587,10 @@ window.ViewsModule = (() => {
       </div>
       ${bodyHtml}
     `;
+
+    if (activeGuideSubTab === "dps" && window.ProTools) window.ProTools.renderDpsCalc(el.querySelector("#proDpsMount"));
+    if (activeGuideSubTab === "arenas" && window.ProTools) window.ProTools.renderArenaBuilder(el.querySelector("#proArenasMount"));
+    if (activeGuideSubTab === "drops" && window.ProTools) window.ProTools.renderDropHunter(el.querySelector("#proDropsMount"));
 
     el.querySelectorAll("[data-guide-tab]").forEach(btn => {
       btn.addEventListener("click", () => { activeGuideSubTab = btn.dataset.guideTab; renderGuides(); });
@@ -2978,6 +3033,10 @@ window.ViewsModule = (() => {
         `;
       }
     } else if (activeMiscSubTab === "spawner") {
+      const liveSrvSp = window.App.getLiveServerStatus ? window.App.getLiveServerStatus() : null;
+      const isTshockLive = !!(liveSrvSp && liveSrvSp.running && liveSrvSp.engine === "tshock");
+      const onlinePlayers = (liveSrvSp && liveSrvSp.players) || [];
+      const defaultPlrNick = onlinePlayers[0] || (plr && plr.name) || "";
       bodyHtml = `
         <div class="card misc-spawner-controls">
           <div class="misc-spawner-row">
@@ -2990,6 +3049,13 @@ window.ViewsModule = (() => {
               ${MISC_PREFIXES.map(pr => `<option value="${pr.id}" ${miscGivePrefix === pr.id ? "selected" : ""}>${esc(pr.label)}</option>`).join("")}
             </select>
           </div>
+          ${isTshockLive ? `
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;padding:8px 10px;border-radius:10px;background:rgba(16,185,129,0.12);border:1px solid rgba(52,211,153,0.38);">
+              <span class="tag tag-accent">⚡ TShock LIVE активен</span>
+              <span style="font-size:12px;color:var(--text);">Ник игрока для мгновенной выдачи /give без перезахода:</span>
+              <input id="miscTshockPlayerInp" class="form-input" style="max-width:190px;padding:4px 9px;" value="${esc(defaultPlrNick)}" placeholder="Ник в игре..." />
+            </div>
+          ` : ""}
           <div class="chip-row" style="margin:8px 0 0;">
             ${[1, 10, 99, 999, 9999].map(n => `
               <button type="button" class="chip ${miscGiveStack === n ? "active" : ""}" data-misc-stack="${n}">x${n}</button>
@@ -3010,7 +3076,10 @@ window.ViewsModule = (() => {
                   <div class="misc-slot-meta">${esc(it.en)} <span class="num" style="opacity:.65;">#${it.id}</span></div>
                 </div>
               </div>
-              <button type="button" class="btn btn-sm btn-primary" data-give-item="${it.id}" ${!linked ? "disabled" : ""}>Выдать</button>
+              <div style="display:flex;gap:5px;flex-shrink:0;">
+                ${isTshockLive ? `<button type="button" class="btn btn-sm btn-primary" data-tshock-give="${it.id}" title="Мгновенно выдать в игре через TShock /give">⚡ Live</button>` : ""}
+                <button type="button" class="btn btn-sm ${isTshockLive ? "" : "btn-primary"}" data-give-item="${it.id}" ${!linked ? "disabled" : ""}>В .plr</button>
+              </div>
             </div>
           `).join("")}
         </div>
@@ -3020,6 +3089,10 @@ window.ViewsModule = (() => {
       const shCount = ["usedAegisCrystal", "usedArcaneCrystal", "usedAegisFruit", "usedAmbrosia", "usedGummyWorm", "usedGalaxyPearl"].filter(k => up[k]).length;
       const liveSrv = window.App.getLiveServerStatus ? window.App.getLiveServerStatus() : null;
       const liveOn = !!(liveSrv && liveSrv.running);
+      const isTshock = !!(liveOn && liveSrv.engine === "tshock");
+      const tshockAvail = !!(liveSrv && liveSrv.tshockAvailable);
+      const tshockPathVal = (liveSrv && liveSrv.tshockPath) || (window.App.getState().tshockPath || "");
+      const defNick = (liveSrv && liveSrv.players && liveSrv.players[0]) || (plr && plr.name) || "";
       bodyHtml = `
         <div class="card misc-live-panel" style="margin-bottom:14px;">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
@@ -3027,12 +3100,12 @@ window.ViewsModule = (() => {
               <strong style="font-size:15px;color:#fff;">⚡ Управление миром в прямом эфире (без перезахода!)</strong>
               <div style="font-size:12px;color:var(--text-dim);margin-top:2px;">
                 ${liveOn
-                  ? `Подключено к Живому серверу «${esc(liveSrv.worldName || "Terraria")}» — команды срабатывают в игре мгновенно`
+                  ? `Подключено к ${isTshock ? "TShock LIVE" : "Ванильному Живому серверу"} «${esc(liveSrv.worldName || "Terraria")}» — команды срабатывают в игре мгновенно`
                   : "Запустите мир через «Кооператив → Живой эфир», чтобы менять время суток, успокаивать воду и писать в чат прямо во время игры"}
               </div>
             </div>
             ${liveOn
-              ? `<span class="tag tag-accent">● LIVE активен</span>`
+              ? `<span class="tag tag-accent">● ${isTshock ? "TShock LIVE" : "LIVE активен"}</span>`
               : `<button type="button" class="btn btn-sm btn-primary" id="btnMiscOpenLive">Запустить Живой эфир</button>`}
           </div>
           <div class="chip-row" style="margin:0 0 10px;">
@@ -3046,6 +3119,31 @@ window.ViewsModule = (() => {
           <div style="display:flex;gap:8px;align-items:center;">
             <input id="miscLiveSayInp" class="form-input" placeholder="Отправить объявление всем в чат сервера..." ${!liveOn ? "disabled" : ""} />
             <button type="button" class="btn btn-sm btn-primary" id="btnMiscLiveSay" ${!liveOn ? "disabled" : ""}>Отправить</button>
+          </div>
+
+          <div class="pro-tshock-box">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+              <div>
+                <strong style="color:#c084fc;font-size:13.5px;">🚀 TShock-режим (настоящий /give, /buff, /heal, /spawnmob в прямом эфире!)</strong>
+                <div style="font-size:11.5px;color:var(--text-dim);">Друзья заходят с обычной Terraria без модов — укажите папку с TShock.Server.exe</div>
+              </div>
+              <button type="button" class="btn btn-sm" id="btnTshockDl">Скачать TShock (GitHub)</button>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">
+              <input id="miscTshockPathInp" class="form-input" style="flex:1;min-width:220px;" value="${esc(tshockPathVal)}" placeholder="Путь к папке TShock или TShock.Server.exe..." />
+              <button type="button" class="btn btn-sm" id="btnSaveTshockPath">Сохранить путь</button>
+              <span class="tag ${tshockAvail ? "tag-accent" : ""}">${tshockAvail ? "TShock найден ✓" : "Не найден"}</span>
+            </div>
+            ${isTshock ? `
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                <input id="miscTsTargetNick" class="form-input" style="max-width:170px;" value="${esc(defNick)}" placeholder="Ник игрока..." />
+                <button type="button" class="btn btn-sm btn-primary" data-ts-quick="heal">❤️ Полный отхил</button>
+                <button type="button" class="btn btn-sm" data-ts-quick="buff_iron">🛡️ Железная кожа 10м</button>
+                <button type="button" class="btn btn-sm" data-ts-quick="buff_swift">⚡ Стремительность 10м</button>
+                <button type="button" class="btn btn-sm" data-ts-quick="godmode">✨ Режим бога</button>
+                <button type="button" class="btn btn-sm" data-ts-quick="spawn_slime">👑 Призвать Короля слизней</button>
+              </div>
+            ` : ""}
           </div>
         </div>
 
@@ -3087,6 +3185,10 @@ window.ViewsModule = (() => {
           </div>
         </div>
       `;
+    } else if (activeMiscSubTab === "scanner") {
+      bodyHtml = `<div id="proScannerMount"></div>`;
+    } else if (activeMiscSubTab === "recap") {
+      bodyHtml = `<div id="proRecapMount"></div>`;
     } else {
       const classes = (window.TERRARIA_BUILDS && window.TERRARIA_BUILDS.classes) || [];
       bodyHtml = `
@@ -3161,12 +3263,30 @@ window.ViewsModule = (() => {
       },
       {
         id: "sandbox",
-        title: "Песочница .plr",
-        desc: "+999 Платины, максимум 500 HP / 200 MP, все 6 бонусов Мерцания и 30 квестов Рыбака в 1 клик",
-        badge: linked ? `${plr.statLifeMax || 0} HP • ${plr.statManaMax || 0} MP` : "Чит-кнопки",
+        title: "Песочница и TShock",
+        desc: "+999 Платины, 500 HP, 6/6 Мерцания + управление временем и TShock /give в прямом эфире",
+        badge: linked ? `${plr.statLifeMax || 0} HP • Live` : "Чит и Live",
         accent: "gold",
-        spriteHtml: window.Icons.itemSprite(1291, "Life Fruit", 68, false),
+        spriteHtml: window.Icons.itemSprite(1291, "Life Fruit", 64, false),
         miniSpriteHtml: window.Icons.itemSprite(1291, "Life Fruit", 20, true)
+      },
+      {
+        id: "scanner",
+        title: "Сканер мира и 100% очистка",
+        desc: "Эфир (Мерцание), Храм, Святилища меча, карта мира .wld и поиск последних 1% заражения",
+        badge: "Карта + X-Ray",
+        accent: "teal",
+        spriteHtml: window.Icons.itemSprite(779, "Clentaminator", 64, false),
+        miniSpriteHtml: window.Icons.itemSprite(779, "Clentaminator", 20, true)
+      },
+      {
+        id: "recap",
+        title: "Итоги мира (Discord)",
+        desc: "Красивая Liquid Glass PNG-карточка 1200×675 с прогрессом боссов, часами и хронологией",
+        badge: "PNG для Discord",
+        accent: "rose",
+        spriteHtml: window.Icons.itemSprite(262, "Gold Crown", 64, false),
+        miniSpriteHtml: window.Icons.itemSprite(262, "Gold Crown", 20, true)
       },
       {
         id: "fun",
@@ -3174,7 +3294,7 @@ window.ViewsModule = (() => {
         desc: "Генератор безумных челленджей на боссов со случайным классом и жребий для коопа",
         badge: "16 челленджей",
         accent: "purple",
-        spriteHtml: window.Icons.itemSprite(1326, "Rod of Discord", 68, false),
+        spriteHtml: window.Icons.itemSprite(1326, "Rod of Discord", 64, false),
         miniSpriteHtml: window.Icons.itemSprite(1326, "Rod of Discord", 20, true)
       }
     ];
@@ -3244,10 +3364,17 @@ window.ViewsModule = (() => {
         </div>
       </div>
 
-      ${activeMiscSubTab !== "fun" ? safetyBanner : ""}
+      ${(activeMiscSubTab !== "fun" && activeMiscSubTab !== "scanner" && activeMiscSubTab !== "recap") ? safetyBanner : ""}
 
       ${bodyHtml}
     `;
+
+    if (activeMiscSubTab === "scanner" && window.ProTools) {
+      window.ProTools.renderWorldScanner(el.querySelector("#proScannerMount"), true);
+    }
+    if (activeMiscSubTab === "recap" && window.ProTools) {
+      window.ProTools.renderRecapCard(el.querySelector("#proRecapMount"));
+    }
 
     const btnBack = el.querySelector("#btnMiscBack");
     if (btnBack) {
@@ -3334,6 +3461,69 @@ window.ViewsModule = (() => {
           stack: miscGiveStack,
           prefix: miscGivePrefix
         });
+      });
+    });
+    el.querySelectorAll("[data-tshock-give]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const nickInp = el.querySelector("#miscTshockPlayerInp");
+        const player = nickInp ? nickInp.value.trim() : "";
+        try {
+          const resp = await fetch("/api/live-server/command", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              cmd: "give",
+              player,
+              itemId: parseInt(btn.dataset.tshockGive, 10),
+              stack: miscGiveStack,
+              prefix: miscGivePrefix
+            })
+          });
+          const data = await resp.json();
+          if (!resp.ok) throw new Error(data.error || "Ошибка TShock");
+          window.App.toast(`⚡ Выдано игроку ${player} в прямом эфире!`);
+        } catch (err) { window.App.toast("Ошибка: " + err.message); }
+      });
+    });
+
+    const btnTsDl = el.querySelector("#btnTshockDl");
+    if (btnTsDl) btnTsDl.addEventListener("click", () => window.App.openExternal("https://github.com/Pryaxis/TShock/releases"));
+    const btnSaveTs = el.querySelector("#btnSaveTshockPath");
+    if (btnSaveTs) {
+      btnSaveTs.addEventListener("click", async () => {
+        const inp = el.querySelector("#miscTshockPathInp");
+        try {
+          const resp = await fetch("/api/live-server/tshock-path", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ path: inp ? inp.value.trim() : "" })
+          });
+          const data = await resp.json();
+          if (!resp.ok) throw new Error(data.error || "Ошибка");
+          window.App.toast(data.live && data.live.tshockAvailable ? "TShock найден и готов к запуску!" : "Путь сохранён (TShock.Server.exe пока не найден по этому пути)");
+          renderMisc(true);
+        } catch (err) { window.App.toast("Ошибка: " + err.message); }
+      });
+    }
+    el.querySelectorAll("[data-ts-quick]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const nick = (el.querySelector("#miscTsTargetNick")?.value || "").trim();
+        const k = btn.dataset.tsQuick;
+        const payload = k === "heal" ? { cmd: "heal", player: nick }
+          : k === "buff_iron" ? { cmd: "buff", player: nick, buffId: 5, seconds: 600 }
+          : k === "buff_swift" ? { cmd: "buff", player: nick, buffId: 3, seconds: 600 }
+          : k === "godmode" ? { cmd: "godmode", player: nick }
+          : { cmd: "spawnmob", mobId: 50, count: 1 };
+        try {
+          const resp = await fetch("/api/live-server/command", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+          const data = await resp.json();
+          if (!resp.ok) throw new Error(data.error || "Ошибка");
+          window.App.toast(`⚡ ${data.message}`);
+        } catch (err) { window.App.toast("Ошибка: " + err.message); }
       });
     });
 
@@ -3439,6 +3629,8 @@ window.ViewsModule = (() => {
     selectBoss(id) { selectedBossId = `boss:${id}`; renderBosses(); },
     selectEvent(id) { selectedBossId = `event:${id}`; renderBosses(); },
     openGuideSubTab(sub) { activeGuideSubTab = sub; renderGuides(); },
+    openCraftSubTab(sub) { craftSubTab = sub; renderCrafts(); },
+    openMiscSubTab(sub) { activeMiscSubTab = sub; renderMisc(true); },
     openRecommendedBuild() { activeBuildStage = detectStageFromWorld(); renderBuilds(); },
     isMiscSubOpen() { return !!activeMiscSubTab; },
     resetMiscHub() { activeMiscSubTab = null; renderMisc(false); },

@@ -1,4 +1,5 @@
 use serde::Serialize;
+use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
@@ -1019,4 +1020,495 @@ pub fn compute_auto_craft_matches(
         }
     }
     matches
+}
+
+fn is_corruption_tile(id: u16) -> bool {
+    matches!(id, 23 | 25 | 32 | 112 | 163 | 398 | 400 | 661)
+}
+
+fn is_crimson_tile(id: u16) -> bool {
+    matches!(id, 199 | 200 | 203 | 234 | 352 | 399 | 401 | 662)
+}
+
+fn is_hallow_tile(id: u16) -> bool {
+    matches!(id, 109 | 116 | 117 | 164 | 402 | 403)
+}
+
+fn tile_palette_code(tile_id: Option<u16>, liq_type: u8, y: i32, ground_y: i32, underworld_y: i32) -> u8 {
+    // 0=sky, 1=dirt/grass, 2=stone/cave, 3=jungle, 4=snow, 5=desert, 6=dungeon,
+    // 7=temple, 8=hell, 9=water, 10=lava, 11=honey, 12=shimmer, 13=corrupt, 14=crimson, 15=hallow, 16=cloud
+    if liq_type == 4 {
+        return 12; // Shimmer!
+    }
+    if let Some(id) = tile_id {
+        if is_corruption_tile(id) { return 13; }
+        if is_crimson_tile(id) { return 14; }
+        if is_hallow_tile(id) { return 15; }
+        return match id {
+            226 | 237 => 7,                                // Lihzahrd Temple
+            41 | 43 | 44 => 6,                             // Dungeon Bricks
+            189 | 196 | 202 => 16,                         // Cloud / Sunplate
+            59 | 60 | 61 | 62 | 70 | 71 | 74 => 3,         // Jungle / Mud / Mushroom
+            147 | 148 | 161 | 162 | 206 => 4,              // Snow / Ice
+            53 | 151 | 396 | 397 => 5,                     // Sand / Sandstone / Pyramid
+            57 | 58 | 75 | 76 => 8,                        // Ash / Hellstone / Obsidian Brick
+            0 | 2 | 30 | 38 | 191 => 1,                    // Dirt / Grass / Wood
+            _ => if y >= underworld_y { 8 } else { 2 },    // Stone / Ores / Other
+        };
+    }
+    match liq_type {
+        1 => 9,
+        2 => 10,
+        3 => 11,
+        _ => if y < ground_y { 0 } else if y >= underworld_y { 8 } else { 0 },
+    }
+}
+
+pub fn scan_world_file(path: &Path) -> Result<Value, String> {
+    if !path.is_file() {
+        return Err(format!("Файл мира не найден: {}", path.display()));
+    }
+    let started = std::time::Instant::now();
+    let all_bytes = fs::read(path).map_err(|e| format!("Ошибка чтения .wld: {}", e))?;
+    let mut r = BinReader::new(&all_bytes);
+
+    let version = r.read_u32()?;
+    if version < 135 {
+        return Err(format!("Версия мира {} слишком старая для сканера тайлов (нужна 1.3+)", version));
+    }
+    if r.read_bytes(7)? != b"relogic" {
+        return Err("Неверная сигнатура .wld".to_string());
+    }
+    if r.read_byte()? != 2 {
+        return Err("Файл не является миром Terraria".to_string());
+    }
+    let _rev = r.read_u32()?;
+    let _flags = r.read_u64()?;
+    let num_sections = r.read_u16()? as usize;
+    let mut ptrs = Vec::with_capacity(num_sections);
+    for _ in 0..num_sections {
+        ptrs.push(r.read_i32()? as usize);
+    }
+    if ptrs.len() < 3 {
+        return Err("Недостаточно секций в .wld".to_string());
+    }
+
+    // Tile frameImportant bitset right after section pointers
+    let num_tile_types = r.read_u16()? as usize;
+    let mut frame_important = vec![false; num_tile_types.max(1024)];
+    let mut mask: u8 = 0x80;
+    let mut cur_byte: u8 = 0;
+    for i in 0..num_tile_types {
+        if mask == 0x80 {
+            cur_byte = r.read_byte()?;
+            mask = 1;
+        } else {
+            mask <<= 1;
+        }
+        if (cur_byte & mask) != 0 {
+            frame_important[i] = true;
+        }
+    }
+
+    // Read core metadata from header section ptrs[0]
+    r.seek(ptrs[0]);
+    let title = r.read_string()?;
+    if version >= 179 {
+        if version == 179 {
+            let _ = r.read_i32()?;
+        } else {
+            let _ = r.read_string()?;
+        }
+        let _ = r.read_u64()?;
+    }
+    if version >= 181 { r.read_bytes(16)?; }
+    let world_id = r.read_i32()?;
+    r.read_bytes(16)?;
+    let tiles_high = r.read_i32()?;
+    let tiles_wide = r.read_i32()?;
+    if tiles_wide <= 0 || tiles_high <= 0 || tiles_wide > 20000 || tiles_high > 10000 {
+        return Err("Некорректные размеры мира в заголовке".to_string());
+    }
+    if version >= 209 {
+        let _ = r.read_i32()?;
+        for min_v in [222u32, 227, 238, 239, 241, 249, 266, 267, 302] {
+            if version >= min_v { let _ = r.read_bool()?; }
+        }
+    } else if version >= 112 {
+        let _ = r.read_bool()?;
+    }
+    if version >= 141 { let _ = r.read_i64()?; }
+    if version >= 284 { let _ = r.read_i64()?; }
+    let _moon = r.read_byte()?;
+    r.read_bytes(19 * 4)?;
+    let ground_level = r.read_f64()?;
+    let rock_level = r.read_f64()?;
+    let _time = r.read_f64()?;
+    let _day = r.read_bool()?;
+    let _mphase = r.read_i32()?;
+    let _bm = r.read_bool()?;
+    let _ecl = r.read_bool()?;
+    let dungeon_x = r.read_i32()?;
+    let dungeon_y = r.read_i32()?;
+    let is_crimson = r.read_bool()?;
+
+    let ground_y = ground_level as i32;
+    let rock_y = rock_level as i32;
+    let underworld_y = (tiles_high - 200).max(rock_y + 50);
+
+    // Downsampled minimap grid (336 x 96)
+    let map_w: usize = 336;
+    let map_h: usize = 96;
+    let mut map_pixels = vec![0u8; map_w * map_h];
+    // Priority so rare/interesting tiles (shimmer, evil, temple, dungeon, clouds) pop clearly on minimap
+    let mut map_prio = vec![0u8; map_w * map_h];
+    let prio_of = |c: u8| -> u8 {
+        match c {
+            12 => 10, // Shimmer
+            7 => 9,   // Temple
+            13 | 14 | 15 => 8, // Infection / Hallow
+            6 => 7,   // Dungeon
+            16 => 6,  // Cloud/Island
+            10 | 11 => 5, // Lava / Honey
+            9 => 4,   // Water
+            3 | 4 | 5 | 8 => 3,
+            1 | 2 => 2,
+            _ => 0,
+        }
+    };
+
+    // Structure accumulators
+    let mut shimmer_sum_x: i64 = 0;
+    let mut shimmer_sum_y: i64 = 0;
+    let mut shimmer_cnt: i64 = 0;
+
+    let mut temple_sum_x: i64 = 0;
+    let mut temple_sum_y: i64 = 0;
+    let mut temple_cnt: i64 = 0;
+    let mut temple_altar: Option<(i32, i32)> = None;
+
+    let mut sword_shrines: Vec<(i32, i32)> = Vec::new();
+    let mut island_buckets: HashMap<i32, (i64, i64, i64)> = HashMap::new(); // x/180 -> (sumX, sumY, cnt)
+    let mut pyramid_buckets: HashMap<i32, (i64, i64, i64)> = HashMap::new(); // x/220
+    let mut altar_tiles: i64 = 0;
+
+    // Infection counters & 64x64 hotspot grid
+    let mut solid_total: i64 = 0;
+    let mut corrupt_total: i64 = 0;
+    let mut crimson_total: i64 = 0;
+    let mut hallow_total: i64 = 0;
+    let mut corrupt_cells: HashMap<(i32, i32), i32> = HashMap::new();
+    let mut crimson_cells: HashMap<(i32, i32), i32> = HashMap::new();
+    let mut hallow_cells: HashMap<(i32, i32), i32> = HashMap::new();
+
+    // Scan tile section ptrs[1]..ptrs[2]
+    r.seek(ptrs[1]);
+    let tile_end = ptrs[2].min(all_bytes.len());
+
+    for x in 0..tiles_wide {
+        let mx = ((x as usize) * map_w / (tiles_wide as usize)).min(map_w - 1);
+        let mut y = 0i32;
+        while y < tiles_high && r.pos < tile_end {
+            let b1 = r.read_byte()?;
+            let mut b3 = 0u8;
+            if (b1 & 0x01) != 0 {
+                let b2 = r.read_byte()?;
+                if (b2 & 0x01) != 0 {
+                    b3 = r.read_byte()?;
+                    if (b3 & 0x01) != 0 {
+                        let _b4 = r.read_byte()?;
+                    }
+                }
+            }
+
+            let mut tile_id: Option<u16> = None;
+            let mut frame_x: i16 = 0;
+            if (b1 & 0x02) != 0 {
+                let tid = if (b1 & 0x20) != 0 {
+                    r.read_u16()?
+                } else {
+                    r.read_byte()? as u16
+                };
+                if (tid as usize) < frame_important.len() && frame_important[tid as usize] {
+                    frame_x = r.read_i16()?;
+                    let _frame_y = r.read_i16()?;
+                }
+                if (b3 & 0x08) != 0 {
+                    let _tile_color = r.read_byte()?;
+                }
+                tile_id = Some(tid);
+            }
+
+            if (b1 & 0x04) != 0 {
+                let _wall_lo = r.read_byte()?;
+                if (b3 & 0x10) != 0 {
+                    let _wall_color = r.read_byte()?;
+                }
+            }
+
+            let liq_bits = (b1 & 0x18) >> 3;
+            let mut liq_type: u8 = 0;
+            if liq_bits != 0 {
+                let _liq_amt = r.read_byte()?;
+                if (b3 & 0x80) != 0 {
+                    liq_type = 4; // Shimmer (1.4.4+)
+                } else {
+                    liq_type = liq_bits; // 1=water, 2=lava, 3=honey
+                }
+            }
+
+            if (b3 & 0x40) != 0 {
+                let _wall_hi = r.read_byte()?;
+            }
+
+            let rle_mode = (b1 & 0xC0) >> 6;
+            let repeat: i32 = match rle_mode {
+                1 => r.read_byte()? as i32,
+                2 => r.read_u16()? as i32,
+                _ => 0,
+            };
+            let count = (repeat + 1).min(tiles_high - y);
+
+            // Tally counters
+            if let Some(tid) = tile_id {
+                solid_total += count as i64;
+                if is_corruption_tile(tid) {
+                    corrupt_total += count as i64;
+                    let cy = (y + count / 2) / 64;
+                    *corrupt_cells.entry((x / 64, cy)).or_insert(0) += count;
+                } else if is_crimson_tile(tid) {
+                    crimson_total += count as i64;
+                    let cy = (y + count / 2) / 64;
+                    *crimson_cells.entry((x / 64, cy)).or_insert(0) += count;
+                } else if is_hallow_tile(tid) {
+                    hallow_total += count as i64;
+                    let cy = (y + count / 2) / 64;
+                    *hallow_cells.entry((x / 64, cy)).or_insert(0) += count;
+                } else {
+                    match tid {
+                        226 => {
+                            temple_sum_x += (x as i64) * (count as i64);
+                            temple_sum_y += ((y + count / 2) as i64) * (count as i64);
+                            temple_cnt += count as i64;
+                        }
+                        237 => {
+                            if temple_altar.is_none() {
+                                temple_altar = Some((x, y));
+                            }
+                        }
+                        202 | 189 if y < ground_y - 35 => {
+                            let e = island_buckets.entry(x / 180).or_insert((0, 0, 0));
+                            e.0 += (x as i64) * (count as i64);
+                            e.1 += ((y + count / 2) as i64) * (count as i64);
+                            e.2 += count as i64;
+                        }
+                        151 if y < rock_y + 120 => {
+                            let e = pyramid_buckets.entry(x / 220).or_insert((0, 0, 0));
+                            e.0 += (x as i64) * (count as i64);
+                            e.1 += ((y + count / 2) as i64) * (count as i64);
+                            e.2 += count as i64;
+                        }
+                        187 if (918..=972).contains(&frame_x) => {
+                            // Enchanted Sword in Stone shrine (3x2 tile, deduplicate within 12 tiles)
+                            if !sword_shrines.iter().any(|&(sx, sy)| (sx - x).abs() < 12 && (sy - y).abs() < 12) {
+                                sword_shrines.push((x, y));
+                            }
+                        }
+                        26 => {
+                            altar_tiles += count as i64;
+                        }
+                        _ => {}
+                    }
+                }
+            }
+
+            if liq_type == 4 {
+                shimmer_sum_x += (x as i64) * (count as i64);
+                shimmer_sum_y += ((y + count / 2) as i64) * (count as i64);
+                shimmer_cnt += count as i64;
+            }
+
+            // Paint minimap rows touched by [y, y + count)
+            let code = tile_palette_code(tile_id, liq_type, y + count / 2, ground_y, underworld_y);
+            if code != 0 {
+                let pr = prio_of(code);
+                let my0 = ((y as usize) * map_h / (tiles_high as usize)).min(map_h - 1);
+                let my1 = (((y + count - 1) as usize) * map_h / (tiles_high as usize)).min(map_h - 1);
+                for my in my0..=my1 {
+                    let idx = my * map_w + mx;
+                    if pr >= map_prio[idx] {
+                        map_prio[idx] = pr;
+                        map_pixels[idx] = code;
+                    }
+                }
+            }
+
+            y += count;
+        }
+    }
+
+    let make_hint = |tx: i32, ty: i32| -> String {
+        let side = if tx < tiles_wide / 2 { "Западная сторона (слева)" } else { "Восточная сторона (справа)" };
+        let depth = if ty < ground_y - 40 {
+            "В небе (Космос / Облака)"
+        } else if ty <= ground_y + 15 {
+            "Поверхность"
+        } else if ty < rock_y {
+            "Подземелье (верхние пещеры)"
+        } else if ty < underworld_y {
+            "Глубокие пещеры"
+        } else {
+            "Преисподняя"
+        };
+        format!("{} • {}", side, depth)
+    };
+
+    let mut structures: Vec<Value> = Vec::new();
+    if shimmer_cnt > 10 {
+        let sx = (shimmer_sum_x / shimmer_cnt) as i32;
+        let sy = (shimmer_sum_y / shimmer_cnt) as i32;
+        structures.push(json!({
+            "id": "aether",
+            "kind": "aether",
+            "name": "Эфир / Мерцание (Shimmer)",
+            "x": sx, "y": sy,
+            "coords": format_world_coords(sx, sy, tiles_wide, ground_level),
+            "hint": make_hint(sx, sy),
+            "detail": format!("Озеро Мерцания (~{} тайлов)", shimmer_cnt),
+        }));
+    }
+    if temple_cnt > 40 || temple_altar.is_some() {
+        let (tx, ty) = temple_altar.unwrap_or_else(|| ((temple_sum_x / temple_cnt) as i32, (temple_sum_y / temple_cnt) as i32));
+        structures.push(json!({
+            "id": "temple",
+            "kind": "temple",
+            "name": "Храм Джунглей (Алтарь Голема)",
+            "x": tx, "y": ty,
+            "coords": format_world_coords(tx, ty, tiles_wide, ground_level),
+            "hint": make_hint(tx, ty),
+            "detail": if temple_altar.is_some() { "Точные координаты Алтаря ящщеров" } else { "Центр Храма джунглей" },
+        }));
+    }
+    if dungeon_x > 0 && dungeon_y > 0 {
+        structures.push(json!({
+            "id": "dungeon",
+            "kind": "dungeon",
+            "name": "Вход в Темницу (Скелетрон)",
+            "x": dungeon_x, "y": dungeon_y,
+            "coords": format_world_coords(dungeon_x, dungeon_y, tiles_wide, ground_level),
+            "hint": make_hint(dungeon_x, dungeon_y),
+            "detail": "Вход к Старику и Культисту",
+        }));
+    }
+    for (idx, &(sx, sy)) in sword_shrines.iter().enumerate() {
+        structures.push(json!({
+            "id": format!("shrine_{}", idx),
+            "kind": "shrine",
+            "name": format!("Святилище Зачарованного меча #{}", idx + 1),
+            "x": sx, "y": sy,
+            "coords": format_world_coords(sx, sy, tiles_wide, ground_level),
+            "hint": make_hint(sx, sy),
+            "detail": "Камень с Зачарованным мечом (для Зенита!)",
+        }));
+    }
+    let mut islands: Vec<(i32, i32, i64)> = island_buckets
+        .into_values()
+        .filter(|&(_, _, c)| c >= 60)
+        .map(|(sx, sy, c)| ((sx / c) as i32, (sy / c) as i32, c))
+        .collect();
+    islands.sort_by_key(|a| a.0);
+    for (idx, (ix, iy, cnt)) in islands.into_iter().take(12).enumerate() {
+        structures.push(json!({
+            "id": format!("island_{}", idx),
+            "kind": "island",
+            "name": format!("Парящий остров #{}", idx + 1),
+            "x": ix, "y": iy,
+            "coords": format_world_coords(ix, iy, tiles_wide, ground_level),
+            "hint": make_hint(ix, iy),
+            "detail": format!("Облачный остров (~{} блоков)", cnt),
+        }));
+    }
+    let mut pyramids: Vec<(i32, i32, i64)> = pyramid_buckets
+        .into_values()
+        .filter(|&(_, _, c)| c >= 120)
+        .map(|(sx, sy, c)| ((sx / c) as i32, (sy / c) as i32, c))
+        .collect();
+    pyramids.sort_by_key(|a| a.0);
+    for (idx, (px, py, _)) in pyramids.into_iter().take(4).enumerate() {
+        structures.push(json!({
+            "id": format!("pyramid_{}", idx),
+            "kind": "pyramid",
+            "name": format!("Пустынная пирамида #{}", idx + 1),
+            "x": px, "y": py,
+            "coords": format_world_coords(px, py, tiles_wide, ground_level),
+            "hint": make_hint(px, py),
+            "detail": "Песчаная буря в банке / Ковёр-самолёт",
+        }));
+    }
+
+    let build_hotspots = |cells: HashMap<(i32, i32), i32>, kind: &str| -> Vec<Value> {
+        let mut vec: Vec<((i32, i32), i32)> = cells.into_iter().collect();
+        vec.sort_by(|a, b| b.1.cmp(&a.1));
+        vec.into_iter()
+            .take(16)
+            .map(|((cx, cy), cnt)| {
+                let wx = (cx * 64 + 32).min(tiles_wide - 1);
+                let wy = (cy * 64 + 32).min(tiles_high - 1);
+                json!({
+                    "kind": kind,
+                    "x": wx,
+                    "y": wy,
+                    "blocks": cnt,
+                    "coords": format_world_coords(wx, wy, tiles_wide, ground_level),
+                    "hint": make_hint(wx, wy),
+                })
+            })
+            .collect()
+    };
+
+    let denom = solid_total.max(1) as f64;
+    let corrupt_pct = ((corrupt_total as f64 / denom) * 10000.0).round() / 100.0;
+    let crimson_pct = ((crimson_total as f64 / denom) * 10000.0).round() / 100.0;
+    let hallow_pct = ((hallow_total as f64 / denom) * 10000.0).round() / 100.0;
+
+    let total_evil_blocks = corrupt_total + crimson_total + hallow_total;
+    // Realistic estimate: ~45 infected blocks cleared per Green Solution spray + 20% safety buffer
+    let est_solutions = if total_evil_blocks == 0 {
+        0
+    } else {
+        ((total_evil_blocks as f64 / 45.0) * 1.2).ceil() as i64
+    };
+    let est_cost_gold = (est_solutions as f64 * 0.25).ceil() as i64; // 25 silver = 0.25 gold each
+
+    Ok(json!({
+        "title": title,
+        "worldId": world_id,
+        "width": tiles_wide,
+        "height": tiles_high,
+        "groundLevel": ground_y,
+        "rockLevel": rock_y,
+        "evil": if is_crimson { "crimson" } else { "corruption" },
+        "altarCount": (altar_tiles / 6).max(0),
+        "scanMs": started.elapsed().as_millis() as u64,
+        "structures": structures,
+        "infection": {
+            "solidTotal": solid_total,
+            "corruptBlocks": corrupt_total,
+            "crimsonBlocks": crimson_total,
+            "hallowBlocks": hallow_total,
+            "corruptPct": corrupt_pct,
+            "crimsonPct": crimson_pct,
+            "hallowPct": hallow_pct,
+            "estSolutions": est_solutions,
+            "estCostGold": est_cost_gold,
+            "corruptHotspots": build_hotspots(corrupt_cells, "corruption"),
+            "crimsonHotspots": build_hotspots(crimson_cells, "crimson"),
+            "hallowHotspots": build_hotspots(hallow_cells, "hallow"),
+        },
+        "minimap": {
+            "w": map_w,
+            "h": map_h,
+            "pixelsB64": B64.encode(&map_pixels),
+        }
+    }))
 }

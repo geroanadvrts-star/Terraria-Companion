@@ -27,7 +27,7 @@ use crate::terraria_player::{
 };
 use crate::terraria_save::{
     canonical_string, compute_auto_craft_matches, discover_world_files, file_mtime_sec, parse_world_chests,
-    parse_world_file,
+    parse_world_file, scan_world_file,
 };
 use crate::wiki_client::WikiClient;
 
@@ -82,6 +82,7 @@ pub struct AppServerState {
     owned_cache: Mutex<Option<(String, Value)>>,
     pending_plr_edits: Mutex<Vec<PendingPlrEdit>>,
     pending_plr_hash: Mutex<Option<(String, u64)>>,
+    world_scan_cache: Mutex<Option<(String, Value)>>,
 }
 
 impl AppServerState {
@@ -114,6 +115,10 @@ impl AppServerState {
             }),
         ));
 
+        if let Some(tsp) = state_store.get_state()["tshockPath"].as_str() {
+            live_server.set_tshock_path(Some(tsp.to_string()));
+        }
+
         Arc::new(Self {
             data_dir,
             port,
@@ -124,6 +129,7 @@ impl AppServerState {
             owned_cache: Mutex::new(None),
             pending_plr_edits: Mutex::new(Vec::new()),
             pending_plr_hash: Mutex::new(None),
+            world_scan_cache: Mutex::new(None),
         })
     }
 
@@ -978,10 +984,65 @@ async fn api_live_start(State(app): State<Arc<AppServerState>>, Json(body): Json
     let pass = body["password"].as_str().unwrap_or("");
     let max_p = body["maxPlayers"].as_u64().unwrap_or(8) as u16;
     let steam = body["steam"].as_bool().unwrap_or(true);
+    let use_tshock = body["useTshock"].as_bool().unwrap_or(false);
 
-    match app.live_server.start(wp, wid, title, port, pass, max_p, steam) {
+    match app.live_server.start(wp, wid, title, port, pass, max_p, steam, use_tshock) {
         Ok(live) => Json(json!({"live": live, "state": updated})).into_response(),
         Err(e) => json_err(StatusCode::BAD_REQUEST, e),
+    }
+}
+
+async fn api_live_tshock_path(
+    State(app): State<Arc<AppServerState>>,
+    Json(body): Json<Value>,
+) -> Response {
+    let raw = body["path"].as_str().unwrap_or("").trim().to_string();
+    let opt = if raw.is_empty() { None } else { Some(raw.clone()) };
+    app.live_server.set_tshock_path(opt.clone());
+    let st = app.state_store.update_state(&json!({ "tshockPath": opt }));
+    Json(json!({
+        "ok": true,
+        "live": app.live_server.status(),
+        "state": st,
+    }))
+    .into_response()
+}
+
+async fn api_game_world_scan(
+    State(app): State<Arc<AppServerState>>,
+    Query(params): Query<HashMap<String, String>>,
+) -> Response {
+    let st = app.state_store.get_state();
+    let active_wid = st["activeWorldId"].as_str().unwrap_or("default-world");
+    let linked_path = st["worlds"][active_wid]["linkedSavePath"].as_str().map(|s| s.to_string());
+    let Some(sp) = params.get("path").cloned().filter(|s| !s.trim().is_empty()).or(linked_path) else {
+        return json_err(StatusCode::BAD_REQUEST, "Сначала привяжите локальный файл мира (.wld) в настройках синхронизации");
+    };
+    let force = params.get("refresh").map(|s| s == "1").unwrap_or(false);
+    let p = PathBuf::from(&sp);
+    if !p.is_file() {
+        return json_err(StatusCode::NOT_FOUND, &format!("Файл мира не найден: {}", sp));
+    }
+    let mtime = file_mtime_sec(&p);
+    let cache_key = format!("{}:{}", sp, mtime);
+    if !force {
+        if let Some((ref ck, ref val)) = *app.world_scan_cache.lock().unwrap() {
+            if ck == &cache_key {
+                return Json(val.clone()).into_response();
+            }
+        }
+    }
+    let p_clone = p.clone();
+    let res = tokio::task::spawn_blocking(move || scan_world_file(&p_clone))
+        .await
+        .map_err(|e| format!("Ошибка потока сканера: {}", e))
+        .and_then(|r| r);
+    match res {
+        Ok(val) => {
+            *app.world_scan_cache.lock().unwrap() = Some((cache_key, val.clone()));
+            Json(val).into_response()
+        }
+        Err(err) => json_err(StatusCode::BAD_REQUEST, &err),
     }
 }
 
@@ -1023,6 +1084,61 @@ async fn api_live_command(
                 return json_err(StatusCode::BAD_REQUEST, "Введите текст сообщения для чата");
             }
             (format!("say {}", txt), "Сообщение в чат")
+        }
+        "give" | "buff" | "heal" | "spawnmob" | "godmode" => {
+            let st_live = app.live_server.status();
+            if st_live["engine"].as_str() != Some("tshock") {
+                return json_err(
+                    StatusCode::BAD_REQUEST,
+                    "Эта команда работает только в режиме Живого сервера TShock (укажите путь к TShock.Server.exe и запустите через TShock).",
+                );
+            }
+            let player = payload["player"]
+                .as_str()
+                .unwrap_or("")
+                .replace(['"', '\r', '\n'], "")
+                .trim()
+                .to_string();
+            match cmd {
+                "give" => {
+                    let iid = payload["itemId"].as_i64().unwrap_or(0).clamp(1, 10000);
+                    let stack = payload["stack"].as_i64().unwrap_or(1).clamp(1, 9999);
+                    let pref = payload["prefix"].as_i64().unwrap_or(0).clamp(0, 255);
+                    if player.is_empty() {
+                        return json_err(StatusCode::BAD_REQUEST, "Укажите ник игрока онлайн для выдачи в прямом эфире");
+                    }
+                    let line = if pref > 0 {
+                        format!("give {} \"{}\" {} {}", iid, player, stack, pref)
+                    } else {
+                        format!("give {} \"{}\" {}", iid, player, stack)
+                    };
+                    (line, "TShock: выдача предмета в прямом эфире")
+                }
+                "buff" => {
+                    let bid = payload["buffId"].as_i64().unwrap_or(5).clamp(1, 400);
+                    let sec = payload["seconds"].as_i64().unwrap_or(600).clamp(30, 3600);
+                    if player.is_empty() {
+                        return json_err(StatusCode::BAD_REQUEST, "Укажите ник игрока для баффа");
+                    }
+                    (format!("gbuff \"{}\" {} {}", player, bid, sec), "TShock: выдан бафф в прямом эфире")
+                }
+                "heal" => {
+                    let target = if player.is_empty() { "*".to_string() } else { format!("\"{}\"", player) };
+                    (format!("heal {}", target), "TShock: мгновенное лечение")
+                }
+                "godmode" => {
+                    if player.is_empty() {
+                        return json_err(StatusCode::BAD_REQUEST, "Укажите ник игрока для режима бога");
+                    }
+                    (format!("godmode \"{}\"", player), "TShock: переключён режим бога")
+                }
+                "spawnmob" => {
+                    let mob_id = payload["mobId"].as_i64().unwrap_or(50).clamp(1, 1000);
+                    let cnt = payload["count"].as_i64().unwrap_or(1).clamp(1, 20);
+                    (format!("spawnmob {} {}", mob_id, cnt), "TShock: призван моб/босс")
+                }
+                _ => unreachable!(),
+            }
         }
         _ => return json_err(StatusCode::BAD_REQUEST, "Неподдерживаемая команда сервера"),
     };
@@ -1395,6 +1511,7 @@ pub async fn start_http_server(data_dir: PathBuf, preferred_port: u16) -> Result
         .route("/api/game/backups/open", post(api_backups_open))
         .route("/api/game/active-session", get(api_active_session))
         .route("/api/game/craft-matches", get(api_craft_matches))
+        .route("/api/game/world-scan", get(api_game_world_scan))
         .route("/api/game/inventory/search", get(api_inventory_search))
         .route("/api/game/link", post(api_game_link))
         .route("/api/game/sync", post(api_game_sync))
@@ -1405,6 +1522,7 @@ pub async fn start_http_server(data_dir: PathBuf, preferred_port: u16) -> Result
         .route("/api/game/switch-detected", post(api_switch_detected))
         .route("/api/live-server/status", get(api_live_status))
         .route("/api/live-server/start", post(api_live_start))
+        .route("/api/live-server/tshock-path", post(api_live_tshock_path))
         .route("/api/live-server/save", post(api_live_save))
         .route("/api/live-server/command", post(api_live_command))
         .route("/api/live-server/stop", post(api_live_stop))

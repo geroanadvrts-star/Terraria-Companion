@@ -55,6 +55,8 @@ fn default_world(world_id: &str, name: &str) -> Value {
         "farmGoals": [],
         "teamTasks": [],
         "hardmodeChecklist": {},
+        "arenaChecklist": {},
+        "dropHuntKills": {},
         "npcChecklist": [],
         "notes": "",
         "linkedSavePath": Value::Null,
@@ -200,6 +202,14 @@ impl StateStore {
                     st["ambientTheme"] = json!(amb);
                 }
             }
+            if let Some(tsp) = p.get("tshockPath") {
+                if tsp.is_null() {
+                    st["tshockPath"] = Value::Null;
+                } else if let Some(s) = tsp.as_str() {
+                    let t = s.trim();
+                    st["tshockPath"] = if t.is_empty() { Value::Null } else { json!(t) };
+                }
+            }
             if let Some(awid) = p.get("activeWorldId").and_then(|v| v.as_str()) {
                 if st["worlds"].get(awid).is_some() {
                     st["activeWorldId"] = json!(awid);
@@ -328,6 +338,21 @@ impl StateStore {
                         m.insert(k.clone(), json!(v.as_bool().unwrap_or(false)));
                     }
                     world["hardmodeChecklist"] = Value::Object(m);
+                }
+                if let Some(obj) = wp.get("arenaChecklist").and_then(|v| v.as_object()) {
+                    let mut m = Map::new();
+                    for (k, v) in obj {
+                        m.insert(k.clone(), json!(v.as_bool().unwrap_or(false)));
+                    }
+                    world["arenaChecklist"] = Value::Object(m);
+                }
+                if let Some(obj) = wp.get("dropHuntKills").and_then(|v| v.as_object()) {
+                    let mut m = Map::new();
+                    for (k, v) in obj {
+                        let cnt = v.as_i64().unwrap_or(0).clamp(0, 9_999_999);
+                        m.insert(k.clone(), json!(cnt));
+                    }
+                    world["dropHuntKills"] = Value::Object(m);
                 }
                 if let Some(arr) = wp.get("npcChecklist").and_then(|v| v.as_array()) {
                     world["npcChecklist"] = json!(arr.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>());

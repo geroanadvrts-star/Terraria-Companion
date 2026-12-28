@@ -1682,7 +1682,10 @@ window.App = (() => {
                 <input id="livePortInp" class="form-input" type="number" value="7777" />
               </div>
             </div>
-            <button class="btn btn-primary" id="btnStartLiveServer" style="width:100%;">▶ Запустить мир в Живом эфире (Steam Friends)</button>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button class="btn btn-primary" id="btnStartLiveServer" data-use-tshock="0" style="flex:1;">▶ Запустить мир в Живом эфире (Steam Friends)</button>
+              ${liveServerStatus && liveServerStatus.tshockAvailable ? `<button class="btn" id="btnStartLiveTshock" data-use-tshock="1" style="border-color:rgba(192,132,252,0.55);color:#e9d5ff;">🚀 Запустить через TShock</button>` : ""}
+            </div>
           ` : `
             <div class="tag">На этом ПК не найдено локальных миров .wld — запускать Живой эфир должен хост (у кого лежит мир).</div>
           `}
@@ -1693,19 +1696,20 @@ window.App = (() => {
         ` : ""}
       `;
 
-      const startBtn = body.querySelector("#btnStartLiveServer");
-      if (startBtn) {
+      const startBtns = [body.querySelector("#btnStartLiveServer"), body.querySelector("#btnStartLiveTshock")].filter(Boolean);
+      for (const startBtn of startBtns) {
         startBtn.addEventListener("click", async () => {
           const wp = body.querySelector("#liveWorldSelect").value;
           const pass = body.querySelector("#livePassInp").value || "";
           const port = parseInt(body.querySelector("#livePortInp").value, 10) || 7777;
-          startBtn.disabled = true;
-          startBtn.textContent = "Запускаем TerrariaServer...";
+          const useTshock = startBtn.dataset.useTshock === "1";
+          startBtns.forEach(b => { b.disabled = true; });
+          startBtn.textContent = useTshock ? "Запускаем TShock..." : "Запускаем TerrariaServer...";
           try {
             const resp = await fetch("/api/live-server/start", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ worldPath: wp, password: pass, port, steam: true })
+              body: JSON.stringify({ worldPath: wp, password: pass, port, steam: true, useTshock })
             });
             const data = await resp.json();
             if (!resp.ok) throw new Error(data.error || "Не удалось запустить сервер");
@@ -1719,11 +1723,11 @@ window.App = (() => {
             liveServerStatus = data.live || liveServerStatus;
             renderLiveGamePill();
             showCoopModal("live");
-            toast("Живой сервер запускается! Заходи в Terraria → 127.0.0.1");
+            toast(useTshock ? "TShock LIVE запускается! Доступны /give и /buff в прямом эфире!" : "Живой сервер запускается! Заходи в Terraria → 127.0.0.1");
           } catch (err) {
             toast("Ошибка: " + err.message);
-            startBtn.disabled = false;
-            startBtn.textContent = "▶ Запустить мир в Живом эфире (Steam Friends)";
+            startBtns.forEach(b => { b.disabled = false; });
+            startBtn.textContent = useTshock ? "🚀 Запустить через TShock" : "▶ Запустить мир в Живом эфире (Steam Friends)";
           }
         });
       }
@@ -1812,6 +1816,48 @@ window.App = (() => {
         tag: "Фан",
         icoHtml: window.Icons.svg("dice"),
         run: () => switchTab("misc")
+      },
+      {
+        title: "Сканер мира .wld (Эфир, Храм, 100% очистка)",
+        sub: "Карта мира без спойлеров / X-Ray, координаты Мерцания и очаги заражения",
+        tag: "Сканер",
+        icoHtml: window.Icons.itemSprite(779, "Clentaminator", 22, true),
+        run: () => { if (window.ViewsModule.openMiscSubTab) window.ViewsModule.openMiscSubTab("scanner"); switchTab("misc"); }
+      },
+      {
+        title: "Что я могу скрафтить прямо сейчас?",
+        sub: "Умный сканер готовых апгрейдов по .plr и сундукам мира",
+        tag: "Крафты",
+        icoHtml: window.Icons.svg("tree"),
+        run: () => { if (window.ViewsModule.openCraftSubTab) window.ViewsModule.openCraftSubTab("now"); switchTab("crafts"); }
+      },
+      {
+        title: "Калькулятор DPS (Грозный vs Удачливый)",
+        sub: "Сравнение перековок аксессуаров против реальной защиты боссов",
+        tag: "Калькулятор",
+        icoHtml: window.Icons.svg("swords"),
+        run: () => { window.ViewsModule.openGuideSubTab("dps"); switchTab("guides"); }
+      },
+      {
+        title: "Конструктор арен под боссов",
+        sub: "Схемы платформ, радиусы Костра, Лампы-сердца, Бастет и чеклист",
+        tag: "Гайд",
+        icoHtml: window.Icons.svg("shield"),
+        run: () => { window.ViewsModule.openGuideSubTab("arenas"); switchTab("guides"); }
+      },
+      {
+        title: "Охота за редким дропом и калькулятор Удачи",
+        sub: "Жезл раздора, Ключи биомов, Слизневый посох и счётчик убитых мобов",
+        tag: "Фарм",
+        icoHtml: window.Icons.itemSprite(1326, "Rod of Discord", 22, true),
+        run: () => { window.ViewsModule.openGuideSubTab("drops"); switchTab("guides"); }
+      },
+      {
+        title: "Итоги прохождения мира (Карточка PNG для Discord)",
+        sub: "Генерация красивой карточки статистики мира 1200×675",
+        tag: "Отчёт",
+        icoHtml: window.Icons.itemSprite(262, "Gold Crown", 22, true),
+        run: () => { if (window.ViewsModule.openMiscSubTab) window.ViewsModule.openMiscSubTab("recap"); switchTab("misc"); }
       }
     ];
 
