@@ -202,6 +202,15 @@ impl StateStore {
                     st["ambientTheme"] = json!(amb);
                 }
             }
+            if let Some(se) = p.get("soundEnabled").and_then(|v| v.as_bool()) {
+                st["soundEnabled"] = json!(se);
+            }
+            if let Some(sv) = p.get("soundVolume").and_then(|v| v.as_f64()) {
+                st["soundVolume"] = json!((sv.clamp(0.0, 1.0) * 100.0).round() / 100.0);
+            }
+            if let Some(arr) = p.get("customLoadouts").and_then(|v| v.as_array()) {
+                st["customLoadouts"] = Value::Array(arr.iter().take(24).cloned().collect());
+            }
             if let Some(tsp) = p.get("tshockPath") {
                 if tsp.is_null() {
                     st["tshockPath"] = Value::Null;
@@ -484,6 +493,12 @@ impl StateStore {
             "dd2Tiers": parsed["dd2Tiers"],
             "downedPillars": parsed["downedPillars"],
             "ores": parsed["ores"],
+            "moonPhase": parsed["moonPhase"],
+            "dayTime": parsed["dayTime"],
+            "isBloodMoon": parsed["isBloodMoon"],
+            "isEclipse": parsed["isEclipse"],
+            "anglerQuest": parsed["anglerQuest"],
+            "anglerFinishedToday": parsed["anglerFinishedToday"],
             "worldUpgrades": parsed["worldUpgrades"],
             "fileMtime": parsed["mtime"],
             "lastSyncedAt": now,
@@ -667,6 +682,7 @@ impl StateStore {
             "anglerQuests": parsed["anglerQuests"],
             "playTimeMinutes": parsed["playTimeMinutes"],
             "upgrades": parsed["upgrades"],
+            "equipped": parsed["equipped"],
             "itemTotals": parsed["itemTotals"],
             "itemLocations": parsed["itemLocations"],
             "totalUniqueItems": parsed["totalUniqueItems"],

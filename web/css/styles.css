@@ -6183,3 +6183,349 @@ body.is-hud-mode .hud-overlay-root {
   color: var(--text-muted);
   font-weight: 700;
 }
+
+/* ==========================================================
+   SMART SUITE (v2.5.0-rust): DAY STRIP, BUILD DOCTOR,
+   LOADOUT PLANNER, VILLAGE SCANNER & UPDATE BADGE
+   ========================================================== */
+.update-badge-wrap {
+  display: flex;
+  align-items: center;
+}
+.update-badge-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(52, 211, 153, 0.55);
+  background: rgba(16, 185, 129, 0.18);
+  color: #d1fae5;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.16s var(--ease-bounce), background 0.16s ease;
+}
+.update-badge-btn:hover {
+  transform: translate3d(0, -1px, 0);
+  background: rgba(16, 185, 129, 0.3);
+  color: #fff;
+}
+
+/* Home Angler Quest Fish + Moon Phase Live Strip */
+.smart-day-strip {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 18px;
+  flex-wrap: wrap;
+}
+.smart-day-cell {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  flex: 1;
+  min-width: 260px;
+}
+.smart-day-sep {
+  width: 1px;
+  height: 36px;
+  background: rgba(255, 255, 255, 0.12);
+}
+@media (max-width: 820px) {
+  .smart-day-sep { display: none; }
+}
+.smart-day-ico {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.smart-day-moon {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: rgba(96, 165, 250, 0.12);
+  border: 1px solid rgba(96, 165, 250, 0.3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  flex-shrink: 0;
+}
+.smart-day-lbl {
+  font-size: 11px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.45px;
+  font-weight: 700;
+}
+.smart-day-val {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+  font-size: 13.5px;
+  color: #fff;
+}
+.smart-inline-wiki {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.smart-inline-wiki:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+/* Build Doctor (.plr audit) */
+.doc-hero {
+  padding: 16px 20px;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.doc-score-ring {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 3px solid var(--score-col, #34d399);
+  background: color-mix(in srgb, var(--score-col, #34d399) 14%, rgba(12, 16, 26, 0.8));
+  box-shadow: 0 0 22px color-mix(in srgb, var(--score-col, #34d399) 28%, transparent);
+  flex-shrink: 0;
+}
+.doc-score-ring strong {
+  font-size: 24px;
+  line-height: 1;
+  color: #fff;
+}
+.doc-score-ring span {
+  font-size: 10px;
+  color: var(--text-dim);
+}
+.doc-equip-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(220px, 1fr));
+  gap: 12px;
+}
+@media (max-width: 960px) {
+  .doc-equip-grid { grid-template-columns: 1fr; }
+  .doc-equip-grid > .card { grid-column: span 1 !important; }
+}
+.doc-slots-col {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.doc-slots-wrap {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 7px;
+}
+.doc-slot {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  background: rgba(255, 255, 255, 0.04);
+  color: #fff;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.doc-slot:hover {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.3);
+}
+.doc-slot.empty {
+  cursor: default;
+  border-style: dashed;
+  opacity: 0.55;
+  min-height: 48px;
+  justify-content: center;
+}
+.doc-slot-empty {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.doc-slot-name {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 155px;
+}
+.doc-slot-pref {
+  font-size: 11px;
+  margin-top: 1px;
+}
+.doc-slot-pref.good { color: #34d399; }
+.doc-slot-pref.mid { color: #fbbf24; }
+.doc-slot-pref.miss { color: #fca5a5; }
+.doc-findings-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 11px;
+  margin-top: 10px;
+}
+.doc-finding {
+  padding: 13px 15px;
+  border-left: 3px solid rgba(255, 255, 255, 0.2);
+}
+.doc-finding.sev-crit { border-left-color: #f87171; background: rgba(239, 68, 68, 0.06); }
+.doc-finding.sev-warn { border-left-color: #fbbf24; background: rgba(245, 158, 11, 0.05); }
+.doc-finding.sev-ok { border-left-color: #34d399; background: rgba(16, 185, 129, 0.05); }
+.doc-finding-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 5px;
+}
+.doc-sev-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+
+/* Loadout Planner ("Кукла персонажа") */
+.plan-top-bar {
+  padding: 12px 15px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.plan-preset-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.plan-preset-del {
+  background: rgba(239, 68, 68, 0.16);
+  border: 1px solid rgba(248, 113, 113, 0.35);
+  color: #fca5a5;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1;
+}
+.plan-grid {
+  display: grid;
+  grid-template-columns: minmax(360px, 1.35fr) minmax(300px, 0.95fr);
+  gap: 14px;
+  align-items: start;
+  margin-top: 12px;
+}
+@media (max-width: 980px) {
+  .plan-grid { grid-template-columns: 1fr; }
+}
+.plan-row-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.plan-slots-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.plan-slot-row {
+  display: grid;
+  grid-template-columns: 34px 1fr 170px;
+  gap: 7px;
+  align-items: center;
+}
+.plan-acc-sel,
+.plan-pref-sel {
+  padding: 6px 9px !important;
+  font-size: 12.5px !important;
+}
+.plan-hero-metrics {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.plan-metric-box {
+  padding: 13px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.plan-metric-box.accent {
+  border-color: rgba(52, 211, 153, 0.45);
+  background: rgba(16, 185, 129, 0.09);
+}
+.plan-metric-box.blue {
+  border-color: rgba(96, 165, 250, 0.45);
+  background: rgba(37, 99, 235, 0.09);
+}
+.plan-metric-box span {
+  font-size: 11px;
+  color: var(--text-dim);
+}
+.plan-metric-box strong {
+  font-size: 26px;
+  font-weight: 800;
+  color: #fff;
+  line-height: 1.1;
+}
+.plan-metric-box small {
+  font-size: 11.5px;
+  color: var(--text-dim);
+}
+
+/* World Villages Scanner */
+.vil-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(330px, 1fr));
+  gap: 12px;
+}
+.vil-card {
+  padding: 14px 16px;
+}
+.vil-card.is-crowded {
+  border-color: rgba(248, 113, 113, 0.5);
+  background: rgba(239, 68, 68, 0.06);
+}
+.vil-warn {
+  margin-top: 6px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  color: #fde68a;
+  font-size: 12px;
+  line-height: 1.4;
+}

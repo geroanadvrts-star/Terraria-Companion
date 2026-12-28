@@ -401,13 +401,13 @@ pub fn parse_world_file(path: &Path) -> Result<Value, String> {
 
     let _moon_type = r.read_byte()?;
     r.read_bytes(19 * 4)?;
-    let _ground_level = r.read_f64()?;
-    let _rock_level = r.read_f64()?;
+    let ground_level = r.read_f64()?;
+    let rock_level = r.read_f64()?;
     let _time = r.read_f64()?;
-    let _day_time = r.read_bool()?;
-    let _moon_phase = r.read_i32()?;
-    let _blood_moon = r.read_bool()?;
-    let _is_eclipse = r.read_bool()?;
+    let day_time = r.read_bool()?;
+    let moon_phase = r.read_i32()?;
+    let blood_moon = r.read_bool()?;
+    let is_eclipse = r.read_bool()?;
     let _dungeon_x = r.read_i32()?;
     let _dungeon_y = r.read_i32()?;
 
@@ -468,12 +468,16 @@ pub fn parse_world_file(path: &Path) -> Result<Value, String> {
     let _wind_speed = r.read_f32()?;
 
     let angler_count = r.read_i32()?.max(0) as usize;
+    let mut angler_finished_today: Vec<String> = Vec::with_capacity(angler_count.min(64));
     for _ in 0..angler_count {
-        let _ = r.read_string()?;
+        let who = r.read_string()?;
+        if !who.trim().is_empty() && angler_finished_today.len() < 64 {
+            angler_finished_today.push(who);
+        }
     }
 
     let saved_angler = r.read_bool()?;
-    let _angler_quest = r.read_i32()?;
+    let angler_quest = r.read_i32()?;
     let saved_stylist = r.read_bool()?;
     let saved_tax_collector = if version >= 140 { r.read_bool()? } else { false };
     let saved_golfer = if version >= 201 { r.read_bool()? } else { false };
@@ -673,6 +677,14 @@ pub fn parse_world_file(path: &Path) -> Result<Value, String> {
         "dd2Tiers": dd2_tiers,
         "downedPillars": downed_pillars,
         "ores": ores,
+        "moonPhase": moon_phase.rem_euclid(8),
+        "dayTime": day_time,
+        "isBloodMoon": blood_moon,
+        "isEclipse": is_eclipse,
+        "anglerQuest": angler_quest,
+        "anglerFinishedToday": angler_finished_today,
+        "groundLevel": ground_level,
+        "rockLevel": rock_level,
         "worldUpgrades": {
             "combatBook1": combat_book_1,
             "combatBook2": combat_book_2,
@@ -1510,5 +1522,256 @@ pub fn scan_world_file(path: &Path) -> Result<Value, String> {
             "h": map_h,
             "pixelsB64": B64.encode(&map_pixels),
         }
+    }))
+}
+
+fn town_npc_meta(npc_id: i32) -> Option<(&'static str, &'static str, bool)> {
+    // (app_slug, ru_name, is_town_npc)
+    match npc_id {
+        22 => Some(("guide", "Гид", true)),
+        17 => Some(("merchant", "Торговец", true)),
+        18 => Some(("nurse", "Медсестра", true)),
+        38 => Some(("demolitionist", "Подрывник", true)),
+        207 => Some(("dye_trader", "Красильщик", true)),
+        369 => Some(("angler", "Рыбак", true)),
+        633 => Some(("zoologist", "Зоолог", true)),
+        20 => Some(("dryad", "Дриада", true)),
+        227 => Some(("painter", "Маляр", true)),
+        588 => Some(("golfer", "Гольфист", true)),
+        19 => Some(("arms_dealer", "Оружейник", true)),
+        550 => Some(("tavernkeep", "Трактирщик", true)),
+        353 => Some(("stylist", "Стилист", true)),
+        107 => Some(("goblin_tinkerer", "Гоблин-инженер", true)),
+        228 => Some(("witch_doctor", "Знахарь", true)),
+        54 => Some(("clothier", "Портной", true)),
+        124 => Some(("mechanic", "Механик", true)),
+        208 => Some(("party_girl", "Тусовщица", true)),
+        108 => Some(("wizard", "Волшебник", true)),
+        441 => Some(("tax_collector", "Сборщик налогов", true)),
+        160 => Some(("truffle", "Трюфель", true)),
+        229 => Some(("pirate", "Пират", true)),
+        178 => Some(("steampunker", "Стимпанкер", true)),
+        209 => Some(("cyborg", "Киборг", true)),
+        142 => Some(("santa", "Санта-Клаус", true)),
+        663 => Some(("princess", "Принцесса", true)),
+        // Town Pets & Slimes (count as friendly pets, don't cause crowding)
+        637 => Some(("town_cat", "Городской кот", false)),
+        638 => Some(("town_dog", "Городской пёс", false)),
+        656 => Some(("town_bunny", "Городской кролик", false)),
+        670..=687 => Some(("town_slime", "Городской слизень", false)),
+        _ => None,
+    }
+}
+
+pub fn parse_world_npcs(path: &Path) -> Result<Value, String> {
+    if !path.is_file() {
+        return Err(format!("Файл мира не найден: {}", path.display()));
+    }
+    let parsed_head = parse_world_file(path)?;
+    let tiles_wide = parsed_head["tilesWide"].as_i64().unwrap_or(8400) as i32;
+    let tiles_high = parsed_head["tilesHigh"].as_i64().unwrap_or(2400) as i32;
+    let ground_level = parsed_head["groundLevel"].as_f64().unwrap_or((tiles_high as f64) * 0.25);
+    let rock_level = parsed_head["rockLevel"].as_f64().unwrap_or((tiles_high as f64) * 0.38);
+
+    let mut f = File::open(path).map_err(|e| format!("Ошибка чтения .wld: {}", e))?;
+    let mut head = [0u8; 256];
+    let n = f.read(&mut head).map_err(|e| e.to_string())?;
+    let mut r = BinReader::new(&head[..n]);
+    let version = r.read_u32()?;
+    if r.read_bytes(7)? != b"relogic" {
+        return Err("Неверная сигнатура .wld".to_string());
+    }
+    let _ftype = r.read_byte()?;
+    let _rev = r.read_u32()?;
+    let _flags = r.read_u64()?;
+    let num_sections = r.read_u16()? as usize;
+    let mut ptrs = Vec::with_capacity(num_sections);
+    for _ in 0..num_sections {
+        ptrs.push(r.read_i32()? as usize);
+    }
+    if ptrs.len() < 6 {
+        return Err("Недостаточно секций в .wld для чтения НИПов".to_string());
+    }
+
+    let npc_start = ptrs[4];
+    let npc_len = ptrs[5].saturating_sub(npc_start);
+    f.seek(SeekFrom::Start(npc_start as u64)).map_err(|e| e.to_string())?;
+    let mut npc_bytes = vec![0u8; npc_len];
+    f.read_exact(&mut npc_bytes).map_err(|e| e.to_string())?;
+
+    let mut rn = BinReader::new(&npc_bytes);
+    let mut shimmered_ids: HashSet<i32> = HashSet::new();
+    if version >= 268 {
+        let sc = rn.read_i32()?.max(0) as usize;
+        for _ in 0..sc.min(256) {
+            shimmered_ids.insert(rn.read_i32()?);
+        }
+    }
+
+    #[derive(Clone)]
+    struct RawNpc {
+        npc_id: i32,
+        slug: String,
+        ru_name: String,
+        display_name: String,
+        is_town: bool,
+        homeless: bool,
+        x: i32,
+        y: i32,
+        layer: &'static str,
+        coords: String,
+        shimmered: bool,
+    }
+
+    let mut found: Vec<RawNpc> = Vec::new();
+    let mut present_slugs: HashSet<String> = HashSet::new();
+
+    while rn.pos < rn.len() {
+        let has_next = rn.read_bool()?;
+        if !has_next {
+            break;
+        }
+        let npc_id = if version >= 190 {
+            rn.read_i32()?
+        } else {
+            let _old_name = rn.read_string()?;
+            0
+        };
+        let display_name = rn.read_string()?;
+        let pos_x = rn.read_f32()?;
+        let pos_y = rn.read_f32()?;
+        let homeless = rn.read_bool()?;
+        let home_x = rn.read_i32()?;
+        let home_y = rn.read_i32()?;
+        if version >= 213 {
+            let bits = rn.read_byte()?;
+            if (bits & 1) != 0 {
+                let _var_idx = rn.read_i32()?;
+            }
+        }
+        if version >= 315 {
+            let _homeless_despawn = rn.read_bool()?;
+        }
+
+        if let Some((slug, ru_name, is_town)) = town_npc_meta(npc_id) {
+            let tx = if !homeless && home_x > 0 { home_x } else { (pos_x / 16.0) as i32 };
+            let ty = if !homeless && home_y > 0 { home_y } else { (pos_y / 16.0) as i32 };
+            let layer = if (ty as f64) < ground_level * 0.38 {
+                "Космос / Небо"
+            } else if (ty as f64) <= ground_level + 15.0 {
+                if tx < 380 || tx > tiles_wide - 380 { "Океан" } else { "Поверхность" }
+            } else if (ty as f64) <= rock_level {
+                "Подземелье"
+            } else {
+                "Пещеры"
+            };
+            if is_town {
+                present_slugs.insert(slug.to_string());
+            }
+            found.push(RawNpc {
+                npc_id,
+                slug: slug.to_string(),
+                ru_name: ru_name.to_string(),
+                display_name,
+                is_town,
+                homeless,
+                x: tx,
+                y: ty,
+                layer,
+                coords: format_world_coords(tx, ty, tiles_wide, ground_level),
+                shimmered: shimmered_ids.contains(&npc_id),
+            });
+        }
+    }
+
+    // Cluster town NPCs into villages (housing within 120 tiles)
+    let town_only: Vec<&RawNpc> = found.iter().filter(|n| n.is_town).collect();
+    let mut visited = vec![false; town_only.len()];
+    let mut villages: Vec<Value> = Vec::new();
+
+    for i in 0..town_only.len() {
+        if visited[i] {
+            continue;
+        }
+        let mut queue = vec![i];
+        visited[i] = true;
+        let mut group = Vec::new();
+        while let Some(cur) = queue.pop() {
+            group.push(town_only[cur]);
+            for j in 0..town_only.len() {
+                if visited[j] {
+                    continue;
+                }
+                let dx = (town_only[cur].x - town_only[j].x) as f64;
+                let dy = (town_only[cur].y - town_only[j].y) as f64;
+                if (dx * dx + dy * dy).sqrt() <= 120.0 {
+                    visited[j] = true;
+                    queue.push(j);
+                }
+            }
+        }
+        let avg_x = (group.iter().map(|n| n.x as i64).sum::<i64>() / group.len().max(1) as i64) as i32;
+        let avg_y = (group.iter().map(|n| n.y as i64).sum::<i64>() / group.len().max(1) as i64) as i32;
+        let layer = group[0].layer;
+        let crowded = group.len() >= 4;
+        let has_goblin = group.iter().any(|n| n.slug == "goblin_tinkerer");
+        let has_mech = group.iter().any(|n| n.slug == "mechanic");
+        let mut warnings: Vec<String> = Vec::new();
+        if crowded {
+            warnings.push(format!(
+                "Теснота ({} НИПов в 120 блоках): цены повышены, пилоны могут не продаваться! Оставь 2–3 НИПа.",
+                group.len()
+            ));
+        }
+        if has_goblin && (!has_mech || (layer != "Подземелье" && layer != "Пещеры")) {
+            warnings.push(
+                "Гоблин-инженер не в Подземелье/Пещерах с Механиком — ты переплачиваешь за перековки до +25–35%!".to_string()
+            );
+        }
+        villages.push(json!({
+            "index": villages.len() + 1,
+            "layer": layer,
+            "coords": format_world_coords(avg_x, avg_y, tiles_wide, ground_level),
+            "count": group.len(),
+            "crowded": crowded,
+            "warnings": warnings,
+            "members": group.iter().map(|n| json!({
+                "slug": n.slug,
+                "name": n.ru_name,
+                "displayName": n.display_name,
+                "homeless": n.homeless,
+                "shimmered": n.shimmered,
+            })).collect::<Vec<_>>(),
+        }));
+    }
+    villages.sort_by(|a, b| b["count"].as_u64().cmp(&a["count"].as_u64()));
+
+    let npcs_json: Vec<Value> = found
+        .iter()
+        .map(|n| {
+            json!({
+                "npcId": n.npc_id,
+                "slug": n.slug,
+                "name": n.ru_name,
+                "displayName": n.display_name,
+                "isTown": n.is_town,
+                "homeless": n.homeless,
+                "x": n.x,
+                "y": n.y,
+                "layer": n.layer,
+                "coords": n.coords,
+                "shimmered": n.shimmered,
+            })
+        })
+        .collect();
+
+    Ok(json!({
+        "worldTitle": parsed_head["title"],
+        "hardMode": parsed_head["hardMode"],
+        "savedNpcs": parsed_head["savedNpcs"],
+        "townCount": present_slugs.len(),
+        "presentSlugs": present_slugs.into_iter().collect::<Vec<_>>(),
+        "npcs": npcs_json,
+        "villages": villages,
     }))
 }

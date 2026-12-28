@@ -27,7 +27,7 @@ use crate::terraria_player::{
 };
 use crate::terraria_save::{
     canonical_string, compute_auto_craft_matches, discover_world_files, file_mtime_sec, parse_world_chests,
-    parse_world_file, scan_world_file,
+    parse_world_file, parse_world_npcs, scan_world_file,
 };
 use crate::wiki_client::WikiClient;
 
@@ -83,6 +83,7 @@ pub struct AppServerState {
     pending_plr_edits: Mutex<Vec<PendingPlrEdit>>,
     pending_plr_hash: Mutex<Option<(String, u64)>>,
     world_scan_cache: Mutex<Option<(String, Value)>>,
+    update_check_cache: Mutex<Option<(Instant, Value)>>,
 }
 
 impl AppServerState {
@@ -130,6 +131,7 @@ impl AppServerState {
             pending_plr_edits: Mutex::new(Vec::new()),
             pending_plr_hash: Mutex::new(None),
             world_scan_cache: Mutex::new(None),
+            update_check_cache: Mutex::new(None),
         })
     }
 
@@ -1458,6 +1460,144 @@ async fn api_misc_items(Query(params): Query<HashMap<String, String>>) -> Respon
     Json(json!({ "items": out })).into_response()
 }
 
+const APP_VERSION: &str = "2.5.0";
+
+fn parse_semver_tuple(raw: &str) -> (u32, u32, u32) {
+    let cleaned = raw
+        .trim()
+        .trim_start_matches(|c: char| !c.is_ascii_digit())
+        .split(|c: char| c == '-' || c == ' ')
+        .next()
+        .unwrap_or("0.0.0");
+    let mut parts = cleaned.split('.').map(|p| p.parse::<u32>().unwrap_or(0));
+    (
+        parts.next().unwrap_or(0),
+        parts.next().unwrap_or(0),
+        parts.next().unwrap_or(0),
+    )
+}
+
+async fn api_game_world_npcs(State(app): State<Arc<AppServerState>>) -> Response {
+    let st = app.state_store.get_state();
+    let wid = st["activeWorldId"].as_str().unwrap_or("default-world");
+    let save_path = st["worlds"][wid]["linkedSavePath"].as_str().map(|s| s.to_string());
+    let Some(sp) = save_path else {
+        return json_err(StatusCode::BAD_REQUEST, "Сначала привяжите локальный файл мира (.wld)");
+    };
+    let res = tokio::task::spawn_blocking(move || parse_world_npcs(Path::new(&sp)))
+        .await
+        .map_err(|e| format!("NPC parse task error: {}", e))
+        .and_then(|r| r);
+    match res {
+        Ok(data) => Json(data).into_response(),
+        Err(e) => json_err(StatusCode::BAD_REQUEST, &e),
+    }
+}
+
+async fn api_game_player_loadout(State(app): State<Arc<AppServerState>>) -> Response {
+    let st = app.state_store.get_state();
+    let Some(plr_path) = st["linkedPlayerPath"].as_str().map(|s| s.to_string()) else {
+        return json_err(StatusCode::BAD_REQUEST, "Сначала привяжите файл персонажа (.plr)");
+    };
+    let res = tokio::task::spawn_blocking(move || parse_player_file(Path::new(&plr_path)))
+        .await
+        .map_err(|e| format!("PLR parse task error: {}", e))
+        .and_then(|r| r);
+    match res {
+        Ok(parsed) => Json(json!({
+            "name": parsed["name"],
+            "difficultyLabel": parsed["difficultyLabel"],
+            "statLifeMax": parsed["statLifeMax"],
+            "statManaMax": parsed["statManaMax"],
+            "anglerQuests": parsed["anglerQuests"],
+            "upgrades": parsed["upgrades"],
+            "equipped": parsed["equipped"],
+            "totalUniqueItems": parsed["totalUniqueItems"],
+        }))
+        .into_response(),
+        Err(e) => json_err(StatusCode::BAD_REQUEST, &e),
+    }
+}
+
+async fn api_check_update(
+    State(app): State<Arc<AppServerState>>,
+    Query(params): Query<HashMap<String, String>>,
+) -> Response {
+    let force = params.get("force").map(|v| v == "1" || v == "true").unwrap_or(false);
+    if !force {
+        if let Some((ts, ref cached)) = *app.update_check_cache.lock().unwrap() {
+            if ts.elapsed() < Duration::from_secs(3600) {
+                return Json(cached.clone()).into_response();
+            }
+        }
+    }
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(5))
+        .user_agent("TerrariaCompanion/2.5.0")
+        .build();
+    let Ok(client) = client else {
+        return Json(json!({
+            "currentVersion": APP_VERSION,
+            "hasUpdate": false,
+            "error": "HTTP client init failed"
+        }))
+        .into_response();
+    };
+
+    let url = "https://api.github.com/repos/geroanadvrts-star/Terraria-Companion/releases/latest";
+    let resp = client
+        .get(url)
+        .header("Accept", "application/vnd.github+json")
+        .send()
+        .await;
+
+    let out = match resp {
+        Ok(r) if r.status().is_success() => match r.json::<Value>().await {
+            Ok(rel) => {
+                let tag = rel["tag_name"].as_str().unwrap_or("").to_string();
+                let cur_t = parse_semver_tuple(APP_VERSION);
+                let lat_t = parse_semver_tuple(&tag);
+                let has_update = lat_t > cur_t;
+                let html_url = rel["html_url"]
+                    .as_str()
+                    .unwrap_or("https://github.com/geroanadvrts-star/Terraria-Companion/releases")
+                    .to_string();
+                let download_url = rel["assets"]
+                    .as_array()
+                    .and_then(|arr| {
+                        arr.iter()
+                            .find(|a| {
+                                a["name"]
+                                    .as_str()
+                                    .map(|n| n.to_lowercase().ends_with(".exe") || n.to_lowercase().ends_with(".zip"))
+                                    .unwrap_or(false)
+                            })
+                            .and_then(|a| a["browser_download_url"].as_str())
+                    })
+                    .unwrap_or(&html_url)
+                    .to_string();
+                let notes: String = rel["body"].as_str().unwrap_or("").chars().take(1200).collect();
+                json!({
+                    "currentVersion": APP_VERSION,
+                    "latestTag": tag,
+                    "latestVersion": format!("{}.{}.{}", lat_t.0, lat_t.1, lat_t.2),
+                    "hasUpdate": has_update,
+                    "releaseName": rel["name"].as_str().unwrap_or(&tag),
+                    "publishedAt": rel["published_at"].as_str().unwrap_or(""),
+                    "notes": notes,
+                    "htmlUrl": html_url,
+                    "downloadUrl": download_url,
+                })
+            }
+            Err(_) => json!({ "currentVersion": APP_VERSION, "hasUpdate": false, "offline": true }),
+        },
+        _ => json!({ "currentVersion": APP_VERSION, "hasUpdate": false, "offline": true }),
+    };
+
+    *app.update_check_cache.lock().unwrap() = Some((Instant::now(), out.clone()));
+    Json(out).into_response()
+}
+
 async fn api_wiki_sprite(
     State(app): State<Arc<AppServerState>>,
     Query(params): Query<HashMap<String, String>>,
@@ -1542,6 +1682,9 @@ pub async fn start_http_server(data_dir: PathBuf, preferred_port: u16) -> Result
         .route("/api/game/active-session", get(api_active_session))
         .route("/api/game/craft-matches", get(api_craft_matches))
         .route("/api/game/world-scan", get(api_game_world_scan))
+        .route("/api/game/world-npcs", get(api_game_world_npcs))
+        .route("/api/game/player-loadout", get(api_game_player_loadout))
+        .route("/api/app/check-update", get(api_check_update))
         .route("/api/game/inventory/search", get(api_inventory_search))
         .route("/api/game/link", post(api_game_link))
         .route("/api/game/sync", post(api_game_sync))

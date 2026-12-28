@@ -218,6 +218,8 @@ window.ViewsModule = (() => {
           <div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>
         </section>
 
+        ${window.SmartSuite && window.SmartSuite.renderHomeDayStripHtml ? window.SmartSuite.renderHomeDayStripHtml(world) : ""}
+
         <!-- 2. Middle 2-Column Row: Current Target & My Character -->
         <div class="home-two-col">
           <!-- Current Target -->
@@ -1660,21 +1662,41 @@ window.ViewsModule = (() => {
     const build = stage.builds[cls.id];
     const recommendedStageId = detectStageFromWorld();
 
-    if (activeBuildMode === "academy") {
+    if (activeBuildMode === "academy" || activeBuildMode === "doctor" || activeBuildMode === "planner") {
+      const modeHeaders = {
+        academy: {
+          title: "Школа классов и подклассов (1.4.5+)",
+          sub: "Подробные туториалы по 4 классам, 14 стилям игры, шпаргалкам и тест-подборщик",
+          mountId: "classAcademyMount"
+        },
+        doctor: {
+          title: "Доктор моей сборки (.plr аудит)",
+          sub: "Автоматическая проверка брони, крыльев, перековок, апгрейдов Мерцания и готовности к боссам",
+          mountId: "smartDoctorMount"
+        },
+        planner: {
+          title: "Кукла персонажа (Loadout Planner)",
+          sub: "Конструктор сборок с импортом из .plr, расчётом DPS/защиты и кодом TL1 для друзей",
+          mountId: "smartPlannerMount"
+        }
+      };
+      const mh = modeHeaders[activeBuildMode];
       el.innerHTML = `
         <div class="page-header">
           <div>
-            <h2 class="page-title">Школа классов и подклассов (1.4.5+)</h2>
-            <p class="page-subtitle">Подробные туториалы по 4 классам, 14 стилям игры, шпаргалкам и тест-подборщик</p>
+            <h2 class="page-title">${mh.title}</h2>
+            <p class="page-subtitle">${mh.sub}</p>
           </div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
             <div class="chip-row" style="margin:0;">
               <button type="button" class="chip" data-build-mode="builds">Сборки по этапам</button>
-              <button type="button" class="chip active" data-build-mode="academy">🎓 Туториалы и подклассы</button>
+              <button type="button" class="chip ${activeBuildMode === "academy" ? "active" : ""}" data-build-mode="academy">🎓 Туториалы</button>
+              <button type="button" class="chip ${activeBuildMode === "doctor" ? "active" : ""}" data-build-mode="doctor">🩺 Доктор сборки</button>
+              <button type="button" class="chip ${activeBuildMode === "planner" ? "active" : ""}" data-build-mode="planner">🧩 Кукла</button>
             </div>
           </div>
         </div>
-        <div id="classAcademyMount"></div>
+        <div id="${mh.mountId}"></div>
       `;
       el.querySelectorAll("[data-build-mode]").forEach(btn => {
         btn.addEventListener("click", () => {
@@ -1682,8 +1704,12 @@ window.ViewsModule = (() => {
           renderBuilds();
         });
       });
-      if (window.ClassAcademy && window.ClassAcademy.renderAcademy) {
+      if (activeBuildMode === "academy" && window.ClassAcademy && window.ClassAcademy.renderAcademy) {
         window.ClassAcademy.renderAcademy(el.querySelector("#classAcademyMount"));
+      } else if (activeBuildMode === "doctor" && window.SmartSuite && window.SmartSuite.renderBuildDoctor) {
+        window.SmartSuite.renderBuildDoctor(el.querySelector("#smartDoctorMount"));
+      } else if (activeBuildMode === "planner" && window.SmartSuite && window.SmartSuite.renderLoadoutPlanner) {
+        window.SmartSuite.renderLoadoutPlanner(el.querySelector("#smartPlannerMount"));
       }
       return;
     }
@@ -1714,7 +1740,9 @@ window.ViewsModule = (() => {
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
           <div class="chip-row" style="margin:0;">
             <button type="button" class="chip active" data-build-mode="builds">Сборки по этапам</button>
-            <button type="button" class="chip" data-build-mode="academy">🎓 Туториалы и подклассы</button>
+            <button type="button" class="chip" data-build-mode="academy">🎓 Туториалы</button>
+            <button type="button" class="chip" data-build-mode="doctor">🩺 Доктор сборки</button>
+            <button type="button" class="chip" data-build-mode="planner">🧩 Кукла</button>
           </div>
           <button class="btn btn-sm btn-primary" id="btnAutoStage">${window.Icons.svg("sparkle")} Под мой этап</button>
           <button class="btn btn-sm" id="btnHowToPlayClass" title="Открыть подробный туториал и подклассы для «${esc(cls.name)}»">🎓 Как играть?</button>
@@ -2016,6 +2044,8 @@ window.ViewsModule = (() => {
           </div>
         </div>
       `;
+    } else if (activeNpcSubTab === "villages") {
+      bodyHtml = `<div id="smartVillagesMount"></div>`;
     } else {
       const q = npcSearchQuery.trim().toLowerCase();
       const filtered = data.list.filter(n =>
@@ -2057,11 +2087,16 @@ window.ViewsModule = (() => {
       </div>
       <div class="chip-row">
         <button class="chip ${activeNpcSubTab === "pylons" ? "active" : ""}" data-npc-tab="pylons">Схема пилонов</button>
+        <button class="chip ${activeNpcSubTab === "villages" ? "active" : ""}" data-npc-tab="villages">🏠 Мои деревни (.wld)</button>
         <button class="chip ${activeNpcSubTab === "calc" ? "active" : ""}" data-npc-tab="calc">Калькулятор счастья</button>
         <button class="chip ${activeNpcSubTab === "list" ? "active" : ""}" data-npc-tab="list">Все НИПы (${data.list.length})</button>
       </div>
       ${bodyHtml}
     `;
+
+    if (activeNpcSubTab === "villages" && window.SmartSuite && window.SmartSuite.renderWorldVillages) {
+      window.SmartSuite.renderWorldVillages(el.querySelector("#smartVillagesMount"));
+    }
 
     el.querySelectorAll("[data-npc-tab]").forEach(btn => {
       btn.addEventListener("click", () => { activeNpcSubTab = btn.dataset.npcTab; renderNpcs(); });
@@ -2788,6 +2823,8 @@ window.ViewsModule = (() => {
             <div style="font-size:13.5px;color:var(--gold);">Все сюжетные боссы побеждены!</div>
           `}
         </div>
+
+        ${window.SmartSuite && window.SmartSuite.renderHudDayCardHtml ? window.SmartSuite.renderHudDayCardHtml(world) : ""}
 
         <!-- Active Timers & Quick Presets -->
         <div class="glass-card hud-card">
@@ -3668,6 +3705,7 @@ window.ViewsModule = (() => {
 
   function invalidatePlayerCache() {
     miscPlrData = null;
+    if (window.SmartSuite && window.SmartSuite.invalidateCaches) window.SmartSuite.invalidateCaches();
     const miscView = document.getElementById("view-misc");
     if (miscView && miscView.classList.contains("active")) {
       refreshMiscPlrData();
@@ -3723,6 +3761,14 @@ window.ViewsModule = (() => {
         window.ClassAcademy.setAcademySection(section);
       }
       renderBuilds();
+    },
+    openBuildMode(mode) {
+      activeBuildMode = mode || "builds";
+      renderBuilds();
+    },
+    openNpcSubTab(sub) {
+      activeNpcSubTab = sub || "pylons";
+      renderNpcs();
     },
     isMiscSubOpen() { return !!activeMiscSubTab; },
     resetMiscHub() { activeMiscSubTab = null; renderMisc(false); },

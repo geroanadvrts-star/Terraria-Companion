@@ -58,14 +58,33 @@ pub fn prefix_name_ru(prefix: u8) -> &'static str {
     match prefix {
         0 => "",
         15 => "Лёгкий",
+        17 => "Убийственный",
+        37 => "Массивный",
+        42 => "Быстрый",
+        53 => "Жестокий",
         57 => "Безжалостный",
         59 => "Божественный",
         60 => "Демонический",
+        61 => "Ревностный",
+        62 => "Твёрдый",
+        63 => "Защитный",
+        64 => "Бронированный",
         65 => "Охранный",
+        66 => "Тайный",
+        67 => "Точный",
         68 => "Удачливый",
+        69 => "Зазубренный",
+        70 => "Шипастый",
+        71 => "Злой",
         72 => "Грозный",
+        73 => "Бодрый",
+        74 => "Мимолётный",
+        75 => "Торопливый",
         76 => "Стремительный",
-        80 => "Насильственный",
+        77 => "Дикий",
+        78 => "Опрометчивый",
+        79 => "Неустрашимый",
+        80 => "Жестокий (скор.)",
         81 => "Легендарный",
         82 => "Нереальный",
         83 => "Мифический",
@@ -307,13 +326,44 @@ fn parse_player_bytes(dec: &[u8], path: &Path) -> Result<(Value, PlrEditLayout),
 
     let mut inv_slots: Vec<PlrSlotOffset> = Vec::with_capacity(58);
     let mut inv_slots_json: Vec<Value> = Vec::with_capacity(58);
+    let mut equipped_armor: Vec<Value> = Vec::with_capacity(3);
+    let mut equipped_accs: Vec<Value> = Vec::with_capacity(7);
+    let mut equipped_misc: Vec<Value> = Vec::with_capacity(5);
+
+    let make_equip_slot = |slot_idx: usize, net_id: i32, prefix: u8| -> Value {
+        if net_id > 0 {
+            let en = SEARCH_ENGINE.get_by_id(net_id).map(|e| e.en.clone()).unwrap_or_default();
+            json!({
+                "slot": slot_idx,
+                "id": net_id,
+                "name": SEARCH_ENGINE.get_item_name_ru(net_id),
+                "en": en,
+                "prefix": prefix,
+                "prefixName": prefix_name_ru(prefix),
+            })
+        } else {
+            json!({
+                "slot": slot_idx,
+                "id": 0,
+                "name": "",
+                "en": "",
+                "prefix": 0,
+                "prefixName": "",
+            })
+        }
+    };
 
     if version >= 38 {
         if version >= 124 {
-            for _ in 0..20 {
+            for idx in 0..20usize {
                 let net_id = r.read_i32()?;
-                let _prefix = r.read_byte()?;
+                let prefix = r.read_byte()?;
                 if version >= 322 { let _ = r.read_bool()?; }
+                if idx < 3 {
+                    equipped_armor.push(make_equip_slot(idx, net_id, prefix));
+                } else if idx < 10 {
+                    equipped_accs.push(make_equip_slot(idx - 3, net_id, prefix));
+                }
                 if net_id > 0 {
                     storages[0].1.push((net_id, 1));
                 }
@@ -380,14 +430,15 @@ fn parse_player_bytes(dec: &[u8], path: &Path) -> Result<(Value, PlrEditLayout),
             }
         }
         if version >= 117 {
-            for i in 0..5 {
+            for i in 0..5usize {
                 if version < 136 && i == 1 {
                     continue;
                 }
                 let net_id = r.read_i32()?;
-                let _prefix = r.read_byte()?;
+                let prefix = r.read_byte()?;
                 let _misc_dye = r.read_i32()?;
                 let _ = r.read_byte()?;
+                equipped_misc.push(make_equip_slot(i, net_id, prefix));
                 if net_id > 0 {
                     storages[0].1.push((net_id, 1));
                 }
@@ -493,6 +544,12 @@ fn parse_player_bytes(dec: &[u8], path: &Path) -> Result<(Value, PlrEditLayout),
         "itemLocations": locs_str,
         "items": detailed_items,
         "inventorySlots": inv_slots_json,
+        "equipped": {
+            "armor": equipped_armor,
+            "accessories": equipped_accs,
+            "misc": equipped_misc,
+            "hotbar": inv_slots_json.iter().take(10).cloned().collect::<Vec<_>>(),
+        },
         "totalUniqueItems": item_totals.len(),
     });
     Ok((val, layout))

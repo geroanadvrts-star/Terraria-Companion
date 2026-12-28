@@ -218,6 +218,9 @@ window.App = (() => {
     if (worldChanged && window.ProTools && window.ProTools.invalidateWorldScan) {
       window.ProTools.invalidateWorldScan();
     }
+    if ((worldChanged || playerChanged) && window.SmartSuite && window.SmartSuite.invalidateCaches) {
+      window.SmartSuite.invalidateCaches();
+    }
     if (window.WikiModule) {
       if (window.WikiModule.refreshBookmarksUI) window.WikiModule.refreshBookmarksUI();
       if (window.WikiModule.refreshCurrentArticle) window.WikiModule.refreshCurrentArticle();
@@ -547,26 +550,9 @@ window.App = (() => {
 
   /* ==================== BUFF & DAY/NIGHT TIMERS ==================== */
   function playTimerChime() {
-    try {
-      const Ctx = window.AudioContext || window.webkitAudioContext;
-      if (!Ctx) return;
-      const ctx = new Ctx();
-      const now = ctx.currentTime;
-      [587.33, 880].forEach((freq, idx) => {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(freq, now + idx * 0.14);
-        gain.gain.setValueAtTime(0.001, now + idx * 0.14);
-        gain.gain.exponentialRampToValueAtTime(0.08, now + idx * 0.14 + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.14 + 0.34);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(now + idx * 0.14);
-        osc.stop(now + idx * 0.14 + 0.36);
-      });
-      setTimeout(() => { try { ctx.close(); } catch (_) {} }, 900);
-    } catch (_) {}
+    if (window.SoundFX && window.SoundFX.play) {
+      window.SoundFX.play("timer_done");
+    }
   }
 
   function formatCountdown(sec) {
@@ -616,6 +602,11 @@ window.App = (() => {
       const now = Date.now();
       let expiredAny = false;
       for (const [id, t] of Array.from(activeTimers.entries())) {
+        const leftSec = (t.endsAt - now) / 1000;
+        if (leftSec > 0 && leftSec <= 15 && !t.warned15) {
+          t.warned15 = true;
+          if (window.SoundFX && window.SoundFX.play) window.SoundFX.play("timer_warn");
+        }
         if (now >= t.endsAt) {
           activeTimers.delete(id);
           expiredAny = true;
@@ -900,6 +891,30 @@ window.App = (() => {
         </div>
       </div>
 
+      <div class="form-field">
+        <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <span>Звуковые оповещения (таймеры и боссы)</span>
+          <strong class="num" id="settingsSoundVolVal" style="color:var(--accent);">${Math.round(((typeof s.soundVolume === "number" ? s.soundVolume : 0.45)) * 100)}%</strong>
+        </label>
+        <div class="chip-row" style="margin:0 0 7px;">
+          <button class="chip ${s.soundEnabled !== false ? "active" : ""}" id="btnSettingsSoundOn">Звук: Вкл</button>
+          <button class="chip ${s.soundEnabled === false ? "active" : ""}" id="btnSettingsSoundOff">Выкл</button>
+          <button class="btn btn-sm" id="btnSettingsSoundTest" style="margin-left:auto;">🔊 Проверить</button>
+        </div>
+        <input id="settingsSoundRange" type="range" min="10" max="100" step="5" value="${Math.round(((typeof s.soundVolume === "number" ? s.soundVolume : 0.45)) * 100)}" style="width:100%;" />
+      </div>
+
+      <div class="form-field">
+        <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <span>Версия приложения и обновления (GitHub)</span>
+          <span class="tag tag-accent num">v2.5.0-rust</span>
+        </label>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <button class="btn btn-sm" id="btnSettingsCheckUpdate">🚀 Проверить обновления</button>
+          <button class="btn btn-sm" id="btnSettingsOpenReleases">GitHub Releases</button>
+        </div>
+      </div>
+
       ${isDesktop ? `
         <div class="form-field">
           <label>Окно приложения</label>
@@ -985,6 +1000,33 @@ window.App = (() => {
       showSettingsModal();
       toast("Автоопределение мира выключено");
     });
+    document.getElementById("btnSettingsSoundOn").addEventListener("click", async () => {
+      try { localStorage.setItem("tc_sound", "1"); } catch (_) {}
+      await saveStatePatch({ soundEnabled: true });
+      if (window.SoundFX) window.SoundFX.play("notify", true);
+      showSettingsModal();
+    });
+    document.getElementById("btnSettingsSoundOff").addEventListener("click", async () => {
+      try { localStorage.setItem("tc_sound", "0"); } catch (_) {}
+      await saveStatePatch({ soundEnabled: false });
+      showSettingsModal();
+    });
+    document.getElementById("btnSettingsSoundTest").addEventListener("click", () => {
+      if (window.SoundFX) window.SoundFX.play("boss_kill", true);
+    });
+    const sndRange = document.getElementById("settingsSoundRange");
+    const sndVal = document.getElementById("settingsSoundVolVal");
+    if (sndRange) {
+      sndRange.addEventListener("input", () => {
+        if (sndVal) sndVal.textContent = `${sndRange.value}%`;
+      });
+      sndRange.addEventListener("change", async () => {
+        await saveStatePatch({ soundVolume: (parseInt(sndRange.value, 10) || 45) / 100 });
+        if (window.SoundFX) window.SoundFX.play("notify", true);
+      });
+    }
+    document.getElementById("btnSettingsCheckUpdate").addEventListener("click", () => checkAppUpdate(true));
+    document.getElementById("btnSettingsOpenReleases").addEventListener("click", () => openExternal("https://github.com/geroanadvrts-star/Terraria-Companion/releases"));
     document.querySelectorAll("[data-set-lang]").forEach(btn => {
       btn.addEventListener("click", async () => {
         await saveStatePatch({ lang: btn.dataset.setLang });
@@ -1929,6 +1971,27 @@ window.App = (() => {
         tag: "Фермы",
         icoHtml: window.Icons.titleSprite("Хлорофитовая руда", 22, true),
         run: () => { window.ViewsModule.openGuideSubTab("farms"); switchTab("guides"); }
+      },
+      {
+        title: "Доктор моей сборки (.plr аудит экипировки)",
+        sub: "Проверка брони, крыльев, перековок, Мерцания и слабых мест персонажа",
+        tag: "Аудит",
+        icoHtml: window.Icons.svg("shield"),
+        run: () => { if (window.ViewsModule.openBuildMode) window.ViewsModule.openBuildMode("doctor"); switchTab("builds"); }
+      },
+      {
+        title: "Кукла персонажа (Loadout Planner + импорт .plr)",
+        sub: "Собери кастомный билд, сравни DPS/защиту и скинь другу код TL1",
+        tag: "Конструктор",
+        icoHtml: window.Icons.svg("shieldSword"),
+        run: () => { if (window.ViewsModule.openBuildMode) window.ViewsModule.openBuildMode("planner"); switchTab("builds"); }
+      },
+      {
+        title: "Мои деревни и недостающие НИПы (.wld сканер)",
+        sub: "Реальные деревни мира, проверка тесноты и кого ещё нужно спасти",
+        tag: "НИПы",
+        icoHtml: window.Icons.svg("user"),
+        run: () => { if (window.ViewsModule.openNpcSubTab) window.ViewsModule.openNpcSubTab("villages"); switchTab("npcs"); }
       }
     ];
 
@@ -2130,6 +2193,9 @@ window.App = (() => {
           if (freshWorld.lastSyncNotice && freshWorld.lastSyncNotice.id !== lastNoticeId) {
             lastNoticeId = freshWorld.lastSyncNotice.id;
             toast(freshWorld.lastSyncNotice.message);
+            if (freshWorld.lastSyncNotice.bossIds && freshWorld.lastSyncNotice.bossIds.length && window.SoundFX) {
+              window.SoundFX.play("boss_kill");
+            }
           }
           const worldChanged = worldSwitched || prevSavePath !== freshWorld.linkedSavePath;
           const playerChanged = prevPlrPath !== fresh.linkedPlayerPath;
@@ -2784,6 +2850,7 @@ window.App = (() => {
     document.getElementById("btnSettings").addEventListener("click", showSettingsModal);
     document.getElementById("modalClose").addEventListener("click", closeModal);
     document.getElementById("modalBackdrop").addEventListener("click", (e) => { if (e.target === e.currentTarget) closeModal(); });
+    setTimeout(() => checkAppUpdate(false), 3200);
 
     // Standard Navigation Shortcuts: MOUSE4 (Back), MOUSE5 (Forward), Alt+Left/Right, Home (Главная), Esc (Close modals)
     const navigateBack = () => {
@@ -2891,6 +2958,59 @@ window.App = (() => {
   }
 
   document.addEventListener("DOMContentLoaded", init);
+
+  let latestUpdateInfo = null;
+
+  async function checkAppUpdate(manual = false) {
+    try {
+      const resp = await fetch(`/api/app/check-update?force=${manual ? 1 : 0}`);
+      if (!resp.ok) return;
+      const data = await resp.json();
+      latestUpdateInfo = data;
+      const mount = document.getElementById("updateBadgeMount");
+      if (mount) {
+        if (data.hasUpdate) {
+          mount.innerHTML = `<button type="button" class="update-badge-btn" id="btnHeaderUpdate" title="Доступна новая версия Terraria Companion">🚀 ${esc(data.latestTag || data.latestVersion)}</button>`;
+          const b = mount.querySelector("#btnHeaderUpdate");
+          if (b) b.addEventListener("click", () => showUpdateModal(data));
+        } else {
+          mount.innerHTML = "";
+        }
+      }
+      if (manual) {
+        if (data.hasUpdate) {
+          showUpdateModal(data);
+        } else if (data.offline) {
+          toast("Не удалось связаться с GitHub (проверь интернет)");
+        } else {
+          toast(`У тебя самая свежая версия (v${data.currentVersion}-rust)!`);
+        }
+      }
+    } catch (_) {
+      if (manual) toast("Ошибка проверки обновлений");
+    }
+  }
+
+  function showUpdateModal(info) {
+    if (!info) return;
+    openModal(`Доступно обновление ${info.latestTag || info.latestVersion}`, `
+      <div class="save-world-item linked" style="margin-bottom:12px;">
+        <div>
+          <strong style="color:#34d399;font-size:15px;">${esc(info.releaseName || info.latestTag)}</strong>
+          <div style="font-size:12px;color:var(--text-dim);margin-top:2px;">Текущая версия: v${esc(info.currentVersion)} → Новая: ${esc(info.latestTag || info.latestVersion)}</div>
+        </div>
+        <button class="btn btn-sm btn-primary" id="btnDownloadUpdateNow">⬇ Скачать</button>
+      </div>
+      ${info.notes ? `<div class="card" style="max-height:240px;overflow:auto;white-space:pre-wrap;font-size:12.5px;color:var(--text);line-height:1.45;">${esc(info.notes)}</div>` : ""}
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
+        <button class="btn btn-sm" id="btnOpenUpdateGitHub">Открыть страницу релиза</button>
+      </div>
+    `);
+    const dl = document.getElementById("btnDownloadUpdateNow");
+    if (dl) dl.addEventListener("click", () => openExternal(info.downloadUrl || info.htmlUrl));
+    const gh = document.getElementById("btnOpenUpdateGitHub");
+    if (gh) gh.addEventListener("click", () => openExternal(info.htmlUrl));
+  }
 
   async function applyExternalState(nextState) {
     if (!nextState) return;
