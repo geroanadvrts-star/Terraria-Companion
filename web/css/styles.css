@@ -402,7 +402,7 @@ body.is-desktop .win-resize-grip {
   top: 14px;
   bottom: 18px;
   width: var(--sb-expanded);
-  padding: 10px 9px;
+  padding: 0;
   display: flex;
   flex-direction: column;
   z-index: 25;
@@ -498,6 +498,7 @@ body.is-desktop .win-resize-grip {
   justify-content: space-between;
   gap: 8px;
   height: 100%;
+  padding: 10px 9px;
   overflow-y: auto;
   overflow-x: hidden;
   scrollbar-width: none;
@@ -2295,7 +2296,8 @@ body.is-desktop .win-resize-grip {
     --sb-pad: 10px;
     padding: 10px;
   }
-  .glass-sidebar { top: 10px; bottom: 10px; padding: 8px 6px; }
+  .glass-sidebar { top: 10px; bottom: 10px; padding: 0; }
+  .glass-nav { padding: 8px 6px; }
   .content { margin-left: calc(var(--sb-collapsed) + 10px); }
   .gnav-circle { width: 50px; height: 50px; min-width: 50px; }
   .gnav-circle .ui-ico, .gnav-circle svg { width: 24px; height: 24px; }
@@ -2648,9 +2650,9 @@ body.is-desktop .win-resize-grip {
 .gnav-item.active .gnav-circle::after {
   content: "";
   position: absolute;
-  inset: -4px;
+  inset: -1px;
   border-radius: 50%;
-  box-shadow: 0 0 22px rgba(220, 238, 255, 0.34);
+  box-shadow: 0 0 11px rgba(220, 238, 255, 0.36), inset 0 0 8px rgba(220, 238, 255, 0.16);
   pointer-events: none;
   will-change: opacity;
   animation: activeHaloOpacity 2.8s ease-in-out infinite;
@@ -2893,16 +2895,21 @@ body.snow-off .snow-drifts {
   opacity: 0.95;
 }
 
-/* Pre-composited frost accent on sidebar caps (moves on GPU with zero repaint!) */
+/* Pre-composited frost accent on sidebar caps (full-width feathered mask — zero hard clip edge!) */
 .sb-cap-left::before {
   content: "";
   position: absolute;
-  inset: 0;
-  border-radius: inherit;
+  bottom: 0;
+  left: 0;
+  width: var(--sb-collapsed);
+  height: 132px;
+  border-radius: 0 0 0 var(--sb-half);
   background-image: var(--frost-left);
   background-position: bottom left;
-  background-size: 95px 120px;
+  background-size: 100% 100%;
   background-repeat: no-repeat;
+  -webkit-mask-image: linear-gradient(to right, #000 35%, rgba(0, 0, 0, 0.45) 70%, transparent 100%);
+  mask-image: linear-gradient(to right, #000 35%, rgba(0, 0, 0, 0.45) 70%, transparent 100%);
   opacity: 0.72;
   pointer-events: none;
   transition: opacity 0.35s ease;
@@ -2910,12 +2917,17 @@ body.snow-off .snow-drifts {
 .sb-cap-right::before {
   content: "";
   position: absolute;
-  inset: 0;
-  border-radius: inherit;
+  top: 0;
+  right: 0;
+  width: var(--sb-collapsed);
+  height: 140px;
+  border-radius: 0 var(--sb-half) 0 0;
   background-image: var(--frost-right);
   background-position: top right;
-  background-size: 95px 128px;
+  background-size: 100% 100%;
   background-repeat: no-repeat;
+  -webkit-mask-image: linear-gradient(to left, #000 35%, rgba(0, 0, 0, 0.45) 70%, transparent 100%);
+  mask-image: linear-gradient(to left, #000 35%, rgba(0, 0, 0, 0.45) 70%, transparent 100%);
   opacity: 0.72;
   pointer-events: none;
   transition: opacity 0.35s ease;
