@@ -2882,28 +2882,40 @@ window.ViewsModule = (() => {
       refreshMiscItems();
     }
 
-    const d = miscPlrData || { linked: false, terrariaRunning: false, lastBackup: null, slots: [] };
+    const d = miscPlrData || { linked: false, terrariaRunning: false, lastBackup: null, pendingEdits: [], slots: [] };
     const linked = !!d.linked;
     const plr = d.player || {};
     const slots = Array.isArray(d.slots) ? d.slots : [];
+    const pendingEdits = Array.isArray(d.pendingEdits) ? d.pendingEdits : [];
     const filledSlots = slots.filter(s => s.id > 0 && s.stack > 0);
     const freeBagCount = slots.slice(0, 50).filter(s => s.id <= 0 || s.stack <= 0).length;
 
     const kindLabels = { hotbar: "Хотбар", bag: "Рюкзак", coins: "Монеты", ammo: "Патроны" };
 
     const safetyBanner = `
-      <div class="misc-warn-banner ${d.terrariaRunning ? "is-running" : ""}">
+      <div class="misc-warn-banner ${pendingEdits.length ? "is-armed" : (d.terrariaRunning ? "is-running" : "is-ready")}">
         <div class="misc-warn-main">
-          <strong style="color:${d.terrariaRunning ? "#fde68a" : "#fff"};">
-            ${d.terrariaRunning
-              ? "⚠ Terraria сейчас запущена — выйди в меню выбора персонажа перед дюпом!"
-              : "Безопасный редактор .plr с автобэкапом и проверкой целостности"}
+          <strong style="color:${pendingEdits.length ? "#86efac" : (d.terrariaRunning ? "#fde68a" : "#86efac")};">
+            ${pendingEdits.length
+              ? `⏳ Авто-применение активно (в очереди: ${pendingEdits.length}) — жду твоего выхода из мира!`
+              : (d.terrariaRunning
+                ? "⚡ Terraria запущена — работает умный авто-перенакат при выходе из мира"
+                : "✓ Terraria закрыта — изменения записываются в .plr мгновенно!")}
           </strong>
-          <div style="font-size:12px;color:var(--text-dim);margin-top:2px;">
-            Перед каждым изменением сохраняется точная копия .plr. После дюпа просто зайди персонажем обратно в мир — предмет уже будет в рюкзаке.
-          </div>
+          ${d.terrariaRunning ? `
+            <div class="misc-steps-hint">
+              <span><strong>1.</strong> Выйди из мира (<em>Сохранить и выйти</em>) — Компаньон сам переприменит дюп поверх сохранения Terraria.</span>
+              <span><strong>2.</strong> Нажми <strong>«Назад»</strong> в самое <strong>Главное меню</strong> Terraria (иначе игра держит старого персонажа в памяти!).</span>
+              <span><strong>3.</strong> Снова выбери <em>Одиночная игра / Мультиплеер</em> → персонажа → мир.</span>
+            </div>
+          ` : `
+            <div style="font-size:12px;color:var(--text-dim);margin-top:2px;">
+              Перед каждым изменением сохраняется точная копия .plr. Запускай Terraria и заходи в мир — предметы уже в рюкзаке.
+            </div>
+          `}
         </div>
         <div style="display:flex;gap:7px;flex-wrap:wrap;align-items:center;">
+          ${pendingEdits.length ? `<button type="button" class="btn btn-sm" id="btnMiscClearQueue">Сбросить очередь</button>` : ""}
           ${d.lastBackup ? `<button type="button" class="btn btn-sm" id="btnMiscRestore">⏪ Откатить .plr</button>` : ""}
           <button type="button" class="btn btn-sm" id="btnMiscRefresh">${window.Icons.svg("refresh")} Обновить</button>
           <button type="button" class="btn btn-sm" id="btnMiscPickPlr">${window.Icons.svg("link")} ${linked ? esc(plr.name || "Персонаж") : "Привязать .plr"}</button>
@@ -3228,6 +3240,14 @@ window.ViewsModule = (() => {
     if (btnLinkEmpty) btnLinkEmpty.addEventListener("click", () => window.App.showSyncHubModal("player"));
     const btnRestore = el.querySelector("#btnMiscRestore");
     if (btnRestore) btnRestore.addEventListener("click", () => restoreMiscPlrBackup());
+    const btnClearQ = el.querySelector("#btnMiscClearQueue");
+    if (btnClearQ) {
+      btnClearQ.addEventListener("click", async () => {
+        try { await fetch("/api/misc/plr-clear-queue", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }); } catch (_) {}
+        await refreshMiscPlrData();
+        window.App.toast("Очередь авто-применения очищена");
+      });
+    }
 
     el.querySelectorAll("[data-misc-filter]").forEach(btn => {
       btn.addEventListener("click", () => { miscSlotFilter = btn.dataset.miscFilter; renderMisc(false); });
@@ -3355,6 +3375,7 @@ window.ViewsModule = (() => {
     openGuideSubTab(sub) { activeGuideSubTab = sub; renderGuides(); },
     openRecommendedBuild() { activeBuildStage = detectStageFromWorld(); renderBuilds(); },
     isMiscSubOpen() { return !!activeMiscSubTab; },
-    resetMiscHub() { activeMiscSubTab = null; renderMisc(false); }
+    resetMiscHub() { activeMiscSubTab = null; renderMisc(false); },
+    refreshMiscLive() { refreshMiscPlrData(); }
   };
 })();

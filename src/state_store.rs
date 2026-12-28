@@ -656,6 +656,21 @@ impl StateStore {
         st.clone()
     }
 
+    pub fn push_sync_notice(&self, message: &str) {
+        let mut st = self.inner.lock().unwrap();
+        let now = now_sec();
+        let wid = st["activeWorldId"].as_str().unwrap_or("default-world").to_string();
+        if let Some(w) = st["worlds"].get_mut(&wid) {
+            w["lastSyncNotice"] = json!({
+                "id": format!("notice-{}-{}", now, &Uuid::new_v4().simple().to_string()[..6]),
+                "message": message,
+                "at": now,
+            });
+            w["updatedAt"] = json!(now);
+            Self::save_to_disk(&self.state_file, &st);
+        }
+    }
+
     pub fn unlink_player(&self) -> Value {
         let mut st = self.inner.lock().unwrap();
         st["linkedPlayerPath"] = Value::Null;

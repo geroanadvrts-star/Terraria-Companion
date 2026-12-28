@@ -2020,6 +2020,7 @@ window.App = (() => {
           window.ViewsModule.renderCrafts();
           window.ViewsModule.renderGuides();
           if (activeTab === "inventory") window.ViewsModule.renderInventory();
+          if (activeTab === "misc" && window.ViewsModule.refreshMiscLive) window.ViewsModule.refreshMiscLive();
           window.WikiModule.refreshBookmarksUI();
           if (window.WikiModule.refreshCurrentArticle) window.WikiModule.refreshCurrentArticle();
         }

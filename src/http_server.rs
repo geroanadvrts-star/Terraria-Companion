@@ -8,8 +8,10 @@ use axum::{
 use chrono::Local;
 use rust_embed::RustEmbed;
 use serde_json::{json, Value};
+use std::collections::hash_map::DefaultHasher;
 use std::collections::HashMap;
 use std::fs;
+use std::hash::{Hash, Hasher};
 use std::net::{SocketAddr, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -55,6 +57,21 @@ pub fn get_lan_ips() -> Vec<String> {
     ips
 }
 
+#[derive(Clone)]
+struct PendingPlrEdit {
+    path: String,
+    payload: Value,
+    label: String,
+    created_at: i64,
+}
+
+fn hash_file_bytes(path: &Path) -> Option<u64> {
+    let bytes = fs::read(path).ok()?;
+    let mut h = DefaultHasher::new();
+    bytes.hash(&mut h);
+    Some(h.finish())
+}
+
 pub struct AppServerState {
     pub data_dir: PathBuf,
     pub port: u16,
@@ -63,6 +80,8 @@ pub struct AppServerState {
     pub live_server: Arc<LiveServerManager>,
     session_cache: Mutex<Option<(Instant, Value)>>,
     owned_cache: Mutex<Option<(String, Value)>>,
+    pending_plr_edits: Mutex<Vec<PendingPlrEdit>>,
+    pending_plr_hash: Mutex<Option<(String, u64)>>,
 }
 
 impl AppServerState {
@@ -103,6 +122,8 @@ impl AppServerState {
             live_server,
             session_cache: Mutex::new(None),
             owned_cache: Mutex::new(None),
+            pending_plr_edits: Mutex::new(Vec::new()),
+            pending_plr_hash: Mutex::new(None),
         })
     }
 
@@ -412,6 +433,64 @@ impl AppServerState {
     }
 
     pub fn spawn_background_watcher(self: &Arc<Self>) {
+        // Fast 500ms watcher for pending Misc .plr edits (auto-reapplies right after Terraria Save & Exit overwrites .plr!)
+        let app_reapply = Arc::clone(self);
+        std::thread::spawn(move || {
+            loop {
+                std::thread::sleep(Duration::from_millis(500));
+                let now = now_sec();
+                let maybe_target: Option<(String, u64)> = {
+                    let mut q = app_reapply.pending_plr_edits.lock().unwrap();
+                    q.retain(|e| now - e.created_at <= 300);
+                    if q.is_empty() {
+                        *app_reapply.pending_plr_hash.lock().unwrap() = None;
+                        None
+                    } else {
+                        app_reapply.pending_plr_hash.lock().unwrap().clone()
+                    }
+                };
+                let Some((plr_path, expected_hash)) = maybe_target else {
+                    continue;
+                };
+                let pp = Path::new(&plr_path);
+                let Some(cur_hash) = hash_file_bytes(pp) else {
+                    continue;
+                };
+                if cur_hash == expected_hash {
+                    continue;
+                }
+                // Terraria just overwrote .plr (Save & Exit / autosave)! Wait 450ms for file handle & .bak copy to settle.
+                std::thread::sleep(Duration::from_millis(450));
+                let edits: Vec<PendingPlrEdit> = {
+                    let mut q = app_reapply.pending_plr_edits.lock().unwrap();
+                    let taken = q.clone();
+                    q.clear();
+                    *app_reapply.pending_plr_hash.lock().unwrap() = None;
+                    taken
+                };
+                if edits.is_empty() {
+                    continue;
+                }
+                let backup_dir = app_reapply.backups_dir().join("plr_misc_auto");
+                let mut applied = 0usize;
+                let mut last_parsed: Option<Value> = None;
+                for ed in &edits {
+                    if let Ok((parsed, _)) = edit_player_file(Path::new(&ed.path), &backup_dir, &ed.payload) {
+                        applied += 1;
+                        last_parsed = Some(parsed);
+                    }
+                }
+                if let Some(parsed) = last_parsed {
+                    app_reapply.state_store.apply_player_sync(&parsed);
+                    *app_reapply.owned_cache.lock().unwrap() = None;
+                    app_reapply.state_store.push_sync_notice(&format!(
+                        "✓ Terraria сохранила выход — правки ({}) применены поверх сохранения! Нажми «Назад» в Главное меню и заходи в мир.",
+                        applied
+                    ));
+                }
+            }
+        });
+
         let app_clone = Arc::clone(self);
         std::thread::spawn(move || {
             let mut last_seen_worlds: HashMap<String, (i64, u64)> = HashMap::new();
@@ -1003,11 +1082,20 @@ async fn api_misc_plr_slots(State(app): State<Arc<AppServerState>>) -> Response 
     let backup_dir = app.backups_dir().join("plr_misc_auto");
     let last_backup = get_last_plr_backup_info(&backup_dir);
     let running = is_terraria_running();
+    let now = now_sec();
+    let pending_list: Vec<Value> = {
+        let mut q = app.pending_plr_edits.lock().unwrap();
+        q.retain(|e| now - e.created_at <= 300);
+        q.iter()
+            .map(|e| json!({"label": e.label, "createdAt": e.created_at}))
+            .collect()
+    };
     let Some(pp) = st["linkedPlayerPath"].as_str() else {
         return Json(json!({
             "linked": false,
             "terrariaRunning": running,
             "lastBackup": last_backup,
+            "pendingEdits": pending_list,
         }))
         .into_response();
     };
@@ -1016,6 +1104,7 @@ async fn api_misc_plr_slots(State(app): State<Arc<AppServerState>>) -> Response 
             "linked": true,
             "terrariaRunning": running,
             "lastBackup": last_backup,
+            "pendingEdits": pending_list,
             "player": {
                 "name": parsed["name"],
                 "path": parsed["path"],
@@ -1042,13 +1131,33 @@ async fn api_misc_plr_edit(
         return json_err(StatusCode::BAD_REQUEST, "Сначала привяжите файл персонажа (.plr)");
     };
     let backup_dir = app.backups_dir().join("plr_misc_auto");
+    let running = is_terraria_running();
     match edit_player_file(Path::new(pp), &backup_dir, &payload) {
         Ok((parsed, message)) => {
             let new_state = app.state_store.apply_player_sync(&parsed);
             *app.owned_cache.lock().unwrap() = None;
+
+            let mut queued_count = 0usize;
+            if running {
+                let mut q = app.pending_plr_edits.lock().unwrap();
+                q.retain(|e| e.path == pp && now_sec() - e.created_at <= 300);
+                q.push(PendingPlrEdit {
+                    path: pp.to_string(),
+                    payload: payload.clone(),
+                    label: message.clone(),
+                    created_at: now_sec(),
+                });
+                queued_count = q.len();
+                if let Some(h) = hash_file_bytes(Path::new(pp)) {
+                    *app.pending_plr_hash.lock().unwrap() = Some((pp.to_string(), h));
+                }
+            }
+
             Json(json!({
                 "ok": true,
                 "message": message,
+                "terrariaRunning": running,
+                "queuedForSaveExit": queued_count,
                 "state": new_state,
                 "slots": parsed["inventorySlots"],
                 "lastBackup": get_last_plr_backup_info(&backup_dir),
@@ -1059,7 +1168,15 @@ async fn api_misc_plr_edit(
     }
 }
 
+async fn api_misc_plr_clear_queue(State(app): State<Arc<AppServerState>>) -> Response {
+    app.pending_plr_edits.lock().unwrap().clear();
+    *app.pending_plr_hash.lock().unwrap() = None;
+    Json(json!({"ok": true})).into_response()
+}
+
 async fn api_misc_plr_restore(State(app): State<Arc<AppServerState>>) -> Response {
+    app.pending_plr_edits.lock().unwrap().clear();
+    *app.pending_plr_hash.lock().unwrap() = None;
     let backup_dir = app.backups_dir().join("plr_misc_auto");
     match restore_last_plr_backup(&backup_dir) {
         Ok((parsed, message)) => {
@@ -1239,6 +1356,7 @@ pub async fn start_http_server(data_dir: PathBuf, preferred_port: u16) -> Result
         .route("/api/coop/import", post(api_coop_import))
         .route("/api/misc/plr-slots", get(api_misc_plr_slots))
         .route("/api/misc/plr-edit", post(api_misc_plr_edit))
+        .route("/api/misc/plr-clear-queue", post(api_misc_plr_clear_queue))
         .route("/api/misc/plr-restore", post(api_misc_plr_restore))
         .route("/api/misc/items", get(api_misc_items))
         .route("/api/wiki/suggest", get(api_wiki_suggest))
