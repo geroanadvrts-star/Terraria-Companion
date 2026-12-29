@@ -14,7 +14,7 @@ use std::fs;
 use std::hash::{Hash, Hasher};
 use std::net::{SocketAddr, UdpSocket};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::net::TcpListener;
 
@@ -64,13 +64,23 @@ struct PendingPlrEdit {
     payload: Value,
     label: String,
     created_at: i64,
+    reapplied_count: u32,
 }
 
 fn hash_file_bytes(path: &Path) -> Option<u64> {
-    let bytes = fs::read(path).ok()?;
-    let mut h = DefaultHasher::new();
-    bytes.hash(&mut h);
-    Some(h.finish())
+    for i in 0..3 {
+        if let Ok(bytes) = fs::read(path) {
+            if !bytes.is_empty() {
+                let mut h = DefaultHasher::new();
+                bytes.hash(&mut h);
+                return Some(h.finish());
+            }
+        }
+        if i < 2 {
+            std::thread::sleep(Duration::from_millis(45));
+        }
+    }
+    None
 }
 
 pub struct AppServerState {
@@ -83,6 +93,7 @@ pub struct AppServerState {
     owned_cache: Mutex<Option<(String, Value)>>,
     pending_plr_edits: Mutex<Vec<PendingPlrEdit>>,
     pending_plr_hash: Mutex<Option<(String, u64)>>,
+    pending_plr_wake: (Mutex<bool>, Condvar),
     world_scan_cache: Mutex<Option<(String, Value, Vec<u8>)>>,
     update_check_cache: Mutex<Option<(Instant, Value)>>,
 }
@@ -131,6 +142,7 @@ impl AppServerState {
             owned_cache: Mutex::new(None),
             pending_plr_edits: Mutex::new(Vec::new()),
             pending_plr_hash: Mutex::new(None),
+            pending_plr_wake: (Mutex::new(false), Condvar::new()),
             world_scan_cache: Mutex::new(None),
             update_check_cache: Mutex::new(None),
         })
@@ -452,7 +464,7 @@ impl AppServerState {
     }
 
     pub fn spawn_background_watcher(self: &Arc<Self>) {
-        // Adaptive watcher for pending Misc .plr edits: 2s idle when empty, 500ms fast when edits are queued!
+        // Zero-CPU idle watcher (Condvar) + 100ms instant-response active watcher when edits are queued!
         let app_reapply = Arc::clone(self);
         std::thread::spawn(move || {
             loop {
@@ -468,10 +480,15 @@ impl AppServerState {
                     }
                 };
                 let Some((plr_path, expected_hash)) = maybe_target else {
-                    std::thread::sleep(Duration::from_millis(2000));
+                    let (ref lock, ref cvar) = app_reapply.pending_plr_wake;
+                    let mut woken = lock.lock().unwrap();
+                    while !*woken {
+                        woken = cvar.wait(woken).unwrap();
+                    }
+                    *woken = false;
                     continue;
                 };
-                std::thread::sleep(Duration::from_millis(500));
+                std::thread::sleep(Duration::from_millis(100));
                 let pp = Path::new(&plr_path);
                 let Some(cur_hash) = hash_file_bytes(pp) else {
                     continue;
@@ -479,8 +496,9 @@ impl AppServerState {
                 if cur_hash == expected_hash {
                     continue;
                 }
-                // Terraria just overwrote .plr (Save & Exit / autosave)! Wait 450ms for file handle & .bak copy to settle.
-                std::thread::sleep(Duration::from_millis(450));
+                // Terraria just overwrote .plr (Save & Exit / autosave)!
+                // Short settle pause (150ms) — edit_player_file has built-in retry through OneDrive/Terraria locks.
+                std::thread::sleep(Duration::from_millis(150));
                 let edits: Vec<PendingPlrEdit> = {
                     let q = app_reapply.pending_plr_edits.lock().unwrap();
                     q.clone()
@@ -489,35 +507,58 @@ impl AppServerState {
                     continue;
                 }
                 let backup_dir = app_reapply.backups_dir().join("plr_misc_auto");
-                let cur_parsed = parse_player_file(pp).ok();
+                let Ok(cur_parsed) = parse_player_file(pp) else {
+                    // File is still mid-write / locked; leave expected_hash untouched so next 100ms tick retries!
+                    continue;
+                };
+
                 let mut still_needed: Vec<PendingPlrEdit> = Vec::new();
                 let mut applied = 0usize;
+                let mut transient_fail = false;
                 let mut last_parsed: Option<Value> = None;
 
-                for ed in edits {
-                    let already_in_game = cur_parsed
-                        .as_ref()
-                        .map(|p| is_plr_edit_already_present(p, &ed.payload))
-                        .unwrap_or(false);
-                    if already_in_game {
+                for mut ed in edits {
+                    let check_doc = last_parsed.as_ref().unwrap_or(&cur_parsed);
+                    if is_plr_edit_already_present(check_doc, &ed.payload) {
                         // Player already loaded & saved with this edit in-game — safely retire it!
                         continue;
                     }
-                    if let Ok((parsed, _)) = edit_player_file(Path::new(&ed.path), &backup_dir, &ed.payload) {
-                        applied += 1;
-                        last_parsed = Some(parsed);
-                        // Keep guarding against subsequent autosaves until player actually loads it or 5 min pass
-                        still_needed.push(ed);
+                    match edit_player_file(Path::new(&ed.path), &backup_dir, &ed.payload) {
+                        Ok((parsed, _, norm_payload)) => {
+                            applied += 1;
+                            ed.payload = norm_payload;
+                            ed.reapplied_count = ed.reapplied_count.saturating_add(1);
+                            last_parsed = Some(parsed);
+                            still_needed.push(ed);
+                        }
+                        Err(_) => {
+                            // Never silently drop an edit on a transient OneDrive/Terraria sharing violation!
+                            transient_fail = true;
+                            still_needed.push(ed);
+                        }
                     }
                 }
 
                 {
                     let mut q = app_reapply.pending_plr_edits.lock().unwrap();
+                    // Preserve any brand-new edits the user clicked while we were applying
+                    let existing_len = q.len();
+                    let extra: Vec<PendingPlrEdit> = if existing_len > 0 {
+                        q.iter()
+                            .filter(|e| e.created_at > now)
+                            .cloned()
+                            .collect()
+                    } else {
+                        Vec::new()
+                    };
+                    still_needed.extend(extra);
                     *q = still_needed;
                     if q.is_empty() {
                         *app_reapply.pending_plr_hash.lock().unwrap() = None;
-                    } else if let Some(nh) = hash_file_bytes(pp) {
-                        *app_reapply.pending_plr_hash.lock().unwrap() = Some((plr_path.clone(), nh));
+                    } else if !transient_fail {
+                        if let Some(nh) = hash_file_bytes(pp) {
+                            *app_reapply.pending_plr_hash.lock().unwrap() = Some((plr_path.clone(), nh));
+                        }
                     }
                 }
 
@@ -525,7 +566,7 @@ impl AppServerState {
                     app_reapply.state_store.apply_player_sync(&parsed);
                     *app_reapply.owned_cache.lock().unwrap() = None;
                     app_reapply.state_store.push_sync_notice(&format!(
-                        "✓ Terraria сохранила файл — правки ({}) применены поверх! Выйди по кнопке «Назад» в Главное меню и заходи в мир.",
+                        "✓ Дюп/правки ({}) мгновенно применены поверх сохранения Terraria! Нажми «Назад» в Главное меню и заходи в мир.",
                         applied
                     ));
                 }
@@ -1345,7 +1386,7 @@ async fn api_misc_plr_slots(State(app): State<Arc<AppServerState>>) -> Response 
         let mut q = app.pending_plr_edits.lock().unwrap();
         q.retain(|e| now - e.created_at <= 300);
         q.iter()
-            .map(|e| json!({"label": e.label, "createdAt": e.created_at}))
+            .map(|e| json!({"label": e.label, "createdAt": e.created_at, "reappliedCount": e.reapplied_count}))
             .collect()
     };
     let Some(pp) = st["linkedPlayerPath"].as_str() else {
@@ -1391,24 +1432,46 @@ async fn api_misc_plr_edit(
     let backup_dir = app.backups_dir().join("plr_misc_auto");
     let running = is_terraria_running();
     match edit_player_file(Path::new(pp), &backup_dir, &payload) {
-        Ok((parsed, message)) => {
+        Ok((parsed, message, replay_payload)) => {
             let new_state = app.state_store.apply_player_sync(&parsed);
             *app.owned_cache.lock().unwrap() = None;
 
             let mut queued_count = 0usize;
             if running {
                 let mut q = app.pending_plr_edits.lock().unwrap();
-                q.retain(|e| e.path == pp && now_sec() - e.created_at <= 300);
+                let now = now_sec();
+                q.retain(|e| e.path == pp && now - e.created_at <= 300);
+
+                // Coalesce repeated stack edits on the same slot (e.g. clicking x2 multiple times)
+                let new_act = replay_payload["action"].as_str().unwrap_or("");
+                let new_mode = replay_payload["mode"].as_str().unwrap_or("");
+                let new_slot = replay_payload["slot"].as_u64();
+                if new_act == "dup" && matches!(new_mode, "set" | "max" | "double") {
+                    q.retain(|e| {
+                        !(e.payload["action"].as_str() == Some("dup")
+                            && matches!(e.payload["mode"].as_str().unwrap_or(""), "set" | "max" | "double")
+                            && e.payload["slot"].as_u64() == new_slot)
+                    });
+                } else if new_act == "platinum" {
+                    q.retain(|e| e.payload["action"].as_str() != Some("platinum"));
+                }
+
                 q.push(PendingPlrEdit {
                     path: pp.to_string(),
-                    payload: payload.clone(),
+                    payload: replay_payload,
                     label: message.clone(),
-                    created_at: now_sec(),
+                    created_at: now,
+                    reapplied_count: 0,
                 });
                 queued_count = q.len();
                 if let Some(h) = hash_file_bytes(Path::new(pp)) {
                     *app.pending_plr_hash.lock().unwrap() = Some((pp.to_string(), h));
                 }
+                // Wake up watcher thread in 0ms!
+                let (ref lock, ref cvar) = app.pending_plr_wake;
+                let mut woken = lock.lock().unwrap();
+                *woken = true;
+                cvar.notify_all();
             }
 
             Json(json!({
@@ -1515,7 +1578,7 @@ async fn api_misc_items(Query(params): Query<HashMap<String, String>>) -> Respon
     Json(json!({ "items": out })).into_response()
 }
 
-const APP_VERSION: &str = "2.6.4";
+const APP_VERSION: &str = "2.6.5";
 
 fn parse_semver_tuple(raw: &str) -> (u32, u32, u32) {
     let cleaned = raw

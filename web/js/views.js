@@ -3156,16 +3156,28 @@ window.ViewsModule = (() => {
 
     const kindLabels = { hotbar: "Хотбар", bag: "Рюкзак", coins: "Монеты", ammo: "Патроны" };
 
+    const anyReapplied = pendingEdits.some(e => (e.reappliedCount || 0) > 0);
     const safetyBanner = `
       <div class="misc-warn-banner ${pendingEdits.length ? "is-armed" : (d.terrariaRunning ? "is-running" : "is-ready")}">
         <div class="misc-warn-main">
           <strong style="color:${pendingEdits.length ? "#86efac" : (d.terrariaRunning ? "#fde68a" : "#86efac")};">
             ${pendingEdits.length
-              ? `⏳ Авто-применение активно (в очереди: ${pendingEdits.length}) — жду твоего выхода из мира!`
+              ? (anyReapplied
+                  ? `✅ Применено поверх сохранения Terraria (${pendingEdits.length}) — выходи в Главное меню и заходи в мир!`
+                  : `⏳ Авто-применение готово (в очереди: ${pendingEdits.length}) — жми «Сохранить и выйти» в Terraria!`)
               : (d.terrariaRunning
-                ? "⚡ Terraria запущена — работает умный авто-перенакат при выходе из мира"
+                ? "⚡ Terraria запущена — работает мгновенный авто-перенакат поверх сейва (защита от OneDrive)"
                 : "✓ Terraria закрыта — изменения записываются в .plr мгновенно!")}
           </strong>
+          ${pendingEdits.length ? `
+            <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:5px;">
+              ${pendingEdits.slice(0, 4).map(e => `
+                <span class="tag ${(e.reappliedCount || 0) > 0 ? "tag-accent" : "tag-gold"}" style="font-size:11px;padding:1px 7px;">
+                  ${(e.reappliedCount || 0) > 0 ? "✅ " : "⏳ "}${esc(e.label)}
+                </span>
+              `).join("")}
+            </div>
+          ` : ""}
           ${d.terrariaRunning ? `
             <div class="misc-steps-hint">
               <span><strong>1.</strong> Выйди из мира (<em>Сохранить и выйти</em>) — Компаньон сам переприменит дюп поверх сохранения Terraria.</span>
@@ -3228,9 +3240,9 @@ window.ViewsModule = (() => {
                     </div>
                   </div>
                   <div class="misc-slot-actions">
-                    <button type="button" class="btn btn-sm btn-primary" data-dup-slot="${s.slot}" data-dup-mode="double" title="Удвоить количество в этом слоте">×2</button>
+                    <button type="button" class="btn btn-sm ${s.prefix > 0 ? "" : "btn-primary"}" data-dup-slot="${s.slot}" data-dup-mode="double" title="${s.prefix > 0 ? "Оружие/акс. не стакается — автоматически клонирует в свободный слот" : "Удвоить количество в этом слоте"}">×2</button>
                     <button type="button" class="btn btn-sm" data-dup-slot="${s.slot}" data-dup-mode="max" title="Сделать полный стак 9999">9999</button>
-                    <button type="button" class="btn btn-sm" data-dup-slot="${s.slot}" data-dup-mode="clone" title="Скопировать предмет (с префиксом!) в свободный слот">Клон</button>
+                    <button type="button" class="btn btn-sm ${s.prefix > 0 ? "btn-primary" : ""}" data-dup-slot="${s.slot}" data-dup-mode="clone" title="Скопировать предмет (с префиксом!) в свободный слот">Клон</button>
                     <button type="button" class="btn btn-sm misc-clear-btn" data-clear-slot="${s.slot}" title="Удалить предмет из этого слота">×</button>
                   </div>
                 </div>

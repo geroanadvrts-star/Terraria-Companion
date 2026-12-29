@@ -224,14 +224,53 @@ pub fn discover_player_files() -> Vec<Value> {
     results
 }
 
+fn read_file_retry(path: &Path, attempts: usize, delay_ms: u64) -> Result<Vec<u8>, String> {
+    let mut last_err = String::new();
+    for i in 0..attempts.max(1) {
+        match fs::read(path) {
+            Ok(bytes) if !bytes.is_empty() => return Ok(bytes),
+            Ok(_) => last_err = "Файл .plr временно пуст (идёт запись)".to_string(),
+            Err(e) => last_err = e.to_string(),
+        }
+        if i + 1 < attempts {
+            std::thread::sleep(std::time::Duration::from_millis(delay_ms));
+        }
+    }
+    Err(format!("Ошибка чтения .plr: {}", last_err))
+}
+
+fn write_file_retry(path: &Path, bytes: &[u8], attempts: usize, delay_ms: u64) -> Result<(), String> {
+    let mut last_err = String::new();
+    for i in 0..attempts.max(1) {
+        match fs::write(path, bytes) {
+            Ok(()) => return Ok(()),
+            Err(e) => last_err = e.to_string(),
+        }
+        if i + 1 < attempts {
+            std::thread::sleep(std::time::Duration::from_millis(delay_ms));
+        }
+    }
+    Err(format!("Ошибка записи .plr: {}", last_err))
+}
+
 pub fn parse_player_file(path: &Path) -> Result<Value, String> {
     if !path.is_file() {
         return Err(format!("Файл персонажа не найден: {}", path.display()));
     }
-    let raw = fs::read(path).map_err(|e| format!("Ошибка чтения .plr: {}", e))?;
-    let dec = decrypt_plr(&raw)?;
-    let (val, _) = parse_player_bytes(&dec, path)?;
-    Ok(val)
+    let mut last_err = String::new();
+    for attempt in 0..4 {
+        let raw = read_file_retry(path, 4, 70)?;
+        match decrypt_plr(&raw).and_then(|dec| parse_player_bytes(&dec, path)) {
+            Ok((val, _)) => return Ok(val),
+            Err(e) => {
+                last_err = e;
+                if attempt + 1 < 4 {
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                }
+            }
+        }
+    }
+    Err(last_err)
 }
 
 fn parse_player_bytes(dec: &[u8], path: &Path) -> Result<(Value, PlrEditLayout), String> {
@@ -618,76 +657,220 @@ fn save_auto_plr_backup(src_path: &Path, raw_bytes: &[u8], backup_dir: &Path) ->
     Ok(bpath)
 }
 
-pub fn edit_player_file(path: &Path, backup_dir: &Path, req: &Value) -> Result<(Value, String), String> {
+pub fn edit_player_file(path: &Path, backup_dir: &Path, req: &Value) -> Result<(Value, String, Value), String> {
     if !path.is_file() {
         return Err(format!("Файл персонажа не найден: {}", path.display()));
     }
-    let raw = fs::read(path).map_err(|e| format!("Ошибка чтения .plr: {}", e))?;
-    let mut dec = decrypt_plr(&raw)?;
-    let (_, layout) = parse_player_bytes(&dec, path)?;
+    // Retry read + decrypt in case Terraria / OneDrive is mid-write right now
+    let (raw, mut dec, layout) = {
+        let mut ok_res = None;
+        let mut last_err = String::new();
+        for attempt in 0..6 {
+            match read_file_retry(path, 3, 70)
+                .and_then(|r| decrypt_plr(&r).map(|d| (r, d)))
+                .and_then(|(r, d)| parse_player_bytes(&d, path).map(|(_, l)| (r, d, l)))
+            {
+                Ok(triple) => {
+                    ok_res = Some(triple);
+                    break;
+                }
+                Err(e) => {
+                    last_err = e;
+                    if attempt + 1 < 6 {
+                        std::thread::sleep(std::time::Duration::from_millis(110));
+                    }
+                }
+            }
+        }
+        ok_res.ok_or(last_err)?
+    };
     if layout.inv_slots.len() < 58 {
         return Err("Слишком старый формат .plr для редактирования инвентаря".to_string());
     }
 
     let action = req["action"].as_str().unwrap_or("");
     let message: String;
+    let mut replay_payload = req.clone();
 
     match action {
         "dup" => {
             let slot_idx = req["slot"].as_u64().ok_or("Не указан слот инвентаря")? as usize;
-            let slot = layout.inv_slots.get(slot_idx).ok_or("Некорректный индекс слота")?;
-            if slot.id <= 0 || slot.stack <= 0 {
-                return Err("Выбранный слот пуст".to_string());
-            }
-            let item_name = SEARCH_ENGINE.get_item_name_ru(slot.id);
-            let is_low_coin = (71..=73).contains(&slot.id);
-            let mode = req["mode"].as_str().unwrap_or("double");
-            match mode {
-                "double" => {
-                    let next_stack = (slot.stack.saturating_mul(2)).clamp(1, 9999);
-                    if is_low_coin && next_stack >= 100 {
-                        write_slot(&mut dec, slot, 74, 999, 0)?;
-                        message = format!("«{}» имеет лимит 99 — заменено на 999 Платиновых монет!", item_name);
-                    } else {
-                        let cap = if slot.id == 74 { 999 } else { 9999 };
-                        let final_st = next_stack.min(cap);
-                        write_slot(&mut dec, slot, slot.id, final_st, slot.prefix)?;
-                        message = format!("«{}»: количество увеличено до x{}", item_name, final_st);
+            let req_mode = req["mode"].as_str().unwrap_or("double");
+            let expected_iid = req["expectedItemId"].as_i64().map(|v| v as i32);
+
+            // Handle direct clone replay even if the original slot was moved in-game
+            if req_mode == "clone" && req["cloneItemId"].as_i64().unwrap_or(0) > 0 {
+                let cid = req["cloneItemId"].as_i64().unwrap_or(0) as i32;
+                let cstack = req["cloneStack"].as_i64().unwrap_or(1).clamp(1, 9999) as i32;
+                let cpref = req["clonePrefix"].as_u64().unwrap_or(0).min(255) as u8;
+                let empty = layout.inv_slots[0..50]
+                    .iter()
+                    .find(|s| s.id <= 0 || s.stack <= 0)
+                    .ok_or("В инвентаре нет свободного слота для клонирования (освободите хотя бы 1 ячейку)")?;
+                write_slot(&mut dec, empty, cid, cstack, cpref)?;
+                let item_name = SEARCH_ENGINE.get_item_name_ru(cid);
+                let copies_after = layout.inv_slots[0..58]
+                    .iter()
+                    .filter(|s| s.id == cid && s.stack > 0 && (cpref == 0 || s.prefix == cpref))
+                    .count()
+                    + 1;
+                replay_payload = json!({
+                    "action": "dup",
+                    "slot": slot_idx,
+                    "mode": "clone",
+                    "cloneItemId": cid,
+                    "cloneStack": cstack,
+                    "clonePrefix": cpref,
+                    "expectedItemId": cid,
+                    "expectedCopies": req["expectedCopies"].as_u64().unwrap_or(copies_after as u64),
+                });
+                message = format!("«{}» клонирован в слот #{}", item_name, empty.index + 1);
+            } else {
+                // Find the target slot — if item moved in-game before Save & Exit, follow expectedItemId!
+                let mut slot = layout.inv_slots.get(slot_idx).ok_or("Некорректный индекс слота")?;
+                if let Some(eid) = expected_iid {
+                    if slot.id != eid || slot.stack <= 0 {
+                        if let Some(moved) = layout.inv_slots[0..58]
+                            .iter()
+                            .find(|s| s.id == eid && s.stack > 0)
+                        {
+                            slot = moved;
+                        }
                     }
                 }
-                "max" => {
-                    if is_low_coin {
-                        write_slot(&mut dec, slot, 74, 999, 0)?;
-                        message = format!("«{}» имеет лимит 99 — выдано 999 Платиновых монет в этот слот!", item_name);
-                    } else if slot.id == 74 {
-                        write_slot(&mut dec, slot, 74, 999, 0)?;
-                        message = "Платиновые монеты: выставлен безопасный максимум x999".to_string();
-                    } else {
-                        write_slot(&mut dec, slot, slot.id, 9999, slot.prefix)?;
-                        message = format!("«{}»: выставлен полный стак x9999", item_name);
+                if slot.id <= 0 || slot.stack <= 0 {
+                    return Err("Выбранный слот пуст".to_string());
+                }
+                let item_name = SEARCH_ENGINE.get_item_name_ru(slot.id);
+                let is_low_coin = (71..=73).contains(&slot.id);
+                // Items with a prefix (weapons/accessories) are ALWAYS maxStack=1 in Terraria:
+                // doubling their stack would get clamped back to 1 by Terraria on load, so auto-clone!
+                let effective_mode = if req_mode == "double" && slot.prefix > 0 {
+                    "auto_clone"
+                } else {
+                    req_mode
+                };
+
+                match effective_mode {
+                    "double" => {
+                        let next_stack = (slot.stack.saturating_mul(2)).clamp(1, 9999);
+                        if is_low_coin && next_stack >= 100 {
+                            write_slot(&mut dec, slot, 74, 999, 0)?;
+                            replay_payload = json!({
+                                "action": "dup",
+                                "slot": slot.index,
+                                "mode": "max",
+                                "expectedItemId": 74,
+                                "expectedStack": 999,
+                                "promoteCoin": true,
+                            });
+                            message = format!("«{}» имеет лимит 99 — заменено на 999 Платиновых монет!", item_name);
+                        } else {
+                            let cap = if slot.id == 74 { 999 } else { 9999 };
+                            let final_st = next_stack.min(cap);
+                            write_slot(&mut dec, slot, slot.id, final_st, slot.prefix)?;
+                            replay_payload = json!({
+                                "action": "dup",
+                                "slot": slot.index,
+                                "mode": "set",
+                                "stack": final_st,
+                                "expectedItemId": slot.id,
+                                "expectedStack": final_st,
+                            });
+                            message = format!("«{}»: количество увеличено до x{}", item_name, final_st);
+                        }
                     }
+                    "max" => {
+                        if is_low_coin || req["promoteCoin"].as_bool().unwrap_or(false) {
+                            write_slot(&mut dec, slot, 74, 999, 0)?;
+                            replay_payload = json!({
+                                "action": "dup",
+                                "slot": slot.index,
+                                "mode": "max",
+                                "expectedItemId": 74,
+                                "expectedStack": 999,
+                                "promoteCoin": true,
+                            });
+                            message = format!("«{}» имеет лимит 99 — выдано 999 Платиновых монет в этот слот!", item_name);
+                        } else if slot.id == 74 {
+                            write_slot(&mut dec, slot, 74, 999, 0)?;
+                            replay_payload = json!({
+                                "action": "dup",
+                                "slot": slot.index,
+                                "mode": "set",
+                                "stack": 999,
+                                "expectedItemId": 74,
+                                "expectedStack": 999,
+                            });
+                            message = "Платиновые монеты: выставлен безопасный максимум x999".to_string();
+                        } else {
+                            write_slot(&mut dec, slot, slot.id, 9999, slot.prefix)?;
+                            replay_payload = json!({
+                                "action": "dup",
+                                "slot": slot.index,
+                                "mode": "set",
+                                "stack": 9999,
+                                "expectedItemId": slot.id,
+                                "expectedStack": 9999,
+                            });
+                            message = format!("«{}»: выставлен полный стак x9999", item_name);
+                        }
+                    }
+                    "set" => {
+                        let cap = if is_low_coin { 99 } else if slot.id == 74 { 999 } else { 9999 };
+                        let target = req["stack"].as_i64().unwrap_or(slot.stack as i64).clamp(1, cap) as i32;
+                        write_slot(&mut dec, slot, slot.id, target, slot.prefix)?;
+                        replay_payload = json!({
+                            "action": "dup",
+                            "slot": slot.index,
+                            "mode": "set",
+                            "stack": target,
+                            "expectedItemId": slot.id,
+                            "expectedStack": target,
+                        });
+                        message = format!("«{}»: выставлено x{}", item_name, target);
+                    }
+                    "clone" | "auto_clone" => {
+                        let empty = layout.inv_slots[0..50]
+                            .iter()
+                            .find(|s| s.id <= 0 || s.stack <= 0)
+                            .ok_or("В инвентаре нет свободного слота для клонирования (освободите хотя бы 1 ячейку)")?;
+                        write_slot(&mut dec, empty, slot.id, slot.stack, slot.prefix)?;
+                        let copies_after = layout.inv_slots[0..58]
+                            .iter()
+                            .filter(|s| s.id == slot.id && s.stack > 0 && (slot.prefix == 0 || s.prefix == slot.prefix))
+                            .count()
+                            + 1;
+                        replay_payload = json!({
+                            "action": "dup",
+                            "slot": slot.index,
+                            "mode": "clone",
+                            "cloneItemId": slot.id,
+                            "cloneStack": slot.stack,
+                            "clonePrefix": slot.prefix,
+                            "expectedItemId": slot.id,
+                            "expectedCopies": copies_after,
+                        });
+                        message = if effective_mode == "auto_clone" {
+                            format!("«{}» не стакается — автоматически клонирован в слот #{}", item_name, empty.index + 1)
+                        } else {
+                            format!("«{}» клонирован в слот #{}", item_name, empty.index + 1)
+                        };
+                    }
+                    _ => return Err("Неизвестный режим дюпа".to_string()),
                 }
-                "set" => {
-                    let cap = if is_low_coin { 99 } else if slot.id == 74 { 999 } else { 9999 };
-                    let target = req["stack"].as_i64().unwrap_or(slot.stack as i64).clamp(1, cap) as i32;
-                    write_slot(&mut dec, slot, slot.id, target, slot.prefix)?;
-                    message = format!("«{}»: выставлено x{}", item_name, target);
-                }
-                "clone" => {
-                    let empty = layout.inv_slots[0..50]
-                        .iter()
-                        .find(|s| s.id <= 0 || s.stack <= 0)
-                        .ok_or("В инвентаре нет свободного слота для клонирования (освободите хотя бы 1 ячейку)")?;
-                    write_slot(&mut dec, empty, slot.id, slot.stack, slot.prefix)?;
-                    message = format!("«{}» клонирован в слот #{}", item_name, empty.index + 1);
-                }
-                _ => return Err("Неизвестный режим дюпа".to_string()),
             }
         }
         "clear_slot" => {
             let slot_idx = req["slot"].as_u64().ok_or("Не указан слот")? as usize;
             let slot = layout.inv_slots.get(slot_idx).ok_or("Некорректный индекс слота")?;
+            let cleared_id = slot.id;
             write_slot(&mut dec, slot, 0, 0, 0)?;
+            replay_payload = json!({
+                "action": "clear_slot",
+                "slot": slot_idx,
+                "expectedClearedItemId": cleared_id,
+            });
             message = format!("Слот #{} очищен", slot_idx + 1);
         }
         "give" => {
@@ -715,6 +898,18 @@ pub fn edit_player_file(path: &Path, backup_dir: &Path, req: &Value) -> Result<(
             }
             .ok_or("В инвентаре нет свободного слота — освободите 1 ячейку и попробуйте снова")?;
             write_slot(&mut dec, target_slot, item_id, stack, prefix)?;
+            let copies_after = layout.inv_slots[0..58]
+                .iter()
+                .filter(|s| s.id == item_id && s.stack > 0 && (prefix == 0 || s.prefix == prefix))
+                .count()
+                + 1;
+            replay_payload = json!({
+                "action": "give",
+                "itemId": item_id,
+                "stack": stack,
+                "prefix": prefix,
+                "expectedCopies": req["expectedCopies"].as_u64().unwrap_or(copies_after as u64),
+            });
             let item_name = SEARCH_ENGINE.get_item_name_ru(item_id);
             let pref_lbl = prefix_name_ru(prefix);
             message = if pref_lbl.is_empty() {
@@ -725,8 +920,15 @@ pub fn edit_player_file(path: &Path, backup_dir: &Path, req: &Value) -> Result<(
         }
         "platinum" => {
             let add_amount = req["amount"].as_i64().unwrap_or(999).clamp(1, 9999) as i32;
+            let plat_before: i64 = layout.inv_slots[0..54]
+                .iter()
+                .filter(|s| s.id == 74 && s.stack > 0)
+                .map(|s| s.stack as i64)
+                .sum();
+            let added_real: i64;
             if let Some(existing) = layout.inv_slots[0..54].iter().find(|s| s.id == 74 && s.stack > 0 && s.stack < 9999) {
                 let next = (existing.stack.saturating_add(add_amount)).min(9999);
+                added_real = (next - existing.stack) as i64;
                 write_slot(&mut dec, existing, 74, next, 0)?;
                 message = format!("Платиновые монеты пополнены до x{}", next);
             } else {
@@ -735,9 +937,15 @@ pub fn edit_player_file(path: &Path, backup_dir: &Path, req: &Value) -> Result<(
                     .find(|s| s.id <= 0 || s.stack <= 0)
                     .or_else(|| layout.inv_slots[0..50].iter().find(|s| s.id <= 0 || s.stack <= 0))
                     .ok_or("Нет свободного слота под Платиновые монеты")?;
+                added_real = add_amount as i64;
                 write_slot(&mut dec, target_slot, 74, add_amount, 0)?;
                 message = format!("Выдано {} Платиновых монет (слот #{})", add_amount, target_slot.index + 1);
             }
+            replay_payload = json!({
+                "action": "platinum",
+                "amount": add_amount,
+                "expectedTotalPlatinum": req["expectedTotalPlatinum"].as_i64().unwrap_or(plat_before + added_real),
+            });
         }
         "max_stats" => {
             let off = layout.stat_life_off;
@@ -777,12 +985,20 @@ pub fn edit_player_file(path: &Path, backup_dir: &Path, req: &Value) -> Result<(
     // Save automatic backup of original raw bytes first
     save_auto_plr_backup(path, &raw, backup_dir)?;
 
-    // Write verified encrypted bytes to .plr
-    fs::write(path, &enc).map_err(|e| format!("Ошибка записи .plr: {}", e))?;
+    // Write verified encrypted bytes to .plr with retry (defeats Windows/OneDrive/Terraria locks)
+    write_file_retry(path, &enc, 8, 85)?;
+
+    // Also keep .plr.bak synchronized if present so Terraria never falls back to a stale backup
+    let mut bak_os = path.as_os_str().to_os_string();
+    bak_os.push(".bak");
+    let bak_path = PathBuf::from(bak_os);
+    if bak_path.is_file() {
+        let _ = write_file_retry(&bak_path, &enc, 4, 60);
+    }
 
     // Re-parse from disk to get exact new mtime
     let fresh = parse_player_file(path).unwrap_or(parsed_after);
-    Ok((fresh, message))
+    Ok((fresh, message, replay_payload))
 }
 
 pub fn is_plr_edit_already_present(parsed: &Value, req: &Value) -> bool {
@@ -790,14 +1006,18 @@ pub fn is_plr_edit_already_present(parsed: &Value, req: &Value) -> bool {
     let slots = parsed["inventorySlots"].as_array();
     match action {
         "platinum" => {
-            let amt = req["amount"].as_i64().unwrap_or(999).clamp(1, 999);
-            slots
+            let expected_tot = req["expectedTotalPlatinum"]
+                .as_i64()
+                .unwrap_or_else(|| req["amount"].as_i64().unwrap_or(999).clamp(1, 999));
+            let cur_tot: i64 = slots
                 .map(|arr| {
-                    arr.iter().any(|s| {
-                        s["id"].as_i64() == Some(74) && s["stack"].as_i64().unwrap_or(0) >= amt
-                    })
+                    arr.iter()
+                        .filter(|s| s["id"].as_i64() == Some(74))
+                        .map(|s| s["stack"].as_i64().unwrap_or(0))
+                        .sum()
                 })
-                .unwrap_or(false)
+                .unwrap_or(0);
+            cur_tot >= expected_tot
         }
         "max_stats" => {
             parsed["statLifeMax"].as_i64().unwrap_or(0) >= 500
@@ -823,28 +1043,81 @@ pub fn is_plr_edit_already_present(parsed: &Value, req: &Value) -> bool {
         "give" => {
             let iid = req["itemId"].as_i64().unwrap_or(0);
             let pref = req["prefix"].as_i64().unwrap_or(0);
-            slots
+            let expected_copies = req["expectedCopies"].as_u64().unwrap_or(1) as usize;
+            let cur_copies = slots
                 .map(|arr| {
-                    arr.iter().any(|s| {
-                        s["id"].as_i64() == Some(iid)
-                            && (pref == 0 || s["prefix"].as_i64() == Some(pref))
-                            && s["stack"].as_i64().unwrap_or(0) > 0
-                    })
+                    arr.iter()
+                        .filter(|s| {
+                            s["id"].as_i64() == Some(iid)
+                                && (pref == 0 || s["prefix"].as_i64() == Some(pref))
+                                && s["stack"].as_i64().unwrap_or(0) > 0
+                        })
+                        .count()
                 })
-                .unwrap_or(false)
+                .unwrap_or(0);
+            cur_copies >= expected_copies
+        }
+        "clear_slot" => {
+            let slot_idx = req["slot"].as_u64().unwrap_or(999) as usize;
+            let cleared_id = req["expectedClearedItemId"].as_i64().unwrap_or(0);
+            if let Some(s) = slots.and_then(|arr| arr.get(slot_idx)) {
+                let id = s["id"].as_i64().unwrap_or(0);
+                let st = s["stack"].as_i64().unwrap_or(0);
+                id <= 0 || st <= 0 || (cleared_id > 0 && id != cleared_id)
+            } else {
+                true
+            }
         }
         "dup" => {
             let slot_idx = req["slot"].as_u64().unwrap_or(999) as usize;
             let mode = req["mode"].as_str().unwrap_or("double");
-            if let Some(s) = slots.and_then(|arr| arr.get(slot_idx)) {
-                let st = s["stack"].as_i64().unwrap_or(0);
-                let id = s["id"].as_i64().unwrap_or(0);
-                match mode {
-                    "max" => st >= 999 || (id == 74 && st >= 999),
-                    _ => false,
+            let Some(arr) = slots else { return false };
+            match mode {
+                "clone" => {
+                    let cid = req["cloneItemId"]
+                        .as_i64()
+                        .or_else(|| req["expectedItemId"].as_i64())
+                        .unwrap_or(0);
+                    let cpref = req["clonePrefix"].as_i64().unwrap_or(0);
+                    let expected_copies = req["expectedCopies"].as_u64().unwrap_or(2) as usize;
+                    if cid <= 0 {
+                        return false;
+                    }
+                    let cur_copies = arr
+                        .iter()
+                        .filter(|s| {
+                            s["id"].as_i64() == Some(cid)
+                                && (cpref == 0 || s["prefix"].as_i64() == Some(cpref))
+                                && s["stack"].as_i64().unwrap_or(0) > 0
+                        })
+                        .count();
+                    cur_copies >= expected_copies
                 }
-            } else {
-                false
+                "set" | "max" | "double" => {
+                    let expected_iid = req["expectedItemId"].as_i64().unwrap_or(0);
+                    let expected_st = req["expectedStack"]
+                        .as_i64()
+                        .or_else(|| req["stack"].as_i64())
+                        .unwrap_or(if mode == "max" { 999 } else { 0 });
+                    if expected_st <= 0 {
+                        return false;
+                    }
+                    if let Some(s) = arr.get(slot_idx) {
+                        let id = s["id"].as_i64().unwrap_or(0);
+                        let st = s["stack"].as_i64().unwrap_or(0);
+                        if (expected_iid == 0 || id == expected_iid) && st >= expected_st {
+                            return true;
+                        }
+                    }
+                    if expected_iid > 0 {
+                        return arr.iter().any(|s| {
+                            s["id"].as_i64() == Some(expected_iid)
+                                && s["stack"].as_i64().unwrap_or(0) >= expected_st
+                        });
+                    }
+                    false
+                }
+                _ => false,
             }
         }
         _ => false,
@@ -856,11 +1129,11 @@ pub fn restore_last_plr_backup(backup_dir: &Path) -> Result<(Value, String), Str
         .ok_or("Автобэкап .plr не найден — сначала измените персонажа")?;
     let orig = PathBuf::from(info["originalPath"].as_str().ok_or("Путь оригинала повреждён")?);
     let bpath = PathBuf::from(info["backupPath"].as_str().ok_or("Путь бэкапа повреждён")?);
-    let raw = fs::read(&bpath).map_err(|e| format!("Не удалось прочитать бэкап: {}", e))?;
+    let raw = read_file_retry(&bpath, 4, 70)?;
     // Verify backup is a valid .plr before restoring
     let dec = decrypt_plr(&raw)?;
     let _ = parse_player_bytes(&dec, &orig)?;
-    fs::write(&orig, &raw).map_err(|e| format!("Ошибка восстановления .plr: {}", e))?;
+    write_file_retry(&orig, &raw, 8, 85)?;
     let fresh = parse_player_file(&orig)?;
     Ok((fresh, "Персонаж .plr восстановлен из последнего автобэкапа".to_string()))
 }
@@ -946,7 +1219,7 @@ pub fn is_terraria_running() -> bool {
             while ok != 0 {
                 let len = entry.szExeFile.iter().position(|&c| c == 0).unwrap_or(entry.szExeFile.len());
                 let exe = String::from_utf16_lossy(&entry.szExeFile[..len]).to_lowercase();
-                if exe == "terraria.exe" || exe == "terrariaserver.exe" {
+                if exe == "terraria.exe" || exe == "terrariaserver.exe" || exe == "tmodloader.exe" {
                     found = true;
                     break;
                 }
