@@ -83,7 +83,7 @@ pub struct AppServerState {
     owned_cache: Mutex<Option<(String, Value)>>,
     pending_plr_edits: Mutex<Vec<PendingPlrEdit>>,
     pending_plr_hash: Mutex<Option<(String, u64)>>,
-    world_scan_cache: Mutex<Option<(String, Value)>>,
+    world_scan_cache: Mutex<Option<(String, Value, Vec<u8>)>>,
     update_check_cache: Mutex<Option<(Instant, Value)>>,
 }
 
@@ -1068,7 +1068,7 @@ async fn api_game_world_scan(
     let mtime = file_mtime_sec(&p);
     let cache_key = format!("{}:{}", sp, mtime);
     if !force {
-        if let Some((ref ck, ref val)) = *app.world_scan_cache.lock().unwrap() {
+        if let Some((ref ck, ref val, _)) = *app.world_scan_cache.lock().unwrap() {
             if ck == &cache_key {
                 return Json(val.clone()).into_response();
             }
@@ -1080,9 +1080,54 @@ async fn api_game_world_scan(
         .map_err(|e| format!("Ошибка потока сканера: {}", e))
         .and_then(|r| r);
     match res {
-        Ok(val) => {
-            *app.world_scan_cache.lock().unwrap() = Some((cache_key, val.clone()));
+        Ok((mut val, png)) => {
+            val["minimap"]["imageUrl"] = json!(format!("/api/game/world-scan-img?v={}", mtime));
+            *app.world_scan_cache.lock().unwrap() = Some((cache_key, val.clone(), png));
             Json(val).into_response()
+        }
+        Err(err) => json_err(StatusCode::BAD_REQUEST, &err),
+    }
+}
+
+async fn api_game_world_scan_img(
+    State(app): State<Arc<AppServerState>>,
+    Query(params): Query<HashMap<String, String>>,
+) -> Response {
+    let st = app.state_store.get_state();
+    let active_wid = st["activeWorldId"].as_str().unwrap_or("default-world");
+    let linked_path = st["worlds"][active_wid]["linkedSavePath"].as_str().map(|s| s.to_string());
+    let Some(sp) = params.get("path").cloned().filter(|s| !s.trim().is_empty()).or(linked_path) else {
+        return json_err(StatusCode::BAD_REQUEST, "Мир не привязан");
+    };
+    let p = PathBuf::from(&sp);
+    if !p.is_file() {
+        return json_err(StatusCode::NOT_FOUND, "Файл мира не найден");
+    }
+    let mtime = file_mtime_sec(&p);
+    let cache_key = format!("{}:{}", sp, mtime);
+    if let Some((ref ck, _, ref png)) = *app.world_scan_cache.lock().unwrap() {
+        if ck == &cache_key {
+            return (
+                [(header::CONTENT_TYPE, "image/png"), (header::CACHE_CONTROL, "no-store")],
+                png.clone(),
+            )
+                .into_response();
+        }
+    }
+    let p_clone = p.clone();
+    let res = tokio::task::spawn_blocking(move || scan_world_file(&p_clone))
+        .await
+        .map_err(|e| format!("Ошибка сканера: {}", e))
+        .and_then(|r| r);
+    match res {
+        Ok((mut val, png)) => {
+            val["minimap"]["imageUrl"] = json!(format!("/api/game/world-scan-img?v={}", mtime));
+            *app.world_scan_cache.lock().unwrap() = Some((cache_key, val, png.clone()));
+            (
+                [(header::CONTENT_TYPE, "image/png"), (header::CACHE_CONTROL, "no-store")],
+                png,
+            )
+                .into_response()
         }
         Err(err) => json_err(StatusCode::BAD_REQUEST, &err),
     }
@@ -1470,7 +1515,7 @@ async fn api_misc_items(Query(params): Query<HashMap<String, String>>) -> Respon
     Json(json!({ "items": out })).into_response()
 }
 
-const APP_VERSION: &str = "2.6.3";
+const APP_VERSION: &str = "2.6.4";
 
 fn parse_semver_tuple(raw: &str) -> (u32, u32, u32) {
     let cleaned = raw
@@ -1696,6 +1741,7 @@ pub async fn start_http_server(data_dir: PathBuf, preferred_port: u16) -> Result
         .route("/api/game/active-session", get(api_active_session))
         .route("/api/game/craft-matches", get(api_craft_matches))
         .route("/api/game/world-scan", get(api_game_world_scan))
+        .route("/api/game/world-scan-img", get(api_game_world_scan_img))
         .route("/api/game/world-npcs", get(api_game_world_npcs))
         .route("/api/game/player-loadout", get(api_game_player_loadout))
         .route("/api/app/check-update", get(api_check_update))

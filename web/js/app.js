@@ -1150,7 +1150,7 @@ window.App = (() => {
       <div class="form-field">
         <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
           <span>Версия приложения и обновления (GitHub)</span>
-          <span class="tag tag-accent num">v2.6.3-rust</span>
+          <span class="tag tag-accent num">v2.6.4-rust</span>
         </label>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
           <button class="btn btn-sm" id="btnSettingsCheckUpdate">🚀 Проверить обновления</button>

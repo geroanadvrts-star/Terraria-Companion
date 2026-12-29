@@ -1,10 +1,11 @@
+use flate2::write::ZlibEncoder;
+use flate2::Compression;
 use once_cell::sync::Lazy;
 use serde::Serialize;
-use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::UNIX_EPOCH;
@@ -1072,37 +1073,236 @@ fn is_hallow_tile(id: u16) -> bool {
     matches!(id, 109 | 116 | 117 | 164 | 402 | 403)
 }
 
-fn tile_palette_code(tile_id: Option<u16>, liq_type: u8, y: i32, ground_y: i32, underworld_y: i32) -> u8 {
-    // 0=sky, 1=dirt/grass, 2=stone/cave, 3=jungle, 4=snow, 5=desert, 6=dungeon,
-    // 7=temple, 8=hell, 9=water, 10=lava, 11=honey, 12=shimmer, 13=corrupt, 14=crimson, 15=hallow, 16=cloud
-    if liq_type == 4 {
-        return 12; // Shimmer!
+fn crc32_ieee(tag: &[u8; 4], data: &[u8]) -> u32 {
+    static TABLE: Lazy<[u32; 256]> = Lazy::new(|| {
+        let mut t = [0u32; 256];
+        for i in 0..256u32 {
+            let mut c = i;
+            for _ in 0..8 {
+                if (c & 1) != 0 {
+                    c = 0xEDB8_8320 ^ (c >> 1);
+                } else {
+                    c >>= 1;
+                }
+            }
+            t[i as usize] = c;
+        }
+        t
+    });
+    let mut crc = 0xFFFF_FFFFu32;
+    for &b in tag.iter().chain(data.iter()) {
+        crc = TABLE[((crc ^ b as u32) & 0xFF) as usize] ^ (crc >> 8);
     }
-    if let Some(id) = tile_id {
-        if is_corruption_tile(id) { return 13; }
-        if is_crimson_tile(id) { return 14; }
-        if is_hallow_tile(id) { return 15; }
-        return match id {
-            226 | 237 => 7,                                // Lihzahrd Temple
-            41 | 43 | 44 => 6,                             // Dungeon Bricks
-            189 | 196 | 202 => 16,                         // Cloud / Sunplate
-            59 | 60 | 61 | 62 | 70 | 71 | 74 => 3,         // Jungle / Mud / Mushroom
-            147 | 148 | 161 | 162 | 206 => 4,              // Snow / Ice
-            53 | 151 | 396 | 397 => 5,                     // Sand / Sandstone / Pyramid
-            57 | 58 | 75 | 76 => 8,                        // Ash / Hellstone / Obsidian Brick
-            0 | 2 | 30 | 38 | 191 => 1,                    // Dirt / Grass / Wood
-            _ => if y >= underworld_y { 8 } else { 2 },    // Stone / Ores / Other
-        };
+    !crc
+}
+
+fn encode_rgb_png(w: usize, h: usize, rgb: &[u8]) -> Result<Vec<u8>, String> {
+    let mut out = Vec::with_capacity(w * h / 4 + 1024);
+    out.extend_from_slice(&[137, 80, 78, 71, 13, 10, 26, 10]);
+
+    let write_chunk = |dst: &mut Vec<u8>, tag: &[u8; 4], payload: &[u8]| {
+        dst.extend_from_slice(&(payload.len() as u32).to_be_bytes());
+        dst.extend_from_slice(tag);
+        dst.extend_from_slice(payload);
+        let crc = crc32_ieee(tag, payload);
+        dst.extend_from_slice(&crc.to_be_bytes());
+    };
+
+    let mut ihdr = [0u8; 13];
+    ihdr[0..4].copy_from_slice(&(w as u32).to_be_bytes());
+    ihdr[4..8].copy_from_slice(&(h as u32).to_be_bytes());
+    ihdr[8] = 8; // 8-bit depth
+    ihdr[9] = 2; // Truecolor RGB
+    write_chunk(&mut out, b"IHDR", &ihdr);
+
+    let row_bytes = w * 3;
+    let mut enc = ZlibEncoder::new(Vec::with_capacity(w * h / 5), Compression::fast());
+    for y in 0..h {
+        enc.write_all(&[0u8]).map_err(|e| e.to_string())?;
+        let start = y * row_bytes;
+        enc.write_all(&rgb[start..start + row_bytes])
+            .map_err(|e| e.to_string())?;
     }
-    match liq_type {
-        1 => 9,
-        2 => 10,
-        3 => 11,
-        _ => if y < ground_y { 0 } else if y >= underworld_y { 8 } else { 0 },
+    let idat = enc.finish().map_err(|e| e.to_string())?;
+    write_chunk(&mut out, b"IDAT", &idat);
+    write_chunk(&mut out, b"IEND", &[]);
+    Ok(out)
+}
+
+#[inline]
+fn hd_background_rgb(y: i32, ground_y: i32, rock_y: i32, underworld_y: i32) -> [u8; 3] {
+    if y < ground_y {
+        let t = (y.max(0) as f32 / ground_y.max(1) as f32).clamp(0.0, 1.0);
+        if t < 0.35 {
+            // Space -> upper sky
+            let k = t / 0.35;
+            [
+                (16.0 + k * 46.0) as u8,
+                (24.0 + k * 88.0) as u8,
+                (58.0 + k * 138.0) as u8,
+            ]
+        } else {
+            // Sky gradient down to surface
+            let k = (t - 0.35) / 0.65;
+            [
+                (62.0 + k * 56.0) as u8,
+                (112.0 + k * 66.0) as u8,
+                (196.0 + k * 40.0) as u8,
+            ]
+        }
+    } else if y < rock_y {
+        [62, 46, 36] // Underground air backdrop
+    } else if y < underworld_y {
+        [34, 38, 48] // Cavern air backdrop
+    } else {
+        [38, 18, 22] // Underworld backdrop
     }
 }
 
-pub fn scan_world_file(path: &Path) -> Result<Value, String> {
+#[inline]
+fn hd_wall_rgb(wall_id: u16) -> [u8; 3] {
+    match wall_id {
+        // Specific biome walls FIRST (before broad dirt/stone/desert ranges!)
+        // Jungle / mud walls
+        15 | 54 | 64 | 204..=207 => [46, 76, 44],
+        // Glowing Mushroom wall
+        80 => [34, 48, 120],
+        // Snow / Ice walls
+        40 | 71 => [86, 114, 136],
+        // Granite / Marble walls
+        178 | 179 => [124, 126, 134], // Marble
+        180 | 181 => [30, 34, 64],    // Granite
+        // Dungeon walls (Blue / Green / Pink)
+        7 | 94 | 95 => [40, 52, 82],
+        8 | 96 | 97 => [38, 66, 54],
+        9 | 98 | 99 => [78, 44, 68],
+        // Lihzahrd Temple wall
+        87 => [72, 40, 18],
+        // Bee Hive wall
+        86 => [96, 66, 22],
+        // Spider cave wall
+        62 => [40, 32, 46],
+        // Corruption walls
+        3 | 69 | 77 | 83 | 188 | 217 | 220 => [66, 46, 98],
+        // Crimson walls
+        81 | 84 | 189 | 218 | 221 => [96, 36, 44],
+        // Hallow walls
+        28 | 70 | 82 | 190 | 219 | 222 => [64, 94, 124],
+        // Underworld / Obsidian / Hellstone brick walls
+        13 | 14 | 20 => [52, 30, 46],
+        // Wood / Planked / Cabin / Cloud walls
+        4 | 27 | 78 | 79 | 150..=156 => [102, 74, 48],
+        73 => [156, 174, 198], // Cloud wall
+        // Sandstone / Hardened Sand / Desert / Pyramid walls
+        187 | 216 | 223 | 17 | 34 => [118, 86, 56],
+        // Dirt / grass / cave dirt walls
+        2 | 16 | 59 | 63 | 65..=68 | 170..=172 | 212..=215 => [84, 60, 44],
+        // Stone / cave rock walls
+        1 | 48..=53 | 55..=58 | 60..=61 | 185 | 196..=203 | 208..=211 => [50, 54, 64],
+        _ => [66, 62, 72],
+    }
+}
+
+#[inline]
+fn hd_tile_rgb(tile_id: Option<u16>, wall_id: u16, liq_type: u8, y: i32, ground_y: i32, rock_y: i32, underworld_y: i32) -> ([u8; 3], u8) {
+    // Returns (RGB, priority). Higher priority wins inside a 2x2 HD cell ONLY for rare POIs / infection!
+    // Regular terrain/walls/air use prio = 0 so point sampling keeps caves & tunnels 100% razor-sharp.
+    if liq_type == 4 {
+        return ([214, 114, 255], 10); // Shimmer!
+    }
+    if let Some(id) = tile_id {
+        // Rare high-value POI highlights (never get lost in 2x2 downsampling)
+        match id {
+            238 => return ([255, 68, 224], 9), // Plantera's Bulb!
+            12 => return ([255, 62, 146], 8),  // Life Crystal!
+            236 => return ([196, 255, 58], 8), // Life Fruit!
+            21 | 467 => return ([255, 214, 58], 7), // Chest!
+            31 => return ([206, 84, 240], 7),  // Shadow Orb / Crimson Heart
+            237 => return ([255, 196, 46], 9), // Lihzahrd Altar
+            _ => {}
+        }
+        if is_corruption_tile(id) {
+            return ([142, 86, 208], 6);
+        }
+        if is_crimson_tile(id) {
+            return ([212, 58, 76], 6);
+        }
+        if is_hallow_tile(id) {
+            return ([94, 210, 248], 6);
+        }
+        let rgb = match id {
+            // Grasses & plants
+            2 | 23 | 199 => [74, 172, 66],
+            60 | 61 | 62 | 74 => [92, 188, 56], // Jungle grass / vines
+            70 | 71 | 72 => [62, 114, 246],     // Glowing Mushroom
+            633 => [212, 92, 52],               // Ash grass
+            // Core earth & stone
+            0 => [151, 107, 75],                // Dirt
+            59 => [94, 68, 74],                 // Mud
+            40 => [146, 82, 68],                // Clay
+            1 | 123 | 224 => [128, 128, 134],   // Stone / Silt / Slush
+            // Snow & Ice
+            147 => [212, 236, 242],             // Snow
+            148 | 161 | 162 | 206 => [142, 196, 234], // Ice
+            // Desert & Pyramid
+            53 => [216, 194, 102],              // Sand
+            397 => [190, 140, 82],              // Hardened Sand
+            396 => [166, 104, 60],              // Sandstone
+            151 => [204, 178, 92],              // Sandstone Brick (Pyramid)
+            // Granite & Marble
+            368 | 369 => [50, 60, 112],         // Granite
+            367 | 357 => [218, 220, 228],       // Marble
+            // Underworld
+            57 => [72, 70, 78],                 // Ash
+            58 => [236, 90, 44],                // Hellstone
+            56 | 75 | 76 => [64, 52, 94],       // Obsidian / Hellstone Brick
+            // Structures: Dungeon, Temple, Hive, Sky Islands, Living Wood
+            41 => [66, 88, 136],                // Blue Dungeon Brick
+            43 => [62, 110, 88],                // Green Dungeon Brick
+            44 => [136, 74, 114],               // Pink Dungeon Brick
+            226 => [146, 62, 14],               // Lihzahrd Brick (Temple)
+            225 | 229 => [188, 130, 38],        // Hive / Honey Block
+            189 | 196 => [236, 244, 255],       // Cloud / Rain Cloud
+            202 => [218, 180, 72],              // Sunplate Block
+            191 | 30 | 124 | 157 | 38 => [128, 88, 54], // Wood / Living Wood
+            192 | 5 => [52, 142, 58],           // Living Leaf / Trees
+            // Pre-HM & Hardmode Ores
+            7 | 166 => [198, 126, 74],          // Copper / Tin
+            6 | 167 => [172, 156, 144],         // Iron / Lead
+            9 | 168 => [200, 214, 220],         // Silver / Tungsten
+            8 | 169 => [240, 208, 62],          // Gold / Platinum
+            22 => [132, 98, 222],               // Demonite Ore
+            204 => [222, 66, 86],               // Crimtane Ore
+            37 => [182, 88, 62],                // Meteorite
+            107 => [58, 138, 228],              // Cobalt
+            221 => [238, 134, 62],              // Palladium
+            108 => [64, 204, 162],              // Mythril
+            222 => [234, 92, 208],              // Orichalcum
+            111 => [222, 56, 94],               // Adamantite
+            223 => [192, 208, 218],             // Titanium
+            211 => [118, 240, 62],              // Chlorophyte!
+            26 => [168, 92, 196],               // Altar
+            19 => [156, 116, 74],               // Platforms
+            _ => if y >= underworld_y { [78, 56, 62] } else { [136, 132, 138] },
+        };
+        return (rgb, 0);
+    }
+
+    // Liquids in open air / over walls
+    match liq_type {
+        1 => return ([28, 116, 218], 2), // Water
+        2 => return ([252, 86, 24], 3),  // Lava
+        3 => return ([242, 184, 34], 3), // Honey
+        _ => {}
+    }
+
+    if wall_id > 0 {
+        return (hd_wall_rgb(wall_id), 0);
+    }
+    (hd_background_rgb(y, ground_y, rock_y, underworld_y), 0)
+}
+
+pub fn scan_world_file(path: &Path) -> Result<(Value, Vec<u8>), String> {
     if !path.is_file() {
         return Err(format!("Файл мира не найден: {}", path.display()));
     }
@@ -1178,7 +1378,9 @@ pub fn scan_world_file(path: &Path) -> Result<Value, String> {
     if version >= 141 { let _ = r.read_i64()?; }
     if version >= 284 { let _ = r.read_i64()?; }
     let _moon = r.read_byte()?;
-    r.read_bytes(19 * 4)?;
+    r.read_bytes(17 * 4)?;
+    let spawn_x = r.read_i32()?;
+    let spawn_y = r.read_i32()?;
     let ground_level = r.read_f64()?;
     let rock_level = r.read_f64()?;
     let _time = r.read_f64()?;
@@ -1194,28 +1396,15 @@ pub fn scan_world_file(path: &Path) -> Result<Value, String> {
     let rock_y = rock_level as i32;
     let underworld_y = (tiles_high - 200).max(rock_y + 50);
 
-    // Downsampled minimap grid (336 x 96)
-    let map_w: usize = 336;
-    let map_h: usize = 96;
-    let mut map_pixels = vec![0u8; map_w * map_h];
-    // Priority so rare/interesting tiles (shimmer, evil, temple, dungeon, clouds) pop clearly on minimap
+    // HD map grid at 1:2 scale (2100x600 Small, 3200x900 Medium, 4200x1200 Large!)
+    // Anti-smudge point sampling preserves every cave, tunnel, cabin & hellevator!
+    let scale: i32 = 2;
+    let map_w: usize = ((tiles_wide + scale - 1) / scale) as usize;
+    let map_h: usize = ((tiles_high + scale - 1) / scale) as usize;
+    let mut map_rgb = vec![0u8; map_w * map_h * 3];
     let mut map_prio = vec![0u8; map_w * map_h];
-    let prio_of = |c: u8| -> u8 {
-        match c {
-            12 => 10, // Shimmer
-            7 => 9,   // Temple
-            13 | 14 | 15 => 8, // Infection / Hallow
-            6 => 7,   // Dungeon
-            16 => 6,  // Cloud/Island
-            10 | 11 => 5, // Lava / Honey
-            9 => 4,   // Water
-            3 | 4 | 5 | 8 => 3,
-            1 | 2 => 2,
-            _ => 0,
-        }
-    };
 
-    // Structure accumulators
+    // Structure & POI accumulators
     let mut shimmer_sum_x: i64 = 0;
     let mut shimmer_sum_y: i64 = 0;
     let mut shimmer_cnt: i64 = 0;
@@ -1226,8 +1415,14 @@ pub fn scan_world_file(path: &Path) -> Result<Value, String> {
     let mut temple_altar: Option<(i32, i32)> = None;
 
     let mut sword_shrines: Vec<(i32, i32)> = Vec::new();
+    let mut plantera_bulbs: Vec<(i32, i32)> = Vec::new();
+    let mut life_crystals: Vec<(i32, i32)> = Vec::new();
+    let mut life_fruits: Vec<(i32, i32)> = Vec::new();
+    let mut chest_pts: Vec<(i32, i32)> = Vec::new();
+    let mut orb_pts: Vec<(i32, i32)> = Vec::new();
+    let mut hive_buckets: HashMap<(i32, i32), (i64, i64, i64)> = HashMap::new();
     let mut island_buckets: HashMap<i32, (i64, i64, i64)> = HashMap::new(); // x/180 -> (sumX, sumY, cnt)
-    let mut pyramid_buckets: HashMap<i32, (i64, i64, i64)> = HashMap::new(); // x/220
+    let mut pyramid_buckets: HashMap<i32, (i64, i64, i64)> = HashMap::new(); // x/220 -> (sumX, sumY, cnt)
     let mut altar_tiles: i64 = 0;
 
     // Infection counters & 64x64 hotspot grid
@@ -1244,7 +1439,8 @@ pub fn scan_world_file(path: &Path) -> Result<Value, String> {
     let tile_end = ptrs[2].min(all_bytes.len());
 
     for x in 0..tiles_wide {
-        let mx = ((x as usize) * map_w / (tiles_wide as usize)).min(map_w - 1);
+        let mx = ((x / scale) as usize).min(map_w - 1);
+        let is_sample_x = (x % scale) == 0;
         let mut y = 0i32;
         while y < tiles_high && r.pos < tile_end {
             let b1 = r.read_byte()?;
@@ -1261,6 +1457,7 @@ pub fn scan_world_file(path: &Path) -> Result<Value, String> {
 
             let mut tile_id: Option<u16> = None;
             let mut frame_x: i16 = 0;
+            let mut frame_y: i16 = 0;
             if (b1 & 0x02) != 0 {
                 let tid = if (b1 & 0x20) != 0 {
                     r.read_u16()?
@@ -1269,7 +1466,7 @@ pub fn scan_world_file(path: &Path) -> Result<Value, String> {
                 };
                 if (tid as usize) < frame_important.len() && frame_important[tid as usize] {
                     frame_x = r.read_i16()?;
-                    let _frame_y = r.read_i16()?;
+                    frame_y = r.read_i16()?;
                 }
                 if (b3 & 0x08) != 0 {
                     let _tile_color = r.read_byte()?;
@@ -1277,8 +1474,9 @@ pub fn scan_world_file(path: &Path) -> Result<Value, String> {
                 tile_id = Some(tid);
             }
 
+            let mut wall_id: u16 = 0;
             if (b1 & 0x04) != 0 {
-                let _wall_lo = r.read_byte()?;
+                wall_id = r.read_byte()? as u16;
                 if (b3 & 0x10) != 0 {
                     let _wall_color = r.read_byte()?;
                 }
@@ -1296,7 +1494,7 @@ pub fn scan_world_file(path: &Path) -> Result<Value, String> {
             }
 
             if (b3 & 0x40) != 0 {
-                let _wall_hi = r.read_byte()?;
+                wall_id |= (r.read_byte()? as u16) << 8;
             }
 
             let rle_mode = (b1 & 0xC0) >> 6;
@@ -1307,7 +1505,7 @@ pub fn scan_world_file(path: &Path) -> Result<Value, String> {
             };
             let count = (repeat + 1).min(tiles_high - y);
 
-            // Tally counters
+            // Tally counters & POIs
             if let Some(tid) = tile_id {
                 solid_total += count as i64;
                 if is_corruption_tile(tid) {
@@ -1334,6 +1532,13 @@ pub fn scan_world_file(path: &Path) -> Result<Value, String> {
                                 temple_altar = Some((x, y));
                             }
                         }
+                        225 => {
+                            // Bee Hive block
+                            let e = hive_buckets.entry((x / 160, (y + count / 2) / 160)).or_insert((0, 0, 0));
+                            e.0 += (x as i64) * (count as i64);
+                            e.1 += ((y + count / 2) as i64) * (count as i64);
+                            e.2 += count as i64;
+                        }
                         202 | 189 if y < ground_y - 35 => {
                             let e = island_buckets.entry(x / 180).or_insert((0, 0, 0));
                             e.0 += (x as i64) * (count as i64);
@@ -1347,9 +1552,38 @@ pub fn scan_world_file(path: &Path) -> Result<Value, String> {
                             e.2 += count as i64;
                         }
                         187 if (918..=972).contains(&frame_x) => {
-                            // Enchanted Sword in Stone shrine (3x2 tile, deduplicate within 12 tiles)
                             if !sword_shrines.iter().any(|&(sx, sy)| (sx - x).abs() < 12 && (sy - y).abs() < 12) {
                                 sword_shrines.push((x, y));
+                            }
+                        }
+                        238 if frame_x == 0 && frame_y == 0 => {
+                            // Plantera's Bulb (top-left of 2x2)
+                            if plantera_bulbs.len() < 40 {
+                                plantera_bulbs.push((x, y));
+                            }
+                        }
+                        12 if frame_x == 0 && frame_y == 0 => {
+                            // Life Crystal (top-left of 2x2)
+                            if life_crystals.len() < 450 {
+                                life_crystals.push((x, y));
+                            }
+                        }
+                        236 if frame_x == 0 && frame_y == 0 => {
+                            // Life Fruit (top-left of 2x2)
+                            if life_fruits.len() < 300 {
+                                life_fruits.push((x, y));
+                            }
+                        }
+                        21 | 467 if (frame_x % 36 == 0) && frame_y == 0 => {
+                            // Chest (top-left of 2x2)
+                            if chest_pts.len() < 900 {
+                                chest_pts.push((x, y));
+                            }
+                        }
+                        31 if (frame_x == 0 || frame_x == 36) && frame_y == 0 => {
+                            // Shadow Orb / Crimson Heart (top-left of 2x2)
+                            if orb_pts.len() < 150 {
+                                orb_pts.push((x, y));
                             }
                         }
                         26 => {
@@ -1366,17 +1600,55 @@ pub fn scan_world_file(path: &Path) -> Result<Value, String> {
                 shimmer_cnt += count as i64;
             }
 
-            // Paint minimap rows touched by [y, y + count)
-            let code = tile_palette_code(tile_id, liq_type, y + count / 2, ground_y, underworld_y);
-            if code != 0 {
-                let pr = prio_of(code);
-                let my0 = ((y as usize) * map_h / (tiles_high as usize)).min(map_h - 1);
-                let my1 = (((y + count - 1) as usize) * map_h / (tiles_high as usize)).min(map_h - 1);
-                for my in my0..=my1 {
-                    let idx = my * map_w + mx;
-                    if pr >= map_prio[idx] {
-                        map_prio[idx] = pr;
-                        map_pixels[idx] = code;
+            // Paint HD map pixels:
+            // - For regular terrain/walls/air (prio == 0): only paint on sample column `is_sample_x`
+            //   and for each HD row whose sample y falls inside [y, y + count), keeping caves 100% crisp!
+            // - For rare POIs / Shimmer / Liquids / Infection (prio > 0): promote if prio >= map_prio!
+            let my0 = ((y / scale) as usize).min(map_h - 1);
+            let my1 = (((y + count - 1) / scale) as usize).min(map_h - 1);
+
+            if tile_id.is_none() && wall_id == 0 && liq_type == 0 {
+                // Fast sky/cavern air fill on sample column (with true per-row sky gradient!)
+                if is_sample_x {
+                    for my in my0..=my1 {
+                        let sy = (my as i32) * scale;
+                        if sy >= y && sy < y + count {
+                            let idx = my * map_w + mx;
+                            if map_prio[idx] == 0 {
+                                let rgb = hd_background_rgb(sy, ground_y, rock_y, underworld_y);
+                                let o = idx * 3;
+                                map_rgb[o] = rgb[0];
+                                map_rgb[o + 1] = rgb[1];
+                                map_rgb[o + 2] = rgb[2];
+                            }
+                        }
+                    }
+                }
+            } else {
+                let (rgb, pr) = hd_tile_rgb(tile_id, wall_id, liq_type, y + count / 2, ground_y, rock_y, underworld_y);
+                if pr > 0 {
+                    for my in my0..=my1 {
+                        let idx = my * map_w + mx;
+                        if pr >= map_prio[idx] {
+                            map_prio[idx] = pr;
+                            let o = idx * 3;
+                            map_rgb[o] = rgb[0];
+                            map_rgb[o + 1] = rgb[1];
+                            map_rgb[o + 2] = rgb[2];
+                        }
+                    }
+                } else if is_sample_x {
+                    for my in my0..=my1 {
+                        let sy = (my as i32) * scale;
+                        if sy >= y && sy < y + count {
+                            let idx = my * map_w + mx;
+                            if map_prio[idx] == 0 {
+                                let o = idx * 3;
+                                map_rgb[o] = rgb[0];
+                                map_rgb[o + 1] = rgb[1];
+                                map_rgb[o + 2] = rgb[2];
+                            }
+                        }
                     }
                 }
             }
@@ -1483,6 +1755,34 @@ pub fn scan_world_file(path: &Path) -> Result<Value, String> {
             "detail": "Песчаная буря в банке / Ковёр-самолёт",
         }));
     }
+    let mut hives: Vec<(i32, i32, i64)> = hive_buckets
+        .into_values()
+        .filter(|&(_, _, c)| c >= 140)
+        .map(|(sx, sy, c)| ((sx / c) as i32, (sy / c) as i32, c))
+        .collect();
+    hives.sort_by_key(|a| a.0);
+    for (idx, (hx, hy, cnt)) in hives.into_iter().take(10).enumerate() {
+        structures.push(json!({
+            "id": format!("hive_{}", idx),
+            "kind": "hive",
+            "name": format!("Пчелиный улей #{}", idx + 1),
+            "x": hx, "y": hy,
+            "coords": format_world_coords(hx, hy, tiles_wide, ground_level),
+            "hint": make_hint(hx, hy),
+            "detail": format!("Королева пчёл и мёд (~{} блоков)", cnt),
+        }));
+    }
+    for (idx, &(bx, by)) in plantera_bulbs.iter().take(12).enumerate() {
+        structures.push(json!({
+            "id": format!("plantera_{}", idx),
+            "kind": "plantera",
+            "name": format!("Бутон Плантеры #{}", idx + 1),
+            "x": bx, "y": by,
+            "coords": format_world_coords(bx, by, tiles_wide, ground_level),
+            "hint": make_hint(bx, by),
+            "detail": "Призыв Плантеры в Подземных джунглях",
+        }));
+    }
 
     let build_hotspots = |cells: HashMap<(i32, i32), i32>, kind: &str| -> Vec<Value> {
         let mut vec: Vec<((i32, i32), i32)> = cells.into_iter().collect();
@@ -1518,17 +1818,32 @@ pub fn scan_world_file(path: &Path) -> Result<Value, String> {
     };
     let est_cost_gold = (est_solutions as f64 * 0.25).ceil() as i64; // 25 silver = 0.25 gold each
 
-    Ok(json!({
+    let png_bytes = encode_rgb_png(map_w, map_h, &map_rgb)?;
+
+    let meta = json!({
         "title": title,
         "worldId": world_id,
         "width": tiles_wide,
         "height": tiles_high,
         "groundLevel": ground_y,
         "rockLevel": rock_y,
+        "underworldLevel": underworld_y,
+        "spawn": {
+            "x": spawn_x,
+            "y": spawn_y,
+            "coords": format_world_coords(spawn_x, spawn_y, tiles_wide, ground_level),
+        },
         "evil": if is_crimson { "crimson" } else { "corruption" },
         "altarCount": (altar_tiles / 6).max(0),
         "scanMs": started.elapsed().as_millis() as u64,
         "structures": structures,
+        "pois": {
+            "lifeCrystals": life_crystals.iter().map(|&(x, y)| [x, y]).collect::<Vec<_>>(),
+            "lifeFruits": life_fruits.iter().map(|&(x, y)| [x, y]).collect::<Vec<_>>(),
+            "chests": chest_pts.iter().map(|&(x, y)| [x, y]).collect::<Vec<_>>(),
+            "shadowOrbs": orb_pts.iter().map(|&(x, y)| [x, y]).collect::<Vec<_>>(),
+            "planteraBulbs": plantera_bulbs.iter().map(|&(x, y)| [x, y]).collect::<Vec<_>>(),
+        },
         "infection": {
             "solidTotal": solid_total,
             "corruptBlocks": corrupt_total,
@@ -1546,9 +1861,11 @@ pub fn scan_world_file(path: &Path) -> Result<Value, String> {
         "minimap": {
             "w": map_w,
             "h": map_h,
-            "pixelsB64": B64.encode(&map_pixels),
+            "scale": scale,
+            "pngBytes": png_bytes.len(),
         }
-    }))
+    });
+    Ok((meta, png_bytes))
 }
 
 fn town_npc_meta(npc_id: i32) -> Option<(&'static str, &'static str, bool)> {

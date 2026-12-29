@@ -6889,3 +6889,61 @@ body.eco-mode .snow-drifts {
   padding: 1px 7px;
   line-height: 1.45;
 }
+
+/* ==================== HD WORLD MAP SCANNER ==================== */
+.pro-map-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.pro-map-layers {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.pro-layer-chip {
+  padding: 4px 10px;
+  font-size: 12px;
+}
+.pro-map-zoom-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.pro-zoom-btn {
+  padding: 4px 10px !important;
+  min-height: 28px !important;
+  font-size: 12px !important;
+  text-decoration: none;
+}
+.pro-map-stage-hd {
+  height: clamp(320px, 38vw, 480px);
+  background: #080c16;
+}
+.pro-map-canvas-hd {
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  user-select: none;
+}
+.pro-map-canvas-hd.is-dragging {
+  cursor: grabbing;
+}
+.pro-map-hud {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+#proMapHoverCoords {
+  color: #e2e8f0;
+  font-weight: 600;
+}

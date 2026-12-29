@@ -17,6 +17,17 @@ window.ProTools = (() => {
   let scanSubTab = "structures"; // "structures" | "infection"
   let scanRevealXray = false;
   let scanSelectedPin = null;
+  let mapImgObj = null;
+  let mapImgUrl = "";
+  let mapCam = { zoom: 1, cx: 0.5, cy: 0.5 };
+  let mapLayers = {
+    structures: true,
+    plantera: true,
+    life: false,
+    chests: false,
+    infection: false
+  };
+  let mapCleanupMouseUp = null;
 
   // Craft-Now filter
   let craftNowStage = "all";
@@ -73,6 +84,9 @@ window.ProTools = (() => {
     scanData = null;
     scanError = "";
     scanSelectedPin = null;
+    mapImgObj = null;
+    mapImgUrl = "";
+    mapCam = { zoom: 1, cx: 0.5, cy: 0.5 };
     const mount = document.getElementById("proScannerMount");
     if (mount && document.getElementById("view-misc")?.classList.contains("active")) {
       loadWorldScan(false);
@@ -80,7 +94,7 @@ window.ProTools = (() => {
   }
 
   /* =========================================================
-     1 & 2. WORLD SCANNER + 100% INFECTION TRACKER
+     1 & 2. HD WORLD SCANNER + 100% INFECTION TRACKER
      ========================================================= */
   async function loadWorldScan(force = false) {
     scanLoading = true;
@@ -92,6 +106,21 @@ window.ProTools = (() => {
       const data = await resp.json();
       if (!resp.ok) throw new Error(data.error || "Не удалось просканировать .wld");
       scanData = data;
+      mapCam = { zoom: 1, cx: 0.5, cy: 0.5 };
+      if (data.minimap && data.minimap.imageUrl) {
+        const nextUrl = force ? `${data.minimap.imageUrl}&t=${Date.now()}` : data.minimap.imageUrl;
+        if (nextUrl !== mapImgUrl || !mapImgObj) {
+          mapImgUrl = nextUrl;
+          mapImgObj = null;
+          const im = new Image();
+          im.onload = () => {
+            mapImgObj = im;
+            const cv = document.getElementById("worldScanCanvas");
+            if (cv && scanData) drawWorldMap(cv, scanData);
+          };
+          im.src = nextUrl;
+        }
+      }
     } catch (err) {
       scanError = err.message || "Ошибка сканирования";
     } finally {
@@ -101,91 +130,280 @@ window.ProTools = (() => {
     }
   }
 
-  function paintWorldCanvas(canvas, data, showInfection) {
-    if (!canvas || !data || !data.minimap || !data.minimap.pixelsB64) return;
-    const w = data.minimap.w;
-    const h = data.minimap.h;
-    canvas.width = w * 2;
-    canvas.height = h * 2;
-    const ctx = canvas.getContext("2d");
-    const rawStr = atob(data.minimap.pixelsB64);
+  function formatGpsCoords(wx, wy, data) {
+    const dx = Math.round((wx - data.width / 2) * 2);
+    const hStr = dx === 0 ? "Центр" : `${Math.abs(dx)}' ${dx < 0 ? "Запад" : "Восток"}`;
+    const dy = Math.round((wy - data.groundLevel) * 2);
+    let vStr;
+    if (wy < data.groundLevel - 40) vStr = `${Math.abs(dy)}' Космос / Небо`;
+    else if (wy <= data.groundLevel + 10) vStr = `${Math.abs(dy)}' Поверхность`;
+    else if (wy < data.rockLevel) vStr = `${dy}' Подземелье`;
+    else if (wy < (data.underworldLevel || data.height - 200)) vStr = `${dy}' Пещеры`;
+    else vStr = `${dy}' Преисподняя`;
+    return `${hStr} • ${vStr}`;
+  }
 
-    // Offscreen 1:1 pixel buffer
-    const off = document.createElement("canvas");
-    off.width = w;
-    off.height = h;
-    const octx = off.getContext("2d");
-    const img = octx.createImageData(w, h);
-    for (let i = 0; i < w * h && i < rawStr.length; i++) {
-      const code = rawStr.charCodeAt(i);
-      const col = MAP_PALETTE[code] || MAP_PALETTE[0];
-      const o = i * 4;
-      img.data[o] = col[0];
-      img.data[o + 1] = col[1];
-      img.data[o + 2] = col[2];
-      img.data[o + 3] = 255;
+  function clampMapCam() {
+    mapCam.zoom = Math.max(1, Math.min(16, mapCam.zoom));
+    if (mapCam.zoom <= 1.001) {
+      mapCam.zoom = 1;
+      mapCam.cx = 0.5;
+      mapCam.cy = 0.5;
+      return;
     }
-    octx.putImageData(img, 0, 0);
+    const half = 0.5 / mapCam.zoom;
+    mapCam.cx = Math.max(half, Math.min(1 - half, mapCam.cx));
+    mapCam.cy = Math.max(half, Math.min(1 - half, mapCam.cy));
+  }
 
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(off, 0, 0, canvas.width, canvas.height);
+  function getMapRectMetrics(canvas, data) {
+    const cssW = canvas.clientWidth || 960;
+    const cssH = canvas.clientHeight || 360;
+    const aspect = data.width / Math.max(1, data.height);
+    let baseW = cssW;
+    let baseH = cssW / aspect;
+    if (baseH > cssH) {
+      baseH = cssH;
+      baseW = cssH * aspect;
+    }
+    const drawW = baseW * mapCam.zoom;
+    const drawH = baseH * mapCam.zoom;
+    const offX = cssW / 2 - mapCam.cx * drawW;
+    const offY = cssH / 2 - mapCam.cy * drawH;
+    return { cssW, cssH, baseW, baseH, drawW, drawH, offX, offY };
+  }
 
-    // Subtle ground & cavern depth lines
-    const gy = Math.round((data.groundLevel / data.height) * canvas.height);
-    const ry = Math.round((data.rockLevel / data.height) * canvas.height);
-    ctx.strokeStyle = "rgba(255,255,255,0.16)";
-    ctx.setLineDash([4, 4]);
-    ctx.beginPath();
-    ctx.moveTo(0, gy); ctx.lineTo(canvas.width, gy);
-    ctx.moveTo(0, ry); ctx.lineTo(canvas.width, ry);
-    ctx.stroke();
-    ctx.setLineDash([]);
+  function drawWorldMap(canvas, data) {
+    if (!canvas || !data || !data.minimap) return;
+    clampMapCam();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const m = getMapRectMetrics(canvas, data);
+    const targetW = Math.max(300, Math.round(m.cssW * dpr));
+    const targetH = Math.max(160, Math.round(m.cssH * dpr));
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+    }
 
-    const drawPin = (wx, wy, color, radius, selected) => {
-      const px = (wx / data.width) * canvas.width;
-      const py = (wy / data.height) * canvas.height;
-      ctx.save();
+    const ctx = canvas.getContext("2d");
+    ctx.save();
+    ctx.scale(dpr, dpr);
+
+    // Clean deep viewport backdrop
+    ctx.fillStyle = "#080c16";
+    ctx.fillRect(0, 0, m.cssW, m.cssH);
+
+    // Draw HD PNG map
+    if (mapImgObj && mapImgObj.complete && mapImgObj.naturalWidth > 0) {
+      ctx.imageSmoothingEnabled = mapCam.zoom < 1.35;
+      ctx.drawImage(mapImgObj, m.offX, m.offY, m.drawW, m.drawH);
+    } else {
+      ctx.fillStyle = "#0e1526";
+      ctx.fillRect(m.offX, m.offY, m.drawW, m.drawH);
+      ctx.fillStyle = "rgba(255,255,255,0.55)";
+      ctx.font = "600 13px Comfortaa, Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("Загружаем HD-карту...", m.cssW / 2, m.cssH / 2);
+      ctx.textAlign = "left";
+    }
+
+    const toScreenX = (wx) => m.offX + (wx / data.width) * m.drawW;
+    const toScreenY = (wy) => m.offY + (wy / data.height) * m.drawH;
+
+    // Depth reference lines (Surface / Cavern / Underworld)
+    const depthLines = [
+      { y: data.groundLevel, label: "Поверхность", col: "rgba(167,243,208,0.28)" },
+      { y: data.rockLevel, label: "Пещеры", col: "rgba(255,255,255,0.20)" },
+      { y: data.underworldLevel || (data.height - 200), label: "Преисподняя", col: "rgba(251,113,133,0.26)" }
+    ];
+    ctx.save();
+    ctx.setLineDash([5, 5]);
+    ctx.lineWidth = 1;
+    ctx.font = "600 10.5px Comfortaa, Segoe UI, sans-serif";
+    for (const dl of depthLines) {
+      const sy = toScreenY(dl.y);
+      if (sy < 0 || sy > m.cssH) continue;
+      ctx.strokeStyle = dl.col;
       ctx.beginPath();
-      ctx.arc(px, py, selected ? radius + 5 : radius + 2, 0, Math.PI * 2);
-      ctx.fillStyle = selected ? "rgba(255,255,255,0.34)" : "rgba(0,0,0,0.55)";
+      ctx.moveTo(Math.max(0, m.offX), sy);
+      ctx.lineTo(Math.min(m.cssW, m.offX + m.drawW), sy);
+      ctx.stroke();
+      ctx.fillStyle = "rgba(255,255,255,0.52)";
+      ctx.fillText(dl.label, Math.max(8, m.offX + 8), sy - 4);
+    }
+    ctx.restore();
+
+    const pois = data.pois || {};
+
+    // Optional Chests layer
+    if (mapLayers.chests && Array.isArray(pois.chests)) {
+      const sz = mapCam.zoom >= 3 ? 4.5 : 3;
+      ctx.fillStyle = "#fde047";
+      ctx.strokeStyle = "rgba(0,0,0,0.75)";
+      ctx.lineWidth = 0.9;
+      for (const [cx, cy] of pois.chests) {
+        const px = toScreenX(cx);
+        const py = toScreenY(cy);
+        if (px < -6 || px > m.cssW + 6 || py < -6 || py > m.cssH + 6) continue;
+        ctx.fillRect(px - sz / 2, py - sz / 2, sz, sz);
+        if (mapCam.zoom >= 2.5) ctx.strokeRect(px - sz / 2, py - sz / 2, sz, sz);
+      }
+    }
+
+    // Optional Life Crystals & Life Fruits layer
+    if (mapLayers.life) {
+      const r = mapCam.zoom >= 3 ? 3.2 : 2.2;
+      ctx.fillStyle = "#ff4d9e";
+      for (const [lx, ly] of (pois.lifeCrystals || [])) {
+        const px = toScreenX(lx);
+        const py = toScreenY(ly);
+        if (px < -6 || px > m.cssW + 6 || py < -6 || py > m.cssH + 6) continue;
+        ctx.beginPath();
+        ctx.arc(px, py, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = "#bef264";
+      for (const [fx, fy] of (pois.lifeFruits || [])) {
+        const px = toScreenX(fx);
+        const py = toScreenY(fy);
+        if (px < -6 || px > m.cssW + 6 || py < -6 || py > m.cssH + 6) continue;
+        ctx.beginPath();
+        ctx.arc(px, py, r + 0.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Plantera's Bulbs layer
+    if (mapLayers.plantera && Array.isArray(pois.planteraBulbs) && pois.planteraBulbs.length) {
+      for (const [bx, by] of pois.planteraBulbs) {
+        const px = toScreenX(bx);
+        const py = toScreenY(by);
+        if (px < -10 || px > m.cssW + 10 || py < -10 || py > m.cssH + 10) continue;
+        ctx.beginPath();
+        ctx.arc(px, py, mapCam.zoom >= 3 ? 6 : 4.2, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(244, 63, 214, 0.32)";
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(px, py, mapCam.zoom >= 3 ? 3.8 : 2.8, 0, Math.PI * 2);
+        ctx.fillStyle = "#f43fd6";
+        ctx.fill();
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 1.1;
+        ctx.stroke();
+      }
+    }
+
+    const drawPin = (wx, wy, color, radius, selected, labelText) => {
+      const px = toScreenX(wx);
+      const py = toScreenY(wy);
+      if (px < -30 || px > m.cssW + 30 || py < -30 || py > m.cssH + 30) return;
+      ctx.save();
+      if (selected) {
+        // Crisp target crosshair + glow ring
+        ctx.strokeStyle = "rgba(255,255,255,0.75)";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(px, py, radius + 9, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(px - radius - 14, py); ctx.lineTo(px - radius - 4, py);
+        ctx.moveTo(px + radius + 4, py); ctx.lineTo(px + radius + 14, py);
+        ctx.moveTo(px, py - radius - 14); ctx.lineTo(px, py - radius - 4);
+        ctx.moveTo(px, py + radius + 4); ctx.lineTo(px, py + radius + 14);
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.arc(px, py, selected ? radius + 4 : radius + 2, 0, Math.PI * 2);
+      ctx.fillStyle = selected ? "rgba(255,255,255,0.34)" : "rgba(0,0,0,0.62)";
       ctx.fill();
       ctx.beginPath();
-      ctx.arc(px, py, selected ? radius + 2 : radius, 0, Math.PI * 2);
+      ctx.arc(px, py, selected ? radius + 1.5 : radius, 0, Math.PI * 2);
       ctx.fillStyle = color;
       ctx.fill();
       ctx.lineWidth = selected ? 2.2 : 1.3;
       ctx.strokeStyle = "#ffffff";
       ctx.stroke();
+
+      if (labelText && (selected || mapCam.zoom >= 2.6)) {
+        ctx.font = selected ? "700 12px Comfortaa, Segoe UI, sans-serif" : "600 11px Comfortaa, Segoe UI, sans-serif";
+        const tw = ctx.measureText(labelText).width;
+        const bx = Math.min(m.cssW - tw - 14, Math.max(6, px - tw / 2 - 6));
+        const by = py - radius - 26;
+        ctx.fillStyle = "rgba(10, 14, 24, 0.86)";
+        ctx.beginPath();
+        ctx.roundRect(bx, by, tw + 12, 20, 6);
+        ctx.fill();
+        ctx.strokeStyle = selected ? color : "rgba(255,255,255,0.22)";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.fillStyle = "#ffffff";
+        ctx.fillText(labelText, bx + 6, by + 13.5);
+      }
       ctx.restore();
     };
 
-    if (!showInfection) {
+    // World Spawn marker
+    if (data.spawn && data.spawn.x > 0 && data.spawn.y > 0) {
+      drawPin(data.spawn.x, data.spawn.y, "#4ade80", 4.5, false, mapCam.zoom >= 2 ? "Спавн" : "");
+    }
+
+    // Structures layer
+    if (mapLayers.structures) {
       const kindColor = {
         aether: "#d946ef",
         temple: "#f59e0b",
         dungeon: "#60a5fa",
         shrine: "#34d399",
         island: "#e0f2fe",
-        pyramid: "#fde047"
+        pyramid: "#fde047",
+        hive: "#fbbf24",
+        plantera: "#f43fd6"
       };
       for (const st of (data.structures || [])) {
+        if (st.kind === "plantera" && !mapLayers.plantera) continue;
         const isSel = scanSelectedPin && scanSelectedPin.x === st.x && scanSelectedPin.y === st.y;
-        drawPin(st.x, st.y, kindColor[st.kind] || "#fff", st.kind === "aether" || st.kind === "temple" ? 5 : 4, isSel);
+        const baseR = (st.kind === "aether" || st.kind === "temple" || st.kind === "dungeon") ? 5.2 : 4;
+        const shortLbl = st.kind === "aether" ? "Эфир"
+          : st.kind === "temple" ? "Храм"
+          : st.kind === "dungeon" ? "Темница"
+          : st.kind === "shrine" ? "Меч"
+          : st.kind === "plantera" ? "Бутон"
+          : st.kind === "hive" ? "Улей"
+          : st.name;
+        drawPin(st.x, st.y, kindColor[st.kind] || "#fff", baseR, isSel, isSel ? st.name : shortLbl);
       }
-    } else {
+    }
+
+    // Infection hotspots layer
+    if (mapLayers.infection || scanSubTab === "infection") {
       const inf = data.infection || {};
       const sets = [
-        { arr: inf.corruptHotspots || [], col: "#a855f7" },
-        { arr: inf.crimsonHotspots || [], col: "#f43f5e" },
-        { arr: inf.hallowHotspots || [], col: "#38bdf8" }
+        { arr: inf.corruptHotspots || [], col: "#a855f7", lbl: "Искажение" },
+        { arr: inf.crimsonHotspots || [], col: "#f43f5e", lbl: "Багрянец" },
+        { arr: inf.hallowHotspots || [], col: "#38bdf8", lbl: "Освящение" }
       ];
       for (const s of sets) {
         for (const hs of s.arr) {
           const isSel = scanSelectedPin && scanSelectedPin.x === hs.x && scanSelectedPin.y === hs.y;
-          drawPin(hs.x, hs.y, s.col, isSel ? 5.5 : 4, isSel);
+          drawPin(hs.x, hs.y, s.col, isSel ? 5.5 : 4.2, isSel, isSel ? `${s.lbl} (${hs.blocks} бл.)` : "");
         }
       }
     }
+
+    ctx.restore();
+
+    const zoomLbl = document.getElementById("proMapZoomLabel");
+    if (zoomLbl) zoomLbl.textContent = `${Math.round(mapCam.zoom * 100)}%`;
+  }
+
+  function focusMapOnTile(wx, wy, targetZoom = 4.5) {
+    if (!scanData) return;
+    mapCam.zoom = Math.max(mapCam.zoom, targetZoom);
+    mapCam.cx = wx / Math.max(1, scanData.width);
+    mapCam.cy = wy / Math.max(1, scanData.height);
+    clampMapCam();
+    const cv = document.getElementById("worldScanCanvas");
+    if (cv) drawWorldMap(cv, scanData);
   }
 
   function renderWorldScanner(mountEl, autoLoad = true) {
@@ -225,6 +443,7 @@ window.ProTools = (() => {
 
     const d = scanData;
     const inf = d.infection || {};
+    const pois = d.pois || {};
     const structures = d.structures || [];
     const kindMeta = {
       aether: { ico: "✨", color: "#d946ef" },
@@ -232,8 +451,14 @@ window.ProTools = (() => {
       dungeon: { ico: "🏰", color: "#60a5fa" },
       shrine: { ico: "⚔️", color: "#34d399" },
       island: { ico: "☁️", color: "#bae6fd" },
-      pyramid: { ico: "🏜️", color: "#fde047" }
+      pyramid: { ico: "🏜️", color: "#fde047" },
+      hive: { ico: "🐝", color: "#fbbf24" },
+      plantera: { ico: "🌺", color: "#f43fd6" }
     };
+    const lifeCount = (pois.lifeCrystals || []).length + (pois.lifeFruits || []).length;
+    const chestCount = (pois.chests || []).length;
+    const bulbCount = (pois.planteraBulbs || []).length;
+    const mapResLabel = d.minimap ? `HD ${d.minimap.w}×${d.minimap.h}` : "";
 
     const allHotspots = [
       ...(inf.corruptHotspots || []).map(h => ({ ...h, label: "Искажение", color: "#a855f7" })),
@@ -246,6 +471,7 @@ window.ProTools = (() => {
         <div>
           <strong style="font-size:17px;color:#fff;">Мир «${esc(d.title)}»</strong>
           <span class="tag num" style="margin-left:8px;">${d.width}×${d.height}</span>
+          ${mapResLabel ? `<span class="tag tag-blue num" style="margin-left:4px;">${mapResLabel}</span>` : ""}
           <span class="tag tag-accent num" style="margin-left:4px;">Скан: ${d.scanMs} мс</span>
           <span class="tag num" style="margin-left:4px;">Алтарей: ${d.altarCount}</span>
         </div>
@@ -258,31 +484,50 @@ window.ProTools = (() => {
       </div>
 
       <div class="chip-row" style="margin-bottom:12px;">
-        <button type="button" class="chip ${scanSubTab === "structures" ? "active" : ""}" data-scan-tab="structures">🗺️ Структуры и Эфир (${structures.length})</button>
+        <button type="button" class="chip ${scanSubTab === "structures" ? "active" : ""}" data-scan-tab="structures">🗺️ Структуры, Эфир и Ульи (${structures.length})</button>
         <button type="button" class="chip ${scanSubTab === "infection" ? "active" : ""}" data-scan-tab="infection">🧪 Очистка мира 100% (${(inf.corruptPct + inf.crimsonPct + inf.hallowPct).toFixed(2)}%)</button>
       </div>
 
       <div class="glass-card pro-map-card">
-        <div class="pro-map-stage ${scanRevealXray ? "revealed" : "blurred"}">
-          <canvas id="worldScanCanvas" class="pro-map-canvas"></canvas>
+        <div class="pro-map-toolbar">
+          <div class="pro-map-layers">
+            <button type="button" class="chip pro-layer-chip ${mapLayers.structures ? "active" : ""}" data-map-layer="structures">📍 Структуры</button>
+            ${bulbCount > 0 ? `<button type="button" class="chip pro-layer-chip ${mapLayers.plantera ? "active" : ""}" data-map-layer="plantera">🌺 Бутоны (${bulbCount})</button>` : ""}
+            <button type="button" class="chip pro-layer-chip ${mapLayers.life ? "active" : ""}" data-map-layer="life">❤️ Жизни (${lifeCount})</button>
+            <button type="button" class="chip pro-layer-chip ${mapLayers.chests ? "active" : ""}" data-map-layer="chests">📦 Сундуки (${chestCount})</button>
+            <button type="button" class="chip pro-layer-chip ${mapLayers.infection || scanSubTab === "infection" ? "active" : ""}" data-map-layer="infection">🧪 Очаги</button>
+          </div>
+          <div class="pro-map-zoom-controls">
+            <button type="button" class="btn btn-sm pro-zoom-btn" id="btnMapZoomOut" title="Отдалить">−</button>
+            <button type="button" class="btn btn-sm pro-zoom-btn num" id="btnMapZoomReset" title="Сбросить масштаб и центр"><span id="proMapZoomLabel">${Math.round(mapCam.zoom * 100)}%</span></button>
+            <button type="button" class="btn btn-sm pro-zoom-btn" id="btnMapZoomIn" title="Приблизить">+</button>
+            ${scanRevealXray && d.minimap && d.minimap.imageUrl ? `<a class="btn btn-sm pro-zoom-btn" href="${esc(d.minimap.imageUrl)}" download="terraria-map-${esc((d.title || "world").replace(/[^a-zA-Zа-яА-Я0-9_-]/g, "_"))}.png" title="Скачать полную HD-карту в PNG">📸 PNG</a>` : ""}
+          </div>
+        </div>
+        <div class="pro-map-stage pro-map-stage-hd ${scanRevealXray ? "revealed" : "blurred"}" id="proMapStage">
+          <canvas id="worldScanCanvas" class="pro-map-canvas pro-map-canvas-hd"></canvas>
           ${!scanRevealXray ? `
             <div class="pro-map-spoiler-veil">
               <div style="font-size:16px;font-weight:700;color:#fff;">Режим «Без спойлеров»</div>
-              <div style="font-size:12.5px;color:var(--text-dim);max-width:420px;margin:4px auto 12px;">
-                Ниже показаны только общие подсказки стороны и глубины. Нажмите кнопку, если хотите открыть полную карту мира и точные координаты.
+              <div style="font-size:12.5px;color:var(--text-dim);max-width:440px;margin:4px auto 12px;">
+                Ниже показаны только общие подсказки стороны и глубины. Нажмите кнопку, чтобы открыть чёткую HD-карту мира с зумом до 16×, пещерами и точными координатами.
               </div>
-              <button type="button" class="btn btn-primary" id="btnRevealMapOverlay">👁️ Показать карту и координаты</button>
+              <button type="button" class="btn btn-primary" id="btnRevealMapOverlay">👁️ Показать HD-карту и координаты</button>
             </div>
           ` : ""}
         </div>
-        <div class="pro-map-legend">
-          <span><i style="background:#d946ef"></i> Эфир (Мерцание)</span>
-          <span><i style="background:#f59e0b"></i> Храм</span>
-          <span><i style="background:#60a5fa"></i> Данж</span>
-          <span><i style="background:#34d399"></i> Святилище меча</span>
-          <span><i style="background:#a855f7"></i> Искажение</span>
-          <span><i style="background:#f43f5e"></i> Багрянец</span>
-          <span><i style="background:#38bdf8"></i> Освящение</span>
+        <div class="pro-map-hud">
+          <span id="proMapHoverCoords" class="num">Колёсико — зум до 16× • Перетаскивание — сдвиг • Клик по карточке ниже приблизит точку</span>
+          <span class="pro-map-legend" style="margin-top:0;">
+            <span><i style="background:#4ade80"></i> Спавн</span>
+            <span><i style="background:#d946ef"></i> Эфир</span>
+            <span><i style="background:#f59e0b"></i> Храм</span>
+            <span><i style="background:#60a5fa"></i> Данж</span>
+            <span><i style="background:#fbbf24"></i> Ульи</span>
+            <span><i style="background:#f43fd6"></i> Бутоны</span>
+            <span><i style="background:#ff4d9e"></i> Кристаллы</span>
+            <span><i style="background:#a855f7"></i> Зло / Освящение</span>
+          </span>
         </div>
       </div>
 
@@ -354,7 +599,128 @@ window.ProTools = (() => {
       `}
     `;
 
-    paintWorldCanvas(mountEl.querySelector("#worldScanCanvas"), d, scanSubTab === "infection");
+    const canvas = mountEl.querySelector("#worldScanCanvas");
+    if (d.minimap && d.minimap.imageUrl && (!mapImgObj || mapImgUrl !== d.minimap.imageUrl)) {
+      mapImgUrl = d.minimap.imageUrl;
+      const im = new Image();
+      im.onload = () => {
+        mapImgObj = im;
+        if (document.getElementById("worldScanCanvas") === canvas) drawWorldMap(canvas, d);
+      };
+      im.src = mapImgUrl;
+    }
+    drawWorldMap(canvas, d);
+
+    // Interactive Zoom (wheel toward cursor), Pan (drag), Double-Click zoom & Live GPS HUD
+    if (canvas) {
+      let dragging = false;
+      let dragLastX = 0;
+      let dragLastY = 0;
+      const hudEl = mountEl.querySelector("#proMapHoverCoords");
+
+      canvas.addEventListener("wheel", (e) => {
+        if (!scanRevealXray) return;
+        e.preventDefault();
+        const rect = canvas.getBoundingClientRect();
+        const sx = e.clientX - rect.left;
+        const sy = e.clientY - rect.top;
+        const m0 = getMapRectMetrics(canvas, d);
+        const normX = (sx - m0.offX) / m0.drawW;
+        const normY = (sy - m0.offY) / m0.drawH;
+        const factor = e.deltaY < 0 ? 1.28 : 1 / 1.28;
+        mapCam.zoom = Math.max(1, Math.min(16, mapCam.zoom * factor));
+        const m1 = getMapRectMetrics(canvas, d);
+        mapCam.cx = normX - (sx - m1.cssW / 2) / m1.drawW;
+        mapCam.cy = normY - (sy - m1.cssH / 2) / m1.drawH;
+        drawWorldMap(canvas, d);
+      }, { passive: false });
+
+      canvas.addEventListener("mousedown", (e) => {
+        if (!scanRevealXray || e.button !== 0) return;
+        dragging = true;
+        dragLastX = e.clientX;
+        dragLastY = e.clientY;
+        canvas.classList.add("is-dragging");
+      });
+
+      const stopDrag = () => {
+        if (!dragging) return;
+        dragging = false;
+        canvas.classList.remove("is-dragging");
+      };
+      if (mapCleanupMouseUp) window.removeEventListener("mouseup", mapCleanupMouseUp);
+      mapCleanupMouseUp = stopDrag;
+      window.addEventListener("mouseup", stopDrag);
+
+      canvas.addEventListener("mousemove", (e) => {
+        if (!scanRevealXray) return;
+        const rect = canvas.getBoundingClientRect();
+        const sx = e.clientX - rect.left;
+        const sy = e.clientY - rect.top;
+        const m = getMapRectMetrics(canvas, d);
+        if (dragging) {
+          const dx = e.clientX - dragLastX;
+          const dy = e.clientY - dragLastY;
+          dragLastX = e.clientX;
+          dragLastY = e.clientY;
+          mapCam.cx -= dx / m.drawW;
+          mapCam.cy -= dy / m.drawH;
+          drawWorldMap(canvas, d);
+        }
+        if (hudEl) {
+          const wx = Math.round(((sx - m.offX) / m.drawW) * d.width);
+          const wy = Math.round(((sy - m.offY) / m.drawH) * d.height);
+          if (wx >= 0 && wx < d.width && wy >= 0 && wy < d.height) {
+            let nearName = "";
+            let bestDist = 18;
+            for (const st of structures) {
+              const px = m.offX + (st.x / d.width) * m.drawW;
+              const py = m.offY + (st.y / d.height) * m.drawH;
+              const dist = Math.hypot(px - sx, py - sy);
+              if (dist < bestDist) {
+                bestDist = dist;
+                nearName = ` • 📍 ${st.name}`;
+              }
+            }
+            hudEl.textContent = `🧭 ${formatGpsCoords(wx, wy, d)} (${wx}, ${wy})${nearName}`;
+          }
+        }
+      });
+
+      canvas.addEventListener("mouseleave", stopDrag);
+
+      canvas.addEventListener("dblclick", (e) => {
+        if (!scanRevealXray) return;
+        const rect = canvas.getBoundingClientRect();
+        const sx = e.clientX - rect.left;
+        const sy = e.clientY - rect.top;
+        const m = getMapRectMetrics(canvas, d);
+        const wx = ((sx - m.offX) / m.drawW) * d.width;
+        const wy = ((sy - m.offY) / m.drawH) * d.height;
+        if (mapCam.zoom >= 8) {
+          mapCam = { zoom: 1, cx: 0.5, cy: 0.5 };
+          drawWorldMap(canvas, d);
+        } else {
+          focusMapOnTile(wx, wy, Math.min(16, mapCam.zoom * 2.2));
+        }
+      });
+    }
+
+    const zIn = mountEl.querySelector("#btnMapZoomIn");
+    if (zIn) zIn.addEventListener("click", () => { mapCam.zoom = Math.min(16, mapCam.zoom * 1.6); drawWorldMap(canvas, d); });
+    const zOut = mountEl.querySelector("#btnMapZoomOut");
+    if (zOut) zOut.addEventListener("click", () => { mapCam.zoom = Math.max(1, mapCam.zoom / 1.6); drawWorldMap(canvas, d); });
+    const zReset = mountEl.querySelector("#btnMapZoomReset");
+    if (zReset) zReset.addEventListener("click", () => { mapCam = { zoom: 1, cx: 0.5, cy: 0.5 }; drawWorldMap(canvas, d); });
+
+    mountEl.querySelectorAll("[data-map-layer]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const k = btn.dataset.mapLayer;
+        mapLayers[k] = !mapLayers[k];
+        btn.classList.toggle("active", mapLayers[k]);
+        drawWorldMap(canvas, d);
+      });
+    });
 
     const toggleX = mountEl.querySelector("#btnToggleXray");
     if (toggleX) toggleX.addEventListener("click", () => { scanRevealXray = !scanRevealXray; renderWorldScanner(mountEl, false); });
@@ -363,13 +729,27 @@ window.ProTools = (() => {
     const refBtn = mountEl.querySelector("#btnScanRefresh");
     if (refBtn) refBtn.addEventListener("click", () => loadWorldScan(true));
     mountEl.querySelectorAll("[data-scan-tab]").forEach(btn => {
-      btn.addEventListener("click", () => { scanSubTab = btn.dataset.scanTab; scanSelectedPin = null; renderWorldScanner(mountEl, false); });
+      btn.addEventListener("click", () => {
+        scanSubTab = btn.dataset.scanTab;
+        if (scanSubTab === "infection") mapLayers.infection = true;
+        scanSelectedPin = null;
+        renderWorldScanner(mountEl, false);
+      });
     });
     mountEl.querySelectorAll("[data-pin-x]").forEach(btn => {
       btn.addEventListener("click", () => {
-        scanSelectedPin = { x: parseInt(btn.dataset.pinX, 10), y: parseInt(btn.dataset.pinY, 10) };
-        if (!scanRevealXray) scanRevealXray = true;
+        const px = parseInt(btn.dataset.pinX, 10);
+        const py = parseInt(btn.dataset.pinY, 10);
+        scanSelectedPin = { x: px, y: py };
+        const wasHidden = !scanRevealXray;
+        if (wasHidden) scanRevealXray = true;
+        mapCam.zoom = Math.max(mapCam.zoom, 4.5);
+        mapCam.cx = px / Math.max(1, d.width);
+        mapCam.cy = py / Math.max(1, d.height);
+        clampMapCam();
         renderWorldScanner(mountEl, false);
+        const stg = mountEl.querySelector("#proMapStage");
+        if (stg) stg.scrollIntoView({ behavior: "smooth", block: "nearest" });
       });
     });
   }
