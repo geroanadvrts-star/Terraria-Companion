@@ -78,30 +78,30 @@ window.App = (() => {
     {
       id: "pixel-terraria",
       name: "Классическая Terraria",
-      desc: "РПГ-рамки инвентаря с двойной обводкой, прямоугольные кнопки и золотой акцент",
+      desc: "Строгие квадратные РПГ-рамки (4px), синий инвентарь с золотой окантовкой и без пилюль",
       previewCls: "smp-pixel-terraria",
-      tag: "РПГ-рамки"
+      tag: "Квадратный RPG"
     },
     {
       id: "cyber-cut",
       name: "Киберпанк / Неон",
-      desc: "Скошенные 45° углы у фреймов и кнопок, неоновые грани циан + маджента",
+      desc: "Ноль скруглений (0px) и 45° скошенные грани на всех фреймах, кнопках и панели",
       previewCls: "smp-cyber-cut",
       tag: "Скошенные углы"
     },
     {
       id: "parchment-forge",
-      name: "Кузница и Пергамент",
-      desc: "Тёплые кованые рамки с латунной каймой, мягкие квадратные кнопки и янтарный блеск",
+      name: "Кованая Кузница",
+      desc: "Тёмное кованое железо (5–6px), двойная бронзовая рамка, золотой жар и тёплая панель",
       previewCls: "smp-parchment-forge",
-      tag: "Тёплый фэнтези"
+      tag: "Бронза и горн"
     },
     {
       id: "minimal-soft",
       name: "Чистый Минимализм",
-      desc: "Плоские матовые карточки с ровной рамкой 1px, без шума и с минимальной нагрузкой на GPU",
+      desc: "Ни одной обводки — объём кнопок, карточек и полей строится исключительно мягкими тенями",
       previewCls: "smp-minimal-soft",
-      tag: "Макс. читаемость"
+      tag: "Только тени"
     }
   ];
 
@@ -1243,7 +1243,7 @@ window.App = (() => {
         id: "about",
         title: "Обновления и система",
         desc: "Проверка свежих релизов на GitHub, информация о сборке на Rust и быстрый сброс оформления",
-        badge: "v2.7.0-rust",
+        badge: "v2.7.1-rust",
         accent: "rose",
         spriteHtml: window.Icons.itemSprite(4956, "Zenith", 64, false),
         miniSpriteHtml: window.Icons.itemSprite(4956, "Zenith", 18, true)
@@ -1259,7 +1259,7 @@ window.App = (() => {
               <p class="page-subtitle">Стили интерфейса, шрифты, горячие клавиши на любой раскладке, окно и синхронизация</p>
             </div>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-              <span class="tag tag-accent num">v2.7.0-rust</span>
+              <span class="tag tag-accent num">v2.7.1-rust</span>
               <button type="button" class="btn btn-sm" id="btnSettingsBackHome">${window.Icons.svg("arrowLeft")} Закрыть</button>
             </div>
           </div>
@@ -1646,7 +1646,7 @@ window.App = (() => {
                 <h3 class="settings-panel-title">Terraria Companion — нативное приложение на Rust</h3>
                 <p class="settings-panel-sub">Быстрый WebView2-интерфейс, локальный кэш Вики, HD-сканер мира, парсер .wld/.plr 1.4.5+</p>
               </div>
-              <span class="tag tag-accent num" style="font-size:13px;padding:4px 12px;">v2.7.0-rust</span>
+              <span class="tag tag-accent num" style="font-size:13px;padding:4px 12px;">v2.7.1-rust</span>
             </div>
             <div class="settings-big-grid">
               <button type="button" class="settings-big-btn" id="btnSettingsCheckUpdate">

@@ -72,6 +72,25 @@ html[data-theme="glass"] {
   --glow-b: rgba(155, 81, 224, 0.035);
   --radius: 18px;
   --radius-sm: 11px;
+  --r-card: 18px;
+  --r-tile: 22px;
+  --r-tile-box: 26px;
+  --r-btn: 999px;
+  --r-chip: 999px;
+  --r-icon: 50%;
+  --r-nav-item: 999px;
+  --r-track: 99px;
+  --sb-radius: var(--sb-half);
+  --sb-left-bg: linear-gradient(90deg, #101013 0%, #141418 100%);
+  --sb-mid-bg: linear-gradient(90deg, #141418 0%, #17171c 100%);
+  --sb-right-bg: linear-gradient(90deg, #17171c 0%, #1e1e24 100%);
+  --sb-left-rim: linear-gradient(90deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0.03) 100%);
+  --sb-mid-border: rgba(255, 255, 255, 0.04);
+  --sb-right-rim: linear-gradient(90deg, rgba(255, 255, 255, 0.04) 0%, rgba(255, 255, 255, 0.48) 100%);
+  --sb-right-rim-open: linear-gradient(90deg, rgba(255, 255, 255, 0.04) 0%, rgba(255, 255, 255, 0.68) 100%);
+  --gnav-circle-bg: linear-gradient(95deg, #121216, #28282f);
+  --gnav-circle-hover-bg: linear-gradient(95deg, #19191f, #34343d);
+  --gnav-circle-active-bg: linear-gradient(95deg, #1e1e25, #40404c);
   --shadow: 0 16px 42px rgba(0, 0, 0, 0.65);
   --ease-spring: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-bounce: cubic-bezier(0.22, 1.38, 0.36, 1);
@@ -127,7 +146,7 @@ button, input, select, textarea {
 /* Subtle scrollbars */
 ::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.18); border-radius: 99px; }
+::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.18); border-radius: var(--r-track, 99px); }
 ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.34); }
 
 .ui-ico {
@@ -434,9 +453,8 @@ body.is-desktop .win-resize-grip {
 .sb-cap-left {
   left: 0;
   width: calc(var(--sb-half) + 1px);
-  border-radius: var(--sb-half) 0 0 var(--sb-half);
-  background: linear-gradient(90deg, #101013 0%, #141418 100%) padding-box,
-    linear-gradient(90deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0.03) 100%) border-box;
+  border-radius: var(--sb-radius) 0 0 var(--sb-radius);
+  background: var(--sb-left-bg) padding-box, var(--sb-left-rim) border-box;
   border: 1px solid transparent;
   border-right: 0;
   pointer-events: auto;
@@ -444,10 +462,11 @@ body.is-desktop .win-resize-grip {
 .sb-mid {
   left: calc(var(--sb-half) - 0.5px);
   width: calc(var(--sb-shift) + 1px);
-  background: linear-gradient(90deg, #141418 0%, #17171c 100%) padding-box,
-    linear-gradient(90deg, rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0.04)) border-box;
-  border-top: 1px solid rgba(255, 255, 255, 0.04);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+  border-radius: 0;
+  background: var(--sb-mid-bg) padding-box,
+    linear-gradient(90deg, var(--sb-mid-border), var(--sb-mid-border)) border-box;
+  border-top: 1px solid var(--sb-mid-border);
+  border-bottom: 1px solid var(--sb-mid-border);
   transform-origin: 0 50%;
   transform: scale3d(0.0001, 1, 1);
   transition: transform 0.26s var(--ease-spring);
@@ -456,9 +475,8 @@ body.is-desktop .win-resize-grip {
 .sb-cap-right {
   left: var(--sb-half);
   width: var(--sb-half);
-  border-radius: 0 var(--sb-half) var(--sb-half) 0;
-  background: linear-gradient(90deg, #17171c 0%, #1e1e24 100%) padding-box,
-    linear-gradient(90deg, rgba(255, 255, 255, 0.04) 0%, rgba(255, 255, 255, 0.48) 100%) border-box;
+  border-radius: 0 var(--sb-radius) var(--sb-radius) 0;
+  background: var(--sb-right-bg) padding-box, var(--sb-right-rim) border-box;
   border: 1px solid transparent;
   border-left: 0;
   transform: translate3d(0, 0, 0);
@@ -473,8 +491,7 @@ body.is-desktop .win-resize-grip {
   border-radius: inherit;
   border: 1px solid transparent;
   border-left: 0;
-  background: transparent padding-box,
-    linear-gradient(90deg, rgba(255, 255, 255, 0.04) 0%, rgba(255, 255, 255, 0.68) 100%) border-box;
+  background: transparent padding-box, var(--sb-right-rim-open) border-box;
   opacity: 0;
   transition: opacity 0.2s ease;
   pointer-events: none;
@@ -515,7 +532,7 @@ body.is-desktop .win-resize-grip {
   align-items: center;
   gap: 15px;
   padding: 2px;
-  border-radius: 999px;
+  border-radius: var(--r-nav-item);
   border: 1px solid transparent;
   background: transparent;
   color: var(--text-dim);
@@ -533,7 +550,7 @@ body.is-desktop .win-resize-grip {
   content: "";
   position: absolute;
   inset: 0;
-  border-radius: 999px;
+  border-radius: inherit;
   background: rgba(255, 255, 255, 0.07);
   border: 1px solid rgba(255, 255, 255, 0.14);
   opacity: 0;
@@ -569,8 +586,8 @@ body.is-desktop .win-resize-grip {
   width: 58px;
   height: 58px;
   min-width: 58px;
-  border-radius: 50%;
-  background: linear-gradient(95deg, #121216, #28282f) padding-box, var(--glass-rim-sm) border-box;
+  border-radius: var(--r-icon);
+  background: var(--gnav-circle-bg) padding-box, var(--glass-rim-sm) border-box;
   border: 1px solid transparent;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
   display: inline-flex;
@@ -588,11 +605,11 @@ body.is-desktop .win-resize-grip {
 }
 
 .gnav-item:hover .gnav-circle {
-  background: linear-gradient(95deg, #19191f, #34343d) padding-box, var(--glass-rim-sm-strong) border-box;
+  background: var(--gnav-circle-hover-bg) padding-box, var(--glass-rim-sm-strong) border-box;
   transform: scale3d(1.06, 1.06, 1);
 }
 .gnav-item.active .gnav-circle {
-  background: linear-gradient(95deg, #1e1e25, #40404c) padding-box, var(--glass-rim-sm-strong) border-box;
+  background: var(--gnav-circle-active-bg) padding-box, var(--glass-rim-sm-strong) border-box;
   color: #fff;
 }
 
@@ -2650,7 +2667,7 @@ body.is-desktop .win-resize-grip {
   content: "";
   position: absolute;
   inset: -1px;
-  border-radius: 50%;
+  border-radius: inherit;
   box-shadow: 0 0 11px rgba(220, 238, 255, 0.36), inset 0 0 8px rgba(220, 238, 255, 0.16);
   pointer-events: none;
   will-change: opacity;
@@ -6971,7 +6988,7 @@ html[data-font="jetbrains"][data-font-scale="large"] { --ui-font-size: 15px; }
    UI INTERFACE STYLES (5 DISTINCT FRAME & BUTTON GEOMETRIES)
    ========================================================== */
 
-/* Non-frost styles hide winter ice overlays & snow caps by default (snow canvas stays user-toggleable) */
+/* Non-frost styles hide winter ice overlays, snow caps, and circular frost halos */
 html[data-ui-style]:not([data-ui-style="frost-glass"]) .glass-card::before,
 html[data-ui-style]:not([data-ui-style="frost-glass"]) .card::before,
 html[data-ui-style]:not([data-ui-style="frost-glass"]) .glass-search-bar::before,
@@ -6981,274 +6998,714 @@ html[data-ui-style]:not([data-ui-style="frost-glass"]) .sb-cap-right::before,
 html[data-ui-style]:not([data-ui-style="frost-glass"]) .cmd-dialog::before,
 html[data-ui-style]:not([data-ui-style="frost-glass"]) .modal-card::before,
 html[data-ui-style]:not([data-ui-style="frost-glass"]) .wiki-reader-card::before,
-html[data-ui-style]:not([data-ui-style="frost-glass"]) .top-snow-cap {
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .top-snow-cap,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .gnav-item.active .gnav-circle::after {
   opacity: 0 !important;
+  display: none !important;
   pointer-events: none;
+}
+
+/* Universal geometry token cascade across all rounded UI components for non-frost styles */
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .card,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .glass-card,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .modal-card,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .cmd-dialog,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .wiki-reader-card,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .wiki-hero-slot,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .craft-suggest-dropdown,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .build-style-card,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .skel-slot,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .pro-recap-canvas,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .acad-hero-sprite,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .hud-card,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .hud-bar,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .misc-warn-banner,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .reforge-hero,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .reforge-wallet-box,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .boss-unlocks-card,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .settings-panel,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .settings-style-card,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .settings-big-btn,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .form-input {
+  border-radius: var(--r-card) !important;
+}
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .misc-hub-tile,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .settings-hub-tile {
+  border-radius: var(--r-tile) !important;
+}
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .misc-hub-sprite-box {
+  border-radius: var(--r-tile-box) !important;
+}
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .btn,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .glass-search-bar,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .glass-brand,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .wiki-search-input,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .wiki-article-body a,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .wiki-article-body .i,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .wiki-cat-btn,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .toast,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .win-controls,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .drop-card,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .build-item-btn,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .boss-row,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .craft-selector-card,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .picked-craft-row,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .class-tab,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .wiki-result-card,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .save-world-item,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .settings-font-card,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .settings-kbd-row,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .settings-key-tester,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .boss-tl-node,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .reforge-pick,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .reforge-mini-card {
+  border-radius: var(--r-btn) !important;
+}
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .chip,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .tag,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .gnav-badge,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .glass-kbd,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .world-badge-pill,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .wiki-link-chip,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .wiki-tab-pill,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .recipe-own-dot,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .prep-potion-chip,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .build-own-badge,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .build-equipped-badge,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .mob-drop-own-pill,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .header-timer-pill,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .event-mini-badge,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .team-task-who-pill,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .live-game-pill,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .skel-chip,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .misc-hub-badge,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .acad-mini-chip,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .update-badge-btn,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .doc-sev-badge,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .settings-kbd-pill,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .hud-timer-row,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .hud-goal-row,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .hud-live-row {
+  border-radius: var(--r-chip) !important;
+}
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .gnav-circle,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .glass-circle-btn,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .icon-btn,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .win-ctrl-btn,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .boss-row-check,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .tree-check,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .stage-dot,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .wiki-tab-close,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .wiki-tab-add,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .build-pin-btn,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .misc-hub-arrow,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .acad-mistake-num,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .plan-preset-del,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .sprite-slot,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .item-mini-slot,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .brand-icon-box,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .brand-app-icon,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .cmd-item-ico,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .misc-sb-ico,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .char-shimmer-chip {
+  border-radius: var(--r-icon) !important;
+}
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .gnav-item,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .gnav-item::before {
+  border-radius: var(--r-nav-item) !important;
+}
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .craft-glass-bar,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .craft-glass-fill,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .progress-bar,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .progress-fill,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .stage-path-track,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .stage-path-fill,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .char-hp-track,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .char-angler-track,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .def-hp-bar,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .pro-dps-track,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .pro-dps-fill,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .acad-stat-track,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .acad-stat-fill,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .mob-mini-track,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .mob-mini-fill {
+  border-radius: var(--r-track) !important;
 }
 
 /* ---------- 2. CLASSIC TERRARIA RPG STYLE (pixel-terraria) ---------- */
 html[data-ui-style="pixel-terraria"] {
-  --bg-0: #0d142b;
-  --bg-1: rgba(24, 34, 74, 0.92);
-  --bg-2: rgba(34, 48, 102, 0.92);
-  --bg-3: rgba(48, 66, 134, 0.95);
-  --glass-bg: linear-gradient(180deg, #1b2756 0%, #141d42 100%);
-  --glass-btn-bg: linear-gradient(180deg, #273878 0%, #1b2859 100%);
-  --glass-btn-hover-bg: linear-gradient(180deg, #344a9a 0%, #243678 100%);
-  --glass-sub-bg: linear-gradient(180deg, #18234d 0%, #121a3b 100%);
-  --glass-sub-hover-bg: linear-gradient(180deg, #243470 0%, #1b2859 100%);
-  --glass-rim: linear-gradient(180deg, #6884db 0%, #394d96 100%);
-  --glass-rim-strong: linear-gradient(180deg, #facc15 0%, #d97706 100%);
-  --glass-rim-sm: linear-gradient(180deg, #5670c7 0%, #324485 100%);
+  --bg-0: #0b1126;
+  --bg-1: rgba(22, 33, 74, 0.95);
+  --bg-2: rgba(31, 46, 102, 0.95);
+  --bg-3: rgba(45, 65, 138, 0.96);
+  --glass-bg: linear-gradient(180deg, #1b285c 0%, #121b40 100%);
+  --glass-btn-bg: linear-gradient(180deg, #283c85 0%, #1a275c 100%);
+  --glass-btn-hover-bg: linear-gradient(180deg, #354fa8 0%, #24377c 100%);
+  --glass-sub-bg: linear-gradient(180deg, #182350 0%, #11193b 100%);
+  --glass-sub-hover-bg: linear-gradient(180deg, #243575 0%, #192659 100%);
+  --glass-rim: linear-gradient(180deg, #6b88e0 0%, #3a4f9c 100%);
+  --glass-rim-strong: linear-gradient(180deg, #fde047 0%, #d97706 100%);
+  --glass-rim-sm: linear-gradient(180deg, #5c78d1 0%, #33478c 100%);
   --glass-rim-sm-strong: linear-gradient(180deg, #fde047 0%, #eab308 100%);
   --glass-rim-accent: linear-gradient(180deg, #fde047 0%, #ca8a04 100%);
-  --glass-border: #4960b5;
+  --glass-border: #4d66bf;
   --glass-border-strong: #facc15;
-  --glass-shadow: 0 4px 0 #070b1a, 0 10px 24px rgba(0, 0, 0, 0.55);
+  --glass-shadow: 3px 3px 0 #060919, 0 10px 24px rgba(0, 0, 0, 0.52);
   --glass-btn-shadow: 0 3px 0 #070b1a;
-  --border: rgba(104, 132, 219, 0.42);
-  --border-strong: rgba(250, 204, 21, 0.72);
+  --border: rgba(107, 136, 224, 0.48);
+  --border-strong: rgba(250, 204, 21, 0.78);
   --accent: #eab308;
   --accent-bright: #fde047;
   --accent-dim: rgba(234, 179, 8, 0.22);
   --accent-glow: rgba(250, 204, 21, 0.45);
-  --radius: 6px;
-  --radius-sm: 4px;
+  --radius: 4px;
+  --radius-sm: 3px;
+  --r-card: 4px;
+  --r-tile: 4px;
+  --r-tile-box: 4px;
+  --r-btn: 4px;
+  --r-chip: 3px;
+  --r-icon: 4px;
+  --r-nav-item: 4px;
+  --r-track: 2px;
+  --sb-radius: 6px;
+  --sb-left-bg: linear-gradient(180deg, #1a2759 0%, #121b40 100%);
+  --sb-mid-bg: linear-gradient(180deg, #1a2759 0%, #121b40 100%);
+  --sb-right-bg: linear-gradient(180deg, #1d2b63 0%, #131d45 100%);
+  --sb-left-rim: linear-gradient(180deg, #6885de 0%, #3d52a3 100%);
+  --sb-mid-border: #556fc7;
+  --sb-right-rim: linear-gradient(180deg, #6885de 0%, #3d52a3 100%);
+  --sb-right-rim-open: linear-gradient(180deg, #fde047 0%, #eab308 100%);
+  --gnav-circle-bg: linear-gradient(180deg, #273a80 0%, #182557 100%);
+  --gnav-circle-hover-bg: linear-gradient(180deg, #354ea8 0%, #233578 100%);
+  --gnav-circle-active-bg: linear-gradient(180deg, #3e5cc2 0%, #263982 100%);
+}
+html[data-ui-style="pixel-terraria"] .sb-cap-left {
+  border-width: 2px 0 2px 2px !important;
+}
+html[data-ui-style="pixel-terraria"] .sb-mid {
+  border-top-width: 2px !important;
+  border-bottom-width: 2px !important;
+}
+html[data-ui-style="pixel-terraria"] .sb-cap-right {
+  border-width: 2px 2px 2px 0 !important;
+}
+html[data-ui-style="pixel-terraria"] .sb-shell {
+  filter: drop-shadow(4px 4px 0 rgba(5, 8, 22, 0.85));
+}
+html[data-ui-style="pixel-terraria"] .gnav-circle {
+  border: 2px solid #5c78d1 !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 3px 0 #070b1a !important;
+}
+html[data-ui-style="pixel-terraria"] .gnav-item:hover .gnav-circle {
+  border-color: #93c5fd !important;
+}
+html[data-ui-style="pixel-terraria"] .gnav-item.active .gnav-circle {
+  border-color: #fde047 !important;
+  box-shadow: inset 0 0 0 1px rgba(253, 224, 71, 0.35), 0 0 12px rgba(250, 204, 21, 0.32), 0 3px 0 #070b1a !important;
+}
+html[data-ui-style="pixel-terraria"] .gnav-item::before {
+  background: rgba(45, 68, 148, 0.35) !important;
+  border: 2px solid rgba(107, 136, 224, 0.45) !important;
+}
+html[data-ui-style="pixel-terraria"] .glass-sidebar.is-expanded .gnav-item.active::before {
+  background: linear-gradient(90deg, rgba(62, 92, 194, 0.46), rgba(38, 57, 130, 0.32)) !important;
+  border-color: rgba(250, 204, 21, 0.72) !important;
 }
 html[data-ui-style="pixel-terraria"] .card,
 html[data-ui-style="pixel-terraria"] .glass-card,
 html[data-ui-style="pixel-terraria"] .modal-card,
 html[data-ui-style="pixel-terraria"] .cmd-dialog,
-html[data-ui-style="pixel-terraria"] .wiki-reader-card {
-  border-radius: 6px !important;
-  border: 2px solid #5670c7 !important;
-  background: linear-gradient(180deg, rgba(29, 42, 92, 0.94), rgba(19, 28, 64, 0.96)) !important;
-  box-shadow: inset 0 0 0 2px rgba(9, 13, 34, 0.7), 4px 4px 0 rgba(5, 8, 22, 0.78) !important;
+html[data-ui-style="pixel-terraria"] .wiki-reader-card,
+html[data-ui-style="pixel-terraria"] .misc-hub-tile,
+html[data-ui-style="pixel-terraria"] .settings-hub-tile {
+  border: 2px solid #5874d1 !important;
+  background: linear-gradient(180deg, rgba(28, 41, 92, 0.96), rgba(18, 27, 64, 0.98)) !important;
+  box-shadow: inset 0 0 0 2px rgba(8, 12, 32, 0.68), 4px 4px 0 rgba(5, 8, 22, 0.82) !important;
 }
 html[data-ui-style="pixel-terraria"] .btn,
-html[data-ui-style="pixel-terraria"] .chip,
+html[data-ui-style="pixel-terraria"] .glass-circle-btn,
 html[data-ui-style="pixel-terraria"] .glass-search-bar,
 html[data-ui-style="pixel-terraria"] .glass-brand,
-html[data-ui-style="pixel-terraria"] .world-badge-pill,
-html[data-ui-style="pixel-terraria"] .tag {
-  border-radius: 6px !important;
+html[data-ui-style="pixel-terraria"] .win-controls {
+  border: 2px solid #5874d1 !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 3px 0 #080c21 !important;
 }
-html[data-ui-style="pixel-terraria"] .btn {
-  border: 2px solid #5670c7 !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 3px 0 #090e24 !important;
-}
-html[data-ui-style="pixel-terraria"] .btn:hover {
+html[data-ui-style="pixel-terraria"] .btn:hover,
+html[data-ui-style="pixel-terraria"] .glass-circle-btn:hover {
   border-color: #fde047 !important;
   color: #fef08a;
 }
 html[data-ui-style="pixel-terraria"] .btn:active {
   transform: translateY(2px) !important;
-  box-shadow: 0 1px 0 #090e24 !important;
+  box-shadow: 0 1px 0 #080c21 !important;
 }
 html[data-ui-style="pixel-terraria"] .btn-primary,
 html[data-ui-style="pixel-terraria"] .btn-connect {
-  background: linear-gradient(180deg, #d99b14 0%, #a16207 100%) !important;
+  background: linear-gradient(180deg, #e5a312 0%, #a86506 100%) !important;
   border-color: #fef08a !important;
   color: #fffbeb !important;
-}
-html[data-ui-style="pixel-terraria"] .gnav-circle,
-html[data-ui-style="pixel-terraria"] .glass-circle-btn,
-html[data-ui-style="pixel-terraria"] .icon-btn,
-html[data-ui-style="pixel-terraria"] .sprite-slot,
-html[data-ui-style="pixel-terraria"] .item-mini-slot {
-  border-radius: 6px !important;
-}
-html[data-ui-style="pixel-terraria"] .gnav-item,
-html[data-ui-style="pixel-terraria"] .sb-cap-left,
-html[data-ui-style="pixel-terraria"] .sb-cap-right,
-html[data-ui-style="pixel-terraria"] .sb-mid {
-  border-radius: 6px !important;
-}
-html[data-ui-style="pixel-terraria"] .gnav-item.active .gnav-circle {
-  border-color: #fde047 !important;
-  background: linear-gradient(180deg, #3b53ad, #26387c) !important;
-}
-html[data-ui-style="pixel-terraria"] .drop-card,
-html[data-ui-style="pixel-terraria"] .build-item-btn,
-html[data-ui-style="pixel-terraria"] .boss-row,
-html[data-ui-style="pixel-terraria"] .misc-hub-tile,
-html[data-ui-style="pixel-terraria"] .settings-hub-tile {
-  border-radius: 6px !important;
 }
 
 /* ---------- 3. CYBERPUNK / NEON CUT CORNERS (cyber-cut) ---------- */
 html[data-ui-style="cyber-cut"] {
-  --bg-0: #060811;
-  --bg-1: rgba(11, 16, 30, 0.92);
-  --bg-2: rgba(16, 23, 42, 0.92);
-  --bg-3: rgba(24, 34, 60, 0.95);
-  --glass-bg: linear-gradient(135deg, #0b1020 0%, #0f162a 60%, #151430 100%);
-  --glass-btn-bg: linear-gradient(135deg, #0f172a 0%, #16223d 100%);
-  --glass-btn-hover-bg: linear-gradient(135deg, #162340 0%, #1f325a 100%);
-  --glass-sub-bg: linear-gradient(135deg, #0c1222 0%, #121b31 100%);
-  --glass-sub-hover-bg: linear-gradient(135deg, #13203b 0%, #1a2c4f 100%);
-  --glass-rim: linear-gradient(135deg, rgba(34, 211, 238, 0.65) 0%, rgba(34, 211, 238, 0.12) 45%, rgba(217, 70, 239, 0.6) 100%);
-  --glass-rim-strong: linear-gradient(135deg, rgba(34, 211, 238, 0.95) 0%, rgba(217, 70, 239, 0.9) 100%);
-  --glass-rim-sm: linear-gradient(135deg, rgba(34, 211, 238, 0.52) 0%, rgba(217, 70, 239, 0.42) 100%);
-  --glass-rim-sm-strong: linear-gradient(135deg, rgba(34, 211, 238, 0.95) 0%, rgba(217, 70, 239, 0.88) 100%);
+  --bg-0: #060812;
+  --bg-1: rgba(10, 15, 30, 0.94);
+  --bg-2: rgba(15, 22, 42, 0.94);
+  --bg-3: rgba(23, 33, 62, 0.96);
+  --glass-bg: linear-gradient(135deg, #0a1021 0%, #0f172e 55%, #171334 100%);
+  --glass-btn-bg: linear-gradient(135deg, #0e162b 0%, #162342 100%);
+  --glass-btn-hover-bg: linear-gradient(135deg, #152242 0%, #203460 100%);
+  --glass-sub-bg: linear-gradient(135deg, #0c1326 0%, #131c36 100%);
+  --glass-sub-hover-bg: linear-gradient(135deg, #132140 0%, #1d2f58 100%);
+  --glass-rim: linear-gradient(135deg, rgba(34, 211, 238, 0.72) 0%, rgba(34, 211, 238, 0.16) 45%, rgba(217, 70, 239, 0.68) 100%);
+  --glass-rim-strong: linear-gradient(135deg, rgba(34, 211, 238, 0.98) 0%, rgba(217, 70, 239, 0.94) 100%);
+  --glass-rim-sm: linear-gradient(135deg, rgba(34, 211, 238, 0.58) 0%, rgba(217, 70, 239, 0.48) 100%);
+  --glass-rim-sm-strong: linear-gradient(135deg, rgba(34, 211, 238, 0.98) 0%, rgba(217, 70, 239, 0.92) 100%);
   --glass-rim-accent: linear-gradient(135deg, #22d3ee 0%, #d946ef 100%);
-  --glass-border: rgba(34, 211, 238, 0.34);
-  --glass-border-strong: rgba(34, 211, 238, 0.72);
-  --glass-shadow: 0 0 22px rgba(34, 211, 238, 0.11), 0 12px 30px rgba(0, 0, 0, 0.65);
+  --glass-border: rgba(34, 211, 238, 0.4);
+  --glass-border-strong: rgba(34, 211, 238, 0.8);
+  --glass-shadow: 0 0 22px rgba(34, 211, 238, 0.12), 0 12px 30px rgba(0, 0, 0, 0.65);
   --glass-btn-shadow: 0 0 14px rgba(34, 211, 238, 0.16);
-  --border: rgba(34, 211, 238, 0.28);
-  --border-strong: rgba(217, 70, 239, 0.6);
+  --border: rgba(34, 211, 238, 0.32);
+  --border-strong: rgba(217, 70, 239, 0.68);
   --accent: #06b6d4;
   --accent-bright: #22d3ee;
-  --accent-dim: rgba(6, 182, 212, 0.2);
+  --accent-dim: rgba(6, 182, 212, 0.22);
   --accent-glow: rgba(34, 211, 238, 0.5);
-  --radius: 2px;
-  --radius-sm: 2px;
+  --radius: 0px;
+  --radius-sm: 0px;
+  --r-card: 0px;
+  --r-tile: 0px;
+  --r-tile-box: 0px;
+  --r-btn: 0px;
+  --r-chip: 0px;
+  --r-icon: 0px;
+  --r-nav-item: 0px;
+  --r-track: 0px;
+  --sb-radius: 0px;
+  --sb-left-bg: linear-gradient(180deg, #090e1f 0%, #0d1329 100%);
+  --sb-mid-bg: linear-gradient(180deg, #0b1124 0%, #101530 100%);
+  --sb-right-bg: linear-gradient(180deg, #0e142c 0%, #151436 100%);
+  --sb-left-rim: linear-gradient(180deg, rgba(34, 211, 238, 0.72) 0%, rgba(217, 70, 239, 0.55) 100%);
+  --sb-mid-border: rgba(34, 211, 238, 0.38);
+  --sb-right-rim: linear-gradient(180deg, rgba(34, 211, 238, 0.68) 0%, rgba(217, 70, 239, 0.62) 100%);
+  --sb-right-rim-open: linear-gradient(180deg, #22d3ee 0%, #d946ef 100%);
+  --gnav-circle-bg: linear-gradient(135deg, #0d152c 0%, #191a3b 100%);
+  --gnav-circle-hover-bg: linear-gradient(135deg, #132145 0%, #261e52 100%);
+  --gnav-circle-active-bg: linear-gradient(135deg, #0c334a 0%, #3d1857 100%);
 }
 html[data-ui-style="cyber-cut"] .card,
 html[data-ui-style="cyber-cut"] .glass-card,
 html[data-ui-style="cyber-cut"] .modal-card,
 html[data-ui-style="cyber-cut"] .cmd-dialog,
-html[data-ui-style="cyber-cut"] .wiki-reader-card {
-  border-radius: 0 !important;
+html[data-ui-style="cyber-cut"] .wiki-reader-card,
+html[data-ui-style="cyber-cut"] .misc-hub-tile,
+html[data-ui-style="cyber-cut"] .settings-hub-tile,
+html[data-ui-style="cyber-cut"] .settings-style-card,
+html[data-ui-style="cyber-cut"] .settings-big-btn {
   clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
-  border: 1px solid rgba(34, 211, 238, 0.42) !important;
-  background: linear-gradient(145deg, rgba(11, 17, 34, 0.94), rgba(18, 16, 38, 0.94)) !important;
+  border: 1px solid rgba(34, 211, 238, 0.48) !important;
+  background: linear-gradient(145deg, rgba(10, 16, 33, 0.96), rgba(19, 15, 40, 0.96)) !important;
 }
 html[data-ui-style="cyber-cut"] .btn,
-html[data-ui-style="cyber-cut"] .chip,
+html[data-ui-style="cyber-cut"] .toast,
 html[data-ui-style="cyber-cut"] .glass-search-bar,
 html[data-ui-style="cyber-cut"] .glass-brand,
+html[data-ui-style="cyber-cut"] .win-controls,
 html[data-ui-style="cyber-cut"] .drop-card,
 html[data-ui-style="cyber-cut"] .build-item-btn,
-html[data-ui-style="cyber-cut"] .boss-row {
-  border-radius: 0 !important;
-  clip-path: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px);
+html[data-ui-style="cyber-cut"] .boss-row,
+html[data-ui-style="cyber-cut"] .gnav-item::before,
+html[data-ui-style="cyber-cut"] .settings-font-card,
+html[data-ui-style="cyber-cut"] .settings-kbd-row {
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+}
+html[data-ui-style="cyber-cut"] .chip,
+html[data-ui-style="cyber-cut"] .tag,
+html[data-ui-style="cyber-cut"] .world-badge-pill,
+html[data-ui-style="cyber-cut"] .live-game-pill,
+html[data-ui-style="cyber-cut"] .misc-hub-badge {
+  clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
+}
+html[data-ui-style="cyber-cut"] .gnav-circle,
+html[data-ui-style="cyber-cut"] .glass-circle-btn,
+html[data-ui-style="cyber-cut"] .icon-btn,
+html[data-ui-style="cyber-cut"] .win-ctrl-btn,
+html[data-ui-style="cyber-cut"] .misc-hub-arrow,
+html[data-ui-style="cyber-cut"] .sprite-slot,
+html[data-ui-style="cyber-cut"] .item-mini-slot {
+  clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px);
+}
+html[data-ui-style="cyber-cut"] .gnav-item::before {
+  background: rgba(6, 182, 212, 0.12) !important;
+  border: 1px solid rgba(34, 211, 238, 0.42) !important;
+}
+html[data-ui-style="cyber-cut"] .glass-sidebar.is-expanded .gnav-item.active::before {
+  background: linear-gradient(90deg, rgba(6, 182, 212, 0.24), rgba(217, 70, 239, 0.16)) !important;
+  border-color: rgba(34, 211, 238, 0.8) !important;
 }
 html[data-ui-style="cyber-cut"] .btn-primary,
 html[data-ui-style="cyber-cut"] .btn-connect {
   background: linear-gradient(135deg, #0891b2 0%, #a21caf 100%) !important;
   box-shadow: 0 0 18px rgba(34, 211, 238, 0.35) !important;
 }
-html[data-ui-style="cyber-cut"] .gnav-circle,
-html[data-ui-style="cyber-cut"] .glass-circle-btn,
-html[data-ui-style="cyber-cut"] .icon-btn,
-html[data-ui-style="cyber-cut"] .sprite-slot,
-html[data-ui-style="cyber-cut"] .item-mini-slot {
-  border-radius: 3px !important;
-  clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px);
-}
-html[data-ui-style="cyber-cut"] .gnav-item,
-html[data-ui-style="cyber-cut"] .tag,
-html[data-ui-style="cyber-cut"] .world-badge-pill,
-html[data-ui-style="cyber-cut"] .sb-cap-left,
-html[data-ui-style="cyber-cut"] .sb-cap-right {
-  border-radius: 2px !important;
-}
 
-/* ---------- 4. PARCHMENT & FORGE (parchment-forge) ---------- */
+/* ---------- 4. FORGED IRON & BRONZE ANVIL (parchment-forge) ---------- */
 html[data-ui-style="parchment-forge"] {
-  --bg-0: #110d0a;
-  --bg-1: rgba(29, 22, 17, 0.92);
-  --bg-2: rgba(41, 30, 22, 0.92);
-  --bg-3: rgba(56, 41, 29, 0.95);
-  --glass-bg: linear-gradient(155deg, #1d1611 0%, #16110d 55%, #231912 100%);
-  --glass-btn-bg: linear-gradient(180deg, #2d2117 0%, #1e1610 100%);
-  --glass-btn-hover-bg: linear-gradient(180deg, #3c2b1d 0%, #2a1e15 100%);
-  --glass-sub-bg: linear-gradient(155deg, #1a140f 0%, #241b13 100%);
-  --glass-sub-hover-bg: linear-gradient(155deg, #261d15 0%, #33251a 100%);
-  --glass-rim: linear-gradient(135deg, rgba(245, 185, 66, 0.5) 0%, rgba(180, 120, 50, 0.14) 50%, rgba(251, 146, 60, 0.58) 100%);
-  --glass-rim-strong: linear-gradient(135deg, rgba(253, 224, 71, 0.78) 0%, rgba(234, 88, 12, 0.78) 100%);
-  --glass-rim-sm: linear-gradient(135deg, rgba(245, 185, 66, 0.42) 0%, rgba(234, 88, 12, 0.36) 100%);
-  --glass-rim-sm-strong: linear-gradient(135deg, rgba(253, 224, 71, 0.85) 0%, rgba(249, 115, 22, 0.78) 100%);
-  --glass-rim-accent: linear-gradient(135deg, #fbbf24 0%, #ea580c 100%);
-  --glass-border: rgba(245, 185, 66, 0.28);
-  --glass-border-strong: rgba(251, 191, 36, 0.62);
-  --glass-shadow: 0 12px 30px rgba(0, 0, 0, 0.64), inset 0 1px 0 rgba(255, 218, 148, 0.12);
-  --glass-btn-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
-  --border: rgba(245, 185, 66, 0.24);
-  --border-strong: rgba(251, 191, 36, 0.52);
-  --text: #f7efe2;
-  --text-dim: #b8a58e;
-  --text-muted: #7f6d59;
+  --bg-0: #100b08;
+  --bg-1: rgba(30, 21, 15, 0.95);
+  --bg-2: rgba(43, 30, 21, 0.95);
+  --bg-3: rgba(58, 40, 27, 0.96);
+  --glass-bg: linear-gradient(180deg, #241913 0%, #18110c 58%, #130d09 100%);
+  --glass-btn-bg: linear-gradient(180deg, #342318 0%, #21160f 100%);
+  --glass-btn-hover-bg: linear-gradient(180deg, #452e1e 0%, #2c1d13 100%);
+  --glass-sub-bg: linear-gradient(180deg, #201610 0%, #160f0b 100%);
+  --glass-sub-hover-bg: linear-gradient(180deg, #2e2016 0%, #20160f 100%);
+  --glass-rim: linear-gradient(180deg, #c28540 0%, #6e441e 55%, #8f5c2a 100%);
+  --glass-rim-strong: linear-gradient(180deg, #fde047 0%, #d97706 60%, #9a3412 100%);
+  --glass-rim-sm: linear-gradient(180deg, #b07635 0%, #633d1b 100%);
+  --glass-rim-sm-strong: linear-gradient(180deg, #fcd34d 0%, #ea580c 100%);
+  --glass-rim-accent: linear-gradient(180deg, #fde68a 0%, #ea580c 100%);
+  --glass-border: #8a5a2b;
+  --glass-border-strong: #f59e0b;
+  --glass-shadow: 0 12px 28px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 222, 152, 0.24);
+  --glass-btn-shadow: 0 4px 10px rgba(0, 0, 0, 0.56);
+  --border: rgba(194, 133, 64, 0.4);
+  --border-strong: rgba(251, 191, 36, 0.72);
+  --text: #faf1e4;
+  --text-dim: #c2aa8e;
+  --text-muted: #8a735b;
   --accent: #d97706;
   --accent-bright: #fbbf24;
-  --accent-dim: rgba(217, 119, 6, 0.22);
-  --accent-glow: rgba(251, 191, 36, 0.45);
-  --radius: 10px;
-  --radius-sm: 8px;
+  --accent-dim: rgba(217, 119, 6, 0.24);
+  --accent-glow: rgba(249, 115, 22, 0.48);
+  --glow-a: rgba(249, 115, 22, 0.08);
+  --glow-b: rgba(245, 158, 11, 0.06);
+  --radius: 6px;
+  --radius-sm: 5px;
+  --r-card: 6px;
+  --r-tile: 6px;
+  --r-tile-box: 6px;
+  --r-btn: 5px;
+  --r-chip: 4px;
+  --r-icon: 5px;
+  --r-nav-item: 5px;
+  --r-track: 3px;
+  --sb-radius: 8px;
+  --sb-left-bg: linear-gradient(180deg, #211711 0%, #140e0a 100%);
+  --sb-mid-bg: linear-gradient(180deg, #211711 0%, #140e0a 100%);
+  --sb-right-bg: linear-gradient(180deg, #271b13 0%, #17100b 100%);
+  --sb-left-rim: linear-gradient(180deg, #c28540 0%, #6b421e 100%);
+  --sb-mid-border: #87572a;
+  --sb-right-rim: linear-gradient(180deg, #c28540 0%, #754921 100%);
+  --sb-right-rim-open: linear-gradient(180deg, #fbbf24 0%, #ea580c 100%);
+  --gnav-circle-bg: linear-gradient(180deg, #322217 0%, #1c130d 100%);
+  --gnav-circle-hover-bg: linear-gradient(180deg, #452e1e 0%, #291b12 100%);
+  --gnav-circle-active-bg: linear-gradient(180deg, #693814 0%, #3d1d0a 100%);
+}
+html[data-ui-style="parchment-forge"] .sb-cap-left {
+  border-width: 1.5px 0 1.5px 1.5px !important;
+}
+html[data-ui-style="parchment-forge"] .sb-mid {
+  border-top-width: 1.5px !important;
+  border-bottom-width: 1.5px !important;
+}
+html[data-ui-style="parchment-forge"] .sb-cap-right {
+  border-width: 1.5px 1.5px 1.5px 0 !important;
 }
 html[data-ui-style="parchment-forge"] .card,
 html[data-ui-style="parchment-forge"] .glass-card,
 html[data-ui-style="parchment-forge"] .modal-card,
-html[data-ui-style="parchment-forge"] .cmd-dialog {
-  border-radius: 10px !important;
-  box-shadow: inset 0 0 0 1px rgba(245, 185, 66, 0.14), inset 0 1px 0 rgba(255, 226, 165, 0.16), 0 12px 28px rgba(0, 0, 0, 0.62) !important;
+html[data-ui-style="parchment-forge"] .cmd-dialog,
+html[data-ui-style="parchment-forge"] .wiki-reader-card,
+html[data-ui-style="parchment-forge"] .misc-hub-tile,
+html[data-ui-style="parchment-forge"] .settings-hub-tile {
+  background: linear-gradient(180deg, #241912 0%, #18110c 60%, #130d09 100%) !important;
+  border: 2px solid #8a5a2b !important;
+  border-top-color: #c78b42 !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 224, 158, 0.28),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.58),
+    inset 0 0 0 3px rgba(10, 7, 4, 0.48),
+    0 12px 26px rgba(0, 0, 0, 0.68) !important;
 }
 html[data-ui-style="parchment-forge"] .btn,
-html[data-ui-style="parchment-forge"] .chip,
+html[data-ui-style="parchment-forge"] .glass-circle-btn,
 html[data-ui-style="parchment-forge"] .glass-search-bar,
-html[data-ui-style="parchment-forge"] .glass-brand {
-  border-radius: 10px !important;
+html[data-ui-style="parchment-forge"] .glass-brand,
+html[data-ui-style="parchment-forge"] .win-controls,
+html[data-ui-style="parchment-forge"] .settings-big-btn,
+html[data-ui-style="parchment-forge"] .settings-style-card,
+html[data-ui-style="parchment-forge"] .settings-font-card {
+  background: linear-gradient(180deg, #322217 0%, #1f150e 100%) !important;
+  border: 1.5px solid #8f5d2c !important;
+  border-top-color: #c48943 !important;
+  box-shadow: inset 0 1px 0 rgba(255, 222, 154, 0.22), 0 4px 10px rgba(0, 0, 0, 0.52) !important;
+}
+html[data-ui-style="parchment-forge"] .btn:hover,
+html[data-ui-style="parchment-forge"] .glass-circle-btn:hover,
+html[data-ui-style="parchment-forge"] .settings-big-btn:hover {
+  background: linear-gradient(180deg, #422c1d 0%, #2a1c12 100%) !important;
+  border-color: #f59e0b !important;
+  box-shadow: inset 0 1px 0 rgba(254, 240, 138, 0.34), 0 0 14px rgba(245, 158, 11, 0.22), 0 6px 14px rgba(0, 0, 0, 0.58) !important;
 }
 html[data-ui-style="parchment-forge"] .btn-primary,
 html[data-ui-style="parchment-forge"] .btn-connect {
-  background: linear-gradient(180deg, #d97706 0%, #9a3412 100%) !important;
-  box-shadow: 0 6px 18px rgba(217, 119, 6, 0.35) !important;
+  background: linear-gradient(180deg, #f59e0b 0%, #d97706 48%, #b45309 100%) !important;
+  border: 1.5px solid #fde68a !important;
+  color: #1f0e04 !important;
+  font-weight: 700;
+  box-shadow: inset 0 1px 0 rgba(255, 251, 235, 0.45), 0 4px 16px rgba(234, 88, 12, 0.42) !important;
 }
-html[data-ui-style="parchment-forge"] .gnav-circle,
-html[data-ui-style="parchment-forge"] .glass-circle-btn {
-  border-radius: 11px !important;
+html[data-ui-style="parchment-forge"] .btn-primary:hover,
+html[data-ui-style="parchment-forge"] .btn-connect:hover {
+  background: linear-gradient(180deg, #fbbf24 0%, #ea580c 100%) !important;
+  color: #180a02 !important;
+}
+html[data-ui-style="parchment-forge"] .gnav-circle {
+  border: 1.5px solid #96622f !important;
+  border-top-color: #cc9047 !important;
+  box-shadow: inset 0 1px 0 rgba(255, 224, 156, 0.22), 0 4px 10px rgba(0, 0, 0, 0.52) !important;
+}
+html[data-ui-style="parchment-forge"] .gnav-item.active .gnav-circle {
+  border-color: #fbbf24 !important;
+  box-shadow: inset 0 1px 0 rgba(254, 240, 138, 0.48), 0 0 16px rgba(249, 115, 22, 0.36), 0 4px 10px rgba(0, 0, 0, 0.55) !important;
+  color: #fef3c7 !important;
+}
+html[data-ui-style="parchment-forge"] .gnav-item::before {
+  background: rgba(194, 133, 64, 0.14) !important;
+  border: 1.5px solid rgba(194, 133, 64, 0.42) !important;
+}
+html[data-ui-style="parchment-forge"] .glass-sidebar.is-expanded .gnav-item.active::before {
+  background: linear-gradient(90deg, rgba(217, 119, 6, 0.28), rgba(154, 52, 18, 0.16)) !important;
+  border-color: rgba(251, 191, 36, 0.72) !important;
+}
+html[data-ui-style="parchment-forge"] .chip,
+html[data-ui-style="parchment-forge"] .tag,
+html[data-ui-style="parchment-forge"] .misc-hub-badge {
+  background: rgba(46, 32, 22, 0.88) !important;
+  border: 1px solid rgba(194, 133, 64, 0.44) !important;
+}
+html[data-ui-style="parchment-forge"] .chip.active,
+html[data-ui-style="parchment-forge"] .tag-accent {
+  background: rgba(217, 119, 6, 0.24) !important;
+  border-color: #fbbf24 !important;
+  color: #fde68a !important;
 }
 
-/* ---------- 5. NEO-MINIMAL FLAT (minimal-soft) ---------- */
+/* ---------- 5. PURE SHADOW MINIMALISM (minimal-soft — ZERO BORDERS, ONLY SOFT SHADOWS) ---------- */
 html[data-ui-style="minimal-soft"] {
-  --bg-0: #0c0e13;
-  --bg-1: #13161e;
-  --bg-2: #191d28;
-  --bg-3: #222736;
-  --glass-bg: linear-gradient(180deg, #141720, #141720);
-  --glass-btn-bg: linear-gradient(180deg, #1b1f2b, #1b1f2b);
-  --glass-btn-hover-bg: linear-gradient(180deg, #242a3a, #242a3a);
-  --glass-sub-bg: linear-gradient(180deg, #181c26, #181c26);
-  --glass-sub-hover-bg: linear-gradient(180deg, #212635, #212635);
-  --glass-rim: linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.09));
-  --glass-rim-strong: linear-gradient(180deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.18));
-  --glass-rim-sm: linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.09));
-  --glass-rim-sm-strong: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.2));
-  --glass-rim-accent: linear-gradient(180deg, rgba(52, 211, 153, 0.55), rgba(52, 211, 153, 0.55));
-  --glass-border: rgba(255, 255, 255, 0.09);
-  --glass-border-strong: rgba(255, 255, 255, 0.18);
-  --glass-shadow: 0 2px 10px rgba(0, 0, 0, 0.28);
-  --glass-btn-shadow: none;
-  --border: rgba(255, 255, 255, 0.09);
-  --border-strong: rgba(255, 255, 255, 0.18);
+  --bg-0: #0e1015;
+  --bg-1: #151821;
+  --bg-2: #1c202c;
+  --bg-3: #242938;
+  --glass-bg: linear-gradient(180deg, #151821, #151821);
+  --glass-btn-bg: linear-gradient(180deg, #1e2330, #1b1f2b);
+  --glass-btn-hover-bg: linear-gradient(180deg, #272d3e, #232838);
+  --glass-sub-bg: linear-gradient(180deg, #191d28, #171a24);
+  --glass-sub-hover-bg: linear-gradient(180deg, #222736, #1f2432);
+  --glass-rim: linear-gradient(180deg, transparent, transparent);
+  --glass-rim-strong: linear-gradient(180deg, transparent, transparent);
+  --glass-rim-sm: linear-gradient(180deg, transparent, transparent);
+  --glass-rim-sm-strong: linear-gradient(180deg, transparent, transparent);
+  --glass-rim-accent: linear-gradient(180deg, transparent, transparent);
+  --glass-border: transparent;
+  --glass-border-strong: transparent;
+  --glass-shadow: 0 14px 34px rgba(0, 0, 0, 0.46), 0 3px 10px rgba(0, 0, 0, 0.3);
+  --glass-btn-shadow: 0 6px 16px rgba(0, 0, 0, 0.42), 0 2px 4px rgba(0, 0, 0, 0.28);
+  --border: transparent;
+  --border-strong: transparent;
+  --glow-a: transparent;
+  --glow-b: transparent;
   --accent: #10b981;
   --accent-bright: #34d399;
+  --accent-dim: rgba(16, 185, 129, 0.16);
+  --accent-glow: rgba(16, 185, 129, 0.34);
   --radius: 14px;
   --radius-sm: 10px;
+  --r-card: 14px;
+  --r-tile: 16px;
+  --r-tile-box: 14px;
+  --r-btn: 11px;
+  --r-chip: 9px;
+  --r-icon: 12px;
+  --r-nav-item: 12px;
+  --r-track: 99px;
+  --sb-radius: 18px;
+  --sb-left-bg: linear-gradient(180deg, #151821, #151821);
+  --sb-mid-bg: linear-gradient(180deg, #151821, #151821);
+  --sb-right-bg: linear-gradient(180deg, #151821, #151821);
+  --sb-left-rim: linear-gradient(180deg, transparent, transparent);
+  --sb-mid-border: transparent;
+  --sb-right-rim: linear-gradient(180deg, transparent, transparent);
+  --sb-right-rim-open: linear-gradient(180deg, transparent, transparent);
+  --gnav-circle-bg: linear-gradient(180deg, #1f2432, #1b1f2c);
+  --gnav-circle-hover-bg: linear-gradient(180deg, #282e40, #232838);
+  --gnav-circle-active-bg: linear-gradient(180deg, #14362c, #102a22);
 }
+html[data-ui-style="minimal-soft"] .header-divider {
+  background: linear-gradient(90deg, transparent, rgba(0, 0, 0, 0.45) 18%, rgba(0, 0, 0, 0.45) 82%, transparent);
+  height: 2px;
+}
+html[data-ui-style="minimal-soft"] .sb-shell {
+  filter: drop-shadow(0 16px 32px rgba(0, 0, 0, 0.56));
+}
+html[data-ui-style="minimal-soft"] .sb-cap-left,
+html[data-ui-style="minimal-soft"] .sb-mid,
+html[data-ui-style="minimal-soft"] .sb-cap-right,
+html[data-ui-style="minimal-soft"] .sb-cap-right::after {
+  border-color: transparent !important;
+}
+/* Level 1 elevated cards & panels: ZERO border, soft layered ambient shadow */
+html[data-ui-style="minimal-soft"] .card,
+html[data-ui-style="minimal-soft"] .glass-card,
+html[data-ui-style="minimal-soft"] .modal-card,
+html[data-ui-style="minimal-soft"] .cmd-dialog,
+html[data-ui-style="minimal-soft"] .wiki-reader-card,
+html[data-ui-style="minimal-soft"] .misc-hub-tile,
+html[data-ui-style="minimal-soft"] .settings-hub-tile {
+  border: 0 !important;
+  background: #151821 !important;
+  box-shadow:
+    0 14px 34px rgba(0, 0, 0, 0.46),
+    0 3px 10px rgba(0, 0, 0, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.045) !important;
+}
+html[data-ui-style="minimal-soft"] .misc-hub-tile:hover,
+html[data-ui-style="minimal-soft"] .settings-hub-tile:hover {
+  background: #191d28 !important;
+  box-shadow:
+    0 20px 44px rgba(0, 0, 0, 0.56),
+    0 6px 14px rgba(0, 0, 0, 0.36),
+    inset 0 1px 0 rgba(255, 255, 255, 0.065) !important;
+}
+/* Level 2 interactive buttons, chips, tiles, icon buttons: ZERO border, pure tactile shadow */
 html[data-ui-style="minimal-soft"] .btn,
 html[data-ui-style="minimal-soft"] .chip,
-html[data-ui-style="minimal-soft"] .glass-search-bar,
-html[data-ui-style="minimal-soft"] .glass-brand {
-  border-radius: 10px !important;
+html[data-ui-style="minimal-soft"] .tag,
+html[data-ui-style="minimal-soft"] .glass-kbd,
+html[data-ui-style="minimal-soft"] .toast,
+html[data-ui-style="minimal-soft"] .char-shimmer-chip,
+html[data-ui-style="minimal-soft"] .hud-bar,
+html[data-ui-style="minimal-soft"] .hud-card,
+html[data-ui-style="minimal-soft"] .misc-warn-banner,
+html[data-ui-style="minimal-soft"] .reforge-hero,
+html[data-ui-style="minimal-soft"] .reforge-pick,
+html[data-ui-style="minimal-soft"] .reforge-mini-card,
+html[data-ui-style="minimal-soft"] .boss-unlocks-card,
+html[data-ui-style="minimal-soft"] .boss-tl-node,
+html[data-ui-style="minimal-soft"] .glass-circle-btn,
+html[data-ui-style="minimal-soft"] .icon-btn,
+html[data-ui-style="minimal-soft"] .glass-brand,
+html[data-ui-style="minimal-soft"] .win-controls,
+html[data-ui-style="minimal-soft"] .win-ctrl-btn,
+html[data-ui-style="minimal-soft"] .gnav-circle,
+html[data-ui-style="minimal-soft"] .settings-big-btn,
+html[data-ui-style="minimal-soft"] .settings-style-card,
+html[data-ui-style="minimal-soft"] .settings-font-card,
+html[data-ui-style="minimal-soft"] .settings-kbd-row,
+html[data-ui-style="minimal-soft"] .drop-card,
+html[data-ui-style="minimal-soft"] .build-item-btn,
+html[data-ui-style="minimal-soft"] .boss-row,
+html[data-ui-style="minimal-soft"] .craft-selector-card,
+html[data-ui-style="minimal-soft"] .picked-craft-row,
+html[data-ui-style="minimal-soft"] .class-tab,
+html[data-ui-style="minimal-soft"] .wiki-result-card,
+html[data-ui-style="minimal-soft"] .wiki-article-body a,
+html[data-ui-style="minimal-soft"] .wiki-article-body .i,
+html[data-ui-style="minimal-soft"] .save-world-item,
+html[data-ui-style="minimal-soft"] .world-badge-pill,
+html[data-ui-style="minimal-soft"] .live-game-pill,
+html[data-ui-style="minimal-soft"] .header-timer-pill,
+html[data-ui-style="minimal-soft"] .update-badge-btn,
+html[data-ui-style="minimal-soft"] .misc-hub-badge,
+html[data-ui-style="minimal-soft"] .misc-hub-arrow,
+html[data-ui-style="minimal-soft"] .sprite-slot,
+html[data-ui-style="minimal-soft"] .settings-kbd-pill {
+  border: 0 !important;
+  background: #1d212e !important;
+  box-shadow:
+    0 6px 16px rgba(0, 0, 0, 0.42),
+    0 2px 4px rgba(0, 0, 0, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.055) !important;
+}
+html[data-ui-style="minimal-soft"] .win-ctrl-btn {
+  background: transparent !important;
   box-shadow: none !important;
 }
+html[data-ui-style="minimal-soft"] .btn:hover,
+html[data-ui-style="minimal-soft"] .chip:hover,
+html[data-ui-style="minimal-soft"] .glass-circle-btn:hover,
+html[data-ui-style="minimal-soft"] .icon-btn:hover,
+html[data-ui-style="minimal-soft"] .settings-big-btn:hover,
+html[data-ui-style="minimal-soft"] .settings-style-card:hover,
+html[data-ui-style="minimal-soft"] .settings-font-card:hover,
+html[data-ui-style="minimal-soft"] .drop-card:hover,
+html[data-ui-style="minimal-soft"] .build-item-btn:hover,
+html[data-ui-style="minimal-soft"] .boss-row:hover {
+  background: #252b3b !important;
+  box-shadow:
+    0 10px 24px rgba(0, 0, 0, 0.52),
+    0 3px 8px rgba(0, 0, 0, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+}
+html[data-ui-style="minimal-soft"] .btn:active,
+html[data-ui-style="minimal-soft"] .chip:active,
+html[data-ui-style="minimal-soft"] .glass-circle-btn:active {
+  transform: translateY(1px) !important;
+  background: #171b26 !important;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.5), 0 1px 2px rgba(0, 0, 0, 0.28) !important;
+}
+/* Recessed borderless wells for search, inputs & sprite pits */
+html[data-ui-style="minimal-soft"] .glass-search-bar,
+html[data-ui-style="minimal-soft"] .form-input,
+html[data-ui-style="minimal-soft"] .wiki-search-input,
+html[data-ui-style="minimal-soft"] .settings-key-tester,
+html[data-ui-style="minimal-soft"] .misc-hub-sprite-box {
+  border: 0 !important;
+  background: #10131b !important;
+  box-shadow: inset 0 2px 7px rgba(0, 0, 0, 0.5), 0 1px 0 rgba(255, 255, 255, 0.04) !important;
+}
+html[data-ui-style="minimal-soft"] .form-input:focus,
+html[data-ui-style="minimal-soft"] .wiki-search-input:focus,
+html[data-ui-style="minimal-soft"] .settings-key-tester:focus {
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.26), inset 0 2px 7px rgba(0, 0, 0, 0.45) !important;
+}
+/* Borderless active & primary states: pure tinted elevation + ambient shadow */
 html[data-ui-style="minimal-soft"] .btn-primary,
 html[data-ui-style="minimal-soft"] .btn-connect {
+  border: 0 !important;
   background: #10b981 !important;
-  color: #052e1e !important;
+  color: #042519 !important;
   font-weight: 700;
-  box-shadow: none !important;
+  box-shadow: 0 8px 22px rgba(16, 185, 129, 0.34), 0 2px 6px rgba(0, 0, 0, 0.32) !important;
 }
 html[data-ui-style="minimal-soft"] .btn-primary:hover,
 html[data-ui-style="minimal-soft"] .btn-connect:hover {
   background: #34d399 !important;
+  box-shadow: 0 11px 26px rgba(52, 211, 153, 0.42), 0 3px 8px rgba(0, 0, 0, 0.35) !important;
 }
-html[data-ui-style="minimal-soft"] .gnav-circle,
-html[data-ui-style="minimal-soft"] .glass-circle-btn {
-  border-radius: 12px !important;
+html[data-ui-style="minimal-soft"] .chip.active,
+html[data-ui-style="minimal-soft"] .tag-accent,
+html[data-ui-style="minimal-soft"] .settings-style-card.active,
+html[data-ui-style="minimal-soft"] .settings-font-card.active,
+html[data-ui-style="minimal-soft"] .settings-big-btn.active,
+html[data-ui-style="minimal-soft"] .gnav-item.active .gnav-circle {
+  border: 0 !important;
+  background: rgba(16, 185, 129, 0.17) !important;
+  color: #6ee7b7 !important;
+  box-shadow: 0 8px 22px rgba(16, 185, 129, 0.22), 0 3px 8px rgba(0, 0, 0, 0.4) !important;
+}
+html[data-ui-style="minimal-soft"] .gnav-item::before {
+  border: 0 !important;
+  background: #1d2230 !important;
+  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.38) !important;
+}
+html[data-ui-style="minimal-soft"] .glass-sidebar.is-expanded .gnav-item.active::before {
+  border: 0 !important;
+  background: rgba(16, 185, 129, 0.12) !important;
+  box-shadow: 0 6px 18px rgba(16, 185, 129, 0.16), 0 2px 6px rgba(0, 0, 0, 0.35) !important;
 }
 
 /* ==========================================================
@@ -7407,25 +7864,27 @@ html[data-ui-style="minimal-soft"] .glass-circle-btn {
 .smp-cyber-cut .smp-btn.pri { background: linear-gradient(135deg, #0891b2, #a21caf); }
 
 .smp-parchment-forge {
-  background: linear-gradient(155deg, #241a12, #17110c);
-  border-radius: 8px;
-  border: 1.5px solid rgba(245, 185, 66, 0.52);
-  box-shadow: inset 0 1px 0 rgba(255, 224, 150, 0.22);
+  background: linear-gradient(180deg, #241912, #140e0a);
+  border-radius: 6px;
+  border: 2px solid #8a5a2b;
+  border-top-color: #c78b42;
+  box-shadow: inset 0 1px 0 rgba(255, 224, 158, 0.28), inset 0 0 0 2px rgba(10, 7, 4, 0.48), 0 4px 10px rgba(0, 0, 0, 0.55);
 }
-.smp-parchment-forge .smp-bar { background: #f5b942; border-radius: 4px; }
-.smp-parchment-forge .smp-dot { background: #fb923c; border-radius: 4px; }
-.smp-parchment-forge .smp-btn { border-radius: 7px; background: #2d2117; border: 1px solid rgba(245,185,66,0.42); }
-.smp-parchment-forge .smp-btn.pri { background: linear-gradient(180deg, #d97706, #9a3412); }
+.smp-parchment-forge .smp-bar { background: #fbbf24; border-radius: 3px; }
+.smp-parchment-forge .smp-dot { background: #f97316; border-radius: 3px; }
+.smp-parchment-forge .smp-btn { border-radius: 4px; background: linear-gradient(180deg, #342318, #20150e); border: 1.5px solid #8f5d2c; }
+.smp-parchment-forge .smp-btn.pri { background: linear-gradient(180deg, #f59e0b, #b45309); border-color: #fde68a; }
 
 .smp-minimal-soft {
-  background: #141720;
+  background: #151821;
   border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 0;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
-.smp-minimal-soft .smp-bar { background: rgba(255,255,255,0.28); border-radius: 6px; }
-.smp-minimal-soft .smp-dot { background: #10b981; border-radius: 50%; }
-.smp-minimal-soft .smp-btn { border-radius: 7px; background: #1f2432; border: 1px solid rgba(255,255,255,0.1); }
-.smp-minimal-soft .smp-btn.pri { background: #10b981; }
+.smp-minimal-soft .smp-bar { background: rgba(255,255,255,0.28); border-radius: 5px; }
+.smp-minimal-soft .smp-dot { background: #10b981; border-radius: 4px; box-shadow: 0 2px 8px rgba(16, 185, 129, 0.45); }
+.smp-minimal-soft .smp-btn { border-radius: 7px; background: #1f2432; border: 0; box-shadow: 0 4px 10px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.05); }
+.smp-minimal-soft .smp-btn.pri { background: #10b981; box-shadow: 0 4px 12px rgba(16, 185, 129, 0.42); }
 
 /* Font Picker Cards */
 .settings-font-grid {
