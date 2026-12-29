@@ -2,7 +2,9 @@ window.App = (() => {
   let state = null;
   let activeTab = "home";
   let lastSyncStamp = 0;
+  let lastStateRev = 0;
   let lastNoticeId = null;
+  let runSyncTickRef = null;
   let autoCraftMatches = {};
   let ownedSummary = {
     player: { linked: false, name: null, statLifeMax: 0, statManaMax: 0, anglerQuests: 0 },
@@ -70,6 +72,7 @@ window.App = (() => {
   let snowController = null;
   let hudMode = false;
   let windowOpacity = 1.0;
+  let windowOnTop = false;
 
   const UI_STYLES = [
     {
@@ -239,11 +242,19 @@ window.App = (() => {
     return amb;
   }
 
+  function syncHudNow() {
+    if (hudMode && window.ViewsModule && window.ViewsModule.renderHudOverlay) {
+      window.ViewsModule.renderHudOverlay();
+    }
+  }
+
   function setHudMode(on) {
     hudMode = !!on;
     document.body.classList.toggle("is-hud-mode", hudMode);
-    if (hudMode && window.ViewsModule && window.ViewsModule.renderHudOverlay) {
-      window.ViewsModule.renderHudOverlay();
+    if (snowController && snowController.refresh) snowController.refresh();
+    if (hudMode) {
+      syncHudNow();
+      if (typeof runSyncTickRef === "function") runSyncTickRef(true);
     }
   }
 
@@ -252,12 +263,51 @@ window.App = (() => {
     if (isDesktop) {
       try {
         const ws = await window.pywebview.api.toggle_compact();
+        if (ws && typeof ws.onTop === "boolean") windowOnTop = ws.onTop;
         setHudMode(!!(ws && ws.compact));
         return hudMode;
       } catch (_) {}
     }
     setHudMode(!hudMode);
     return hudMode;
+  }
+
+  function getWindowOnTop() { return windowOnTop; }
+  function setWindowOnTopState(v) { windowOnTop = !!v; }
+
+  async function selectWorld(worldId) {
+    if (!worldId || !state || !state.worlds || !state.worlds[worldId]) return;
+    if (state.activeWorldId === worldId) return;
+    await saveStatePatch({ activeWorldId: worldId });
+    await refreshCraftMatches();
+    if (window.ViewsModule) {
+      if (window.ViewsModule.syncBuildStageToWorld) window.ViewsModule.syncBuildStageToWorld();
+      if (activeTab === "home") window.ViewsModule.renderHome();
+      else if (activeTab === "bosses") window.ViewsModule.renderBosses();
+      else if (activeTab === "builds") window.ViewsModule.renderBuilds();
+      else if (activeTab === "crafts") window.ViewsModule.renderCrafts();
+      else if (activeTab === "npcs") window.ViewsModule.renderNpcs();
+      else if (activeTab === "inventory") window.ViewsModule.renderInventory();
+    }
+    if (window.SmartSuite && window.SmartSuite.invalidateCaches) window.SmartSuite.invalidateCaches();
+    if (window.ProTools && window.ProTools.invalidateWorldScan) window.ProTools.invalidateWorldScan();
+    for (const tid of ["home", "bosses", "builds", "crafts", "npcs", "guides", "achievements"]) {
+      if (tid !== activeTab) dirtyTabs.add(tid);
+    }
+    syncHudNow();
+  }
+
+  async function forceSyncWorldAndPlayer() {
+    const w = getActiveWorld();
+    const tasks = [];
+    if (w && w.linkedSavePath) tasks.push(syncLinkedWorldNow(true));
+    if (state && state.linkedPlayerPath) tasks.push(syncLinkedPlayerNow(true));
+    if (tasks.length) {
+      await Promise.allSettled(tasks);
+    }
+    if (typeof runSyncTickRef === "function") await runSyncTickRef(true);
+    syncHudNow();
+    if (!tasks.length) toast("Синхронизация обновлена");
   }
 
   async function setWindowOpacity(val, persist = true) {
@@ -308,6 +358,7 @@ window.App = (() => {
       if (sessResp.ok) activeSession = await sessResp.json();
       if (liveResp.ok) liveServerStatus = await liveResp.json();
       renderLiveGamePill();
+      syncHudNow();
     } catch (_) {}
   }
 
@@ -361,7 +412,14 @@ window.App = (() => {
       window.ViewsModule.syncBuildStageToWorld();
     }
     updateChrome();
-    if (window.ViewsModule) {
+    if (hudMode) {
+      for (const tid of ["home", "bosses", "builds", "crafts", "npcs", "guides", "achievements", "inventory"]) {
+        dirtyTabs.add(tid);
+      }
+      if (playerChanged && window.ViewsModule && window.ViewsModule.invalidatePlayerCache) {
+        window.ViewsModule.invalidatePlayerCache();
+      }
+    } else if (window.ViewsModule) {
       window.ViewsModule.renderAll();
       if (playerChanged && window.ViewsModule.invalidatePlayerCache) {
         window.ViewsModule.invalidatePlayerCache();
@@ -978,27 +1036,36 @@ window.App = (() => {
           playTimerChime();
         }
       }
-      renderHeaderTimers();
+      if (!hudMode) renderHeaderTimers();
       if (hudMode) {
         if (expiredAny && window.ViewsModule && window.ViewsModule.renderHudOverlay) {
           window.ViewsModule.renderHudOverlay();
         } else {
           document.querySelectorAll("[data-hud-timer-live]").forEach(el => {
             const t = activeTimers.get(el.dataset.hudTimerLive);
-            el.textContent = t ? formatCountdown((t.endsAt - now) / 1000) : "0:00";
+            const left = t ? Math.max(0, (t.endsAt - now) / 1000) : 0;
+            el.textContent = formatCountdown(left);
+            const row = el.closest(".hud-timer-row");
+            if (row) row.classList.toggle("urgent", left <= 30);
+          });
+          document.querySelectorAll("[data-hud-timer-bar]").forEach(bar => {
+            const t = activeTimers.get(bar.dataset.hudTimerBar);
+            const left = t ? Math.max(0, (t.endsAt - now) / 1000) : 0;
+            const total = (t && t.totalSeconds) || 240;
+            bar.style.width = `${Math.max(0, Math.min(100, (left / total) * 100)).toFixed(1)}%`;
           });
         }
       }
       if (expiredAny && activeTab === "guides" && window.ViewsModule) {
         window.ViewsModule.renderGuides();
-      } else if (activeTab === "guides") {
+      } else if (!hudMode && activeTab === "guides") {
         // Update live countdown labels inside Guides timer cards without re-rendering whole tab
         document.querySelectorAll("[data-timer-live]").forEach(el => {
           const t = activeTimers.get(el.dataset.timerLive);
           el.textContent = t ? formatCountdown((t.endsAt - now) / 1000) : el.dataset.timerDefault;
         });
       }
-    }, 500);
+    }, 1000);
   }
 
   function startTimer(id, label, seconds, shortLabel = "") {
@@ -1069,12 +1136,23 @@ window.App = (() => {
   }
 
   async function fetchState() {
-    const resp = await fetch("/api/state");
-    state = await resp.json();
+    const resp = await fetch("/api/sync-pulse?rev=0&force=1");
+    if (resp.ok) {
+      const pulse = await resp.json();
+      lastStateRev = pulse.rev || 0;
+      if (pulse.state) state = pulse.state;
+      if (pulse.session) activeSession = pulse.session;
+      if (pulse.live) liveServerStatus = pulse.live;
+      renderLiveGamePill();
+    } else {
+      const r2 = await fetch("/api/state");
+      state = await r2.json();
+      await refreshActiveSession();
+    }
     const w = getActiveWorld();
     lastSyncStamp = w.updatedAt || 0;
     if (w.lastSyncNotice && w.lastSyncNotice.id) lastNoticeId = w.lastSyncNotice.id;
-    await Promise.all([refreshCraftMatches(), refreshActiveSession()]);
+    await refreshCraftMatches();
   }
 
   async function saveStatePatch(patch) {
@@ -1309,7 +1387,7 @@ window.App = (() => {
         id: "about",
         title: "Обновления и система",
         desc: "Проверка свежих релизов на GitHub, информация о сборке на Rust и быстрый сброс оформления",
-        badge: "v2.8.2-rust",
+        badge: "v2.9.0-rust",
         accent: "rose",
         spriteHtml: window.Icons.itemSprite(4956, "Zenith", 64, false),
         miniSpriteHtml: window.Icons.itemSprite(4956, "Zenith", 18, true)
@@ -1325,7 +1403,7 @@ window.App = (() => {
               <p class="page-subtitle">Стили интерфейса, шрифты, горячие клавиши на любой раскладке, окно и синхронизация</p>
             </div>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-              <span class="tag tag-accent num">v2.8.2-rust</span>
+              <span class="tag tag-accent num">v2.9.0-rust</span>
               <button type="button" class="btn btn-sm" id="btnSettingsBackHome">${window.Icons.svg("arrowLeft")} Закрыть</button>
             </div>
           </div>
@@ -1732,7 +1810,7 @@ window.App = (() => {
                 <h3 class="settings-panel-title">Terraria Companion — нативное приложение на Rust</h3>
                 <p class="settings-panel-sub">Быстрый WebView2-интерфейс, локальный кэш Вики, HD-сканер мира, парсер .wld/.plr 1.4.5+</p>
               </div>
-              <span class="tag tag-accent num" style="font-size:13px;padding:4px 12px;">v2.8.2-rust</span>
+              <span class="tag tag-accent num" style="font-size:13px;padding:4px 12px;">v2.9.0-rust</span>
             </div>
             <div class="settings-big-grid">
               <button type="button" class="settings-big-btn" id="btnSettingsCheckUpdate">
@@ -3126,86 +3204,128 @@ window.App = (() => {
     });
   }
 
-  /* ==================== LIVE SYNC POLLING (LOW-OVERHEAD) ==================== */
+  /* ==================== LIVE SYNC POLLING (DELTA /api/sync-pulse) ==================== */
   function startCoopSync() {
     let lastLiveSig = "";
-    const runSyncTick = async (force = false) => {
+    let pollTimer = 0;
+    let inFlight = false;
+
+    const scheduleNext = () => {
+      if (pollTimer) clearTimeout(pollTimer);
       const liveActive = !!(liveServerStatus && liveServerStatus.running);
-      if (document.hidden) return;
-      if (!force && !document.hasFocus() && !liveActive && !hudMode) return;
+      const delay = (document.hasFocus() || liveActive || hudMode) ? 2500 : 8000;
+      pollTimer = setTimeout(() => runSyncTick(false), delay);
+    };
+
+    const runSyncTick = async (force = false) => {
+      if (inFlight) return;
+      const liveActive = !!(liveServerStatus && liveServerStatus.running);
+      if (document.hidden && !force) {
+        scheduleNext();
+        return;
+      }
+      if (!force && !document.hasFocus() && !liveActive && !hudMode) {
+        scheduleNext();
+        return;
+      }
+      inFlight = true;
       try {
-        const [freshResp, sessResp, liveResp] = await Promise.all([
-          fetch("/api/state"),
-          fetch("/api/game/active-session"),
-          fetch("/api/live-server/status")
-        ]);
-        if (liveResp.ok) {
-          liveServerStatus = await liveResp.json();
+        const revParam = force ? 0 : lastStateRev;
+        const resp = await fetch(`/api/sync-pulse?rev=${revParam}${force ? "&force=1" : ""}`);
+        if (!resp.ok) return;
+        const pulse = await resp.json();
+
+        // 1. Live Server status delta
+        if (pulse.live) {
+          liveServerStatus = pulse.live;
           const sig = `${liveServerStatus.running ? 1 : 0}|${(liveServerStatus.events || []).length}|${(liveServerStatus.players || []).length}`;
           if (sig !== lastLiveSig) {
             lastLiveSig = sig;
-            if (hudMode && window.ViewsModule && window.ViewsModule.renderHudOverlay) {
-              window.ViewsModule.renderHudOverlay();
-            }
+            syncHudNow();
           }
         }
-        if (sessResp.ok) {
+
+        // 2. Active Terraria session delta (works in BOTH Home and Compact HUD!)
+        if (pulse.session) {
           const prevRun = activeSession.terrariaRunning;
           const prevName = activeSession.active && activeSession.active.worldName;
-          activeSession = await sessResp.json();
+          const prevWid = activeSession.active && activeSession.active.worldId;
+          activeSession = pulse.session;
           renderLiveGamePill();
           const nextName = activeSession.active && activeSession.active.worldName;
-          if ((prevRun !== activeSession.terrariaRunning || prevName !== nextName) && activeTab === "home") {
-            window.ViewsModule.renderHome();
+          const nextWid = activeSession.active && activeSession.active.worldId;
+          if (prevRun !== activeSession.terrariaRunning || prevName !== nextName || prevWid !== nextWid) {
+            if (activeTab === "home") window.ViewsModule.renderHome();
+            syncHudNow();
           }
         }
-        const fresh = await freshResp.json();
-        const freshWorld = fresh.worlds[fresh.activeWorldId];
-        const worldSwitched = state && fresh.activeWorldId !== state.activeWorldId;
-        if (freshWorld && (worldSwitched || (freshWorld.updatedAt && freshWorld.updatedAt !== lastSyncStamp))) {
+
+        // 3. State delta — only transferred when backend revision actually bumped!
+        if (typeof pulse.rev === "number") lastStateRev = pulse.rev;
+        if (pulse.changed && pulse.state) {
+          const fresh = pulse.state;
+          const freshWorld = fresh.worlds && fresh.worlds[fresh.activeWorldId];
           const prevPlrPath = state && state.linkedPlayerPath;
+          const prevPlrMtime = state && state.playerMeta && state.playerMeta.fileMtime;
           const prevSavePath = state && state.worlds && state.worlds[state.activeWorldId]?.linkedSavePath;
+          const worldSwitched = state && fresh.activeWorldId !== state.activeWorldId;
+          const stampChanged = !!(freshWorld && freshWorld.updatedAt && freshWorld.updatedAt !== lastSyncStamp);
+          const playerChanged = prevPlrPath !== fresh.linkedPlayerPath || prevPlrMtime !== (fresh.playerMeta && fresh.playerMeta.fileMtime);
+
           state = fresh;
-          lastSyncStamp = freshWorld.updatedAt;
-          if (freshWorld.lastSyncNotice && freshWorld.lastSyncNotice.id !== lastNoticeId) {
+          if (freshWorld && freshWorld.updatedAt) lastSyncStamp = freshWorld.updatedAt;
+
+          if (freshWorld && freshWorld.lastSyncNotice && freshWorld.lastSyncNotice.id !== lastNoticeId) {
             lastNoticeId = freshWorld.lastSyncNotice.id;
             toast(freshWorld.lastSyncNotice.message);
             if (freshWorld.lastSyncNotice.bossIds && freshWorld.lastSyncNotice.bossIds.length && window.SoundFX) {
               window.SoundFX.play("boss_kill");
             }
           }
-          const worldChanged = worldSwitched || prevSavePath !== freshWorld.linkedSavePath;
-          const playerChanged = prevPlrPath !== fresh.linkedPlayerPath;
-          await refreshCraftMatches();
-          updateChrome();
-          if ((worldChanged || playerChanged) && window.ViewsModule.syncBuildStageToWorld) window.ViewsModule.syncBuildStageToWorld();
-          if ((worldChanged || playerChanged) && window.SmartSuite && window.SmartSuite.invalidateCaches) window.SmartSuite.invalidateCaches();
-          if (worldChanged && window.ProTools && window.ProTools.invalidateWorldScan) window.ProTools.invalidateWorldScan();
-          if (playerChanged && window.ViewsModule.invalidatePlayerCache) window.ViewsModule.invalidatePlayerCache();
 
-          // Mark inactive tabs dirty so they render lazily when visited, and render ONLY the active tab now
-          for (const tid of ["bosses", "builds", "crafts", "npcs", "guides", "achievements"]) {
-            if (tid !== activeTab) dirtyTabs.add(tid);
+          const worldChanged = !!(worldSwitched || (freshWorld && prevSavePath !== freshWorld.linkedSavePath));
+          if (worldChanged || playerChanged || stampChanged || force) {
+            await refreshCraftMatches();
+            updateChrome();
+            if ((worldChanged || playerChanged) && window.ViewsModule.syncBuildStageToWorld) window.ViewsModule.syncBuildStageToWorld();
+            if ((worldChanged || playerChanged) && window.SmartSuite && window.SmartSuite.invalidateCaches) window.SmartSuite.invalidateCaches();
+            if (worldChanged && window.ProTools && window.ProTools.invalidateWorldScan) window.ProTools.invalidateWorldScan();
+            if (playerChanged && window.ViewsModule.invalidatePlayerCache) window.ViewsModule.invalidatePlayerCache();
+
+            for (const tid of ["bosses", "builds", "crafts", "npcs", "guides", "achievements"]) {
+              if (tid !== activeTab) dirtyTabs.add(tid);
+            }
+            if (!hudMode) {
+              if (activeTab === "home") window.ViewsModule.renderHome();
+              else if (activeTab === "bosses") window.ViewsModule.renderBosses();
+              else if (activeTab === "builds") window.ViewsModule.renderBuilds();
+              else if (activeTab === "crafts") window.ViewsModule.renderCrafts();
+              else if (activeTab === "guides") window.ViewsModule.renderGuides();
+              else if (activeTab === "achievements" && window.ViewsModule.renderAchievements) window.ViewsModule.renderAchievements();
+              else if (activeTab === "npcs") window.ViewsModule.renderNpcs();
+              else if (activeTab === "inventory") window.ViewsModule.renderInventory();
+              else if (activeTab === "misc" && window.ViewsModule.refreshMiscLive) window.ViewsModule.refreshMiscLive();
+              else if (activeTab === "wiki") {
+                window.WikiModule.refreshBookmarksUI();
+                if (window.WikiModule.refreshCurrentArticle) window.WikiModule.refreshCurrentArticle();
+              }
+            }
+            syncHudNow();
           }
-          if (activeTab === "home") window.ViewsModule.renderHome();
-          else if (activeTab === "bosses") window.ViewsModule.renderBosses();
-          else if (activeTab === "builds") window.ViewsModule.renderBuilds();
-          else if (activeTab === "crafts") window.ViewsModule.renderCrafts();
-          else if (activeTab === "guides") window.ViewsModule.renderGuides();
-          else if (activeTab === "achievements" && window.ViewsModule.renderAchievements) window.ViewsModule.renderAchievements();
-          else if (activeTab === "npcs") window.ViewsModule.renderNpcs();
-          else if (activeTab === "inventory") window.ViewsModule.renderInventory();
-          else if (activeTab === "misc" && window.ViewsModule.refreshMiscLive) window.ViewsModule.refreshMiscLive();
-          else if (activeTab === "wiki") {
-            window.WikiModule.refreshBookmarksUI();
-            if (window.WikiModule.refreshCurrentArticle) window.WikiModule.refreshCurrentArticle();
-          }
-          if (hudMode && window.ViewsModule.renderHudOverlay) window.ViewsModule.renderHudOverlay();
         }
-      } catch (_) {}
+      } catch (_) {
+      } finally {
+        inFlight = false;
+        scheduleNext();
+      }
     };
-    setInterval(() => runSyncTick(false), 3500);
+
+    runSyncTickRef = runSyncTick;
+    scheduleNext();
     window.addEventListener("focus", () => runSyncTick(true), { passive: true });
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) runSyncTick(true);
+    });
   }
 
   /* ==================== 144HZ LIQUID GLASS MOTION ==================== */
@@ -3218,6 +3338,8 @@ window.App = (() => {
     const SPARKLE_SEL = ".boss-row-check, .tree-item-left, #btnHomeBossDone, #btnToggleBossDefeat, .btn-connect, .stage-node";
 
     let hotCard = null;
+    let hotRect = null;
+    let hotCanTilt = false;
     let pendingX = 0;
     let pendingY = 0;
     let rafId = 0;
@@ -3247,14 +3369,24 @@ window.App = (() => {
     let tgtGx = 0, tgtGy = 0, tgtRx = 0, tgtRy = 0, tgtTy = 0, tgtSc = 1;
     let lastGlareTs = 0;
 
+    const refreshHotRect = () => {
+      if (!hotCard || !hotCard.isConnected) {
+        hotRect = null;
+        return false;
+      }
+      hotRect = hotCard.getBoundingClientRect();
+      return true;
+    };
+
     const computeTargets = () => {
       if (!hotCard || !hotCard.isConnected) return false;
-      const rect = hotCard.getBoundingClientRect();
+      if (!hotRect && !refreshHotRect()) return false;
+      const rect = hotRect;
       const relX = pendingX - rect.left;
       const relY = pendingY - rect.top;
       tgtGx = relX - 170;
       tgtGy = relY - 170;
-      if (hotCard.matches && hotCard.matches(TILT_SEL) && rect.width > 0 && rect.height > 0) {
+      if (hotCanTilt && rect.width > 0 && rect.height > 0) {
         const nx = Math.max(-1, Math.min(1, (relX / rect.width) * 2 - 1));
         const ny = Math.max(-1, Math.min(1, (relY / rect.height) * 2 - 1));
         const isLarge = rect.width > 340;
@@ -3332,11 +3464,18 @@ window.App = (() => {
     const clearHot = () => {
       releaseCard(hotCard);
       hotCard = null;
+      hotRect = null;
+      hotCanTilt = false;
       lastGlareTs = 0;
       if (rafId) {
         cancelAnimationFrame(rafId);
         rafId = 0;
       }
+    };
+
+    const invalidateHotRect = () => {
+      hotRect = null;
+      if (hotCard) scheduleGlare();
     };
 
     document.addEventListener("pointermove", (e) => {
@@ -3347,6 +3486,8 @@ window.App = (() => {
       if (card !== hotCard) {
         releaseCard(hotCard);
         hotCard = card;
+        hotRect = null;
+        hotCanTilt = !!(hotCard && hotCard.matches && hotCard.matches(TILT_SEL));
         lastGlareTs = 0;
         if (hotCard && computeTargets()) {
           curGx = tgtGx;
@@ -3365,17 +3506,17 @@ window.App = (() => {
     }, { passive: true });
 
     document.addEventListener("pointerleave", clearHot, { passive: true });
-    window.addEventListener("scroll", scheduleGlare, { passive: true, capture: true });
-    window.addEventListener("resize", scheduleGlare, { passive: true });
+    window.addEventListener("scroll", invalidateHotRect, { passive: true, capture: true });
+    window.addEventListener("resize", invalidateHotRect, { passive: true });
 
     // Re-sync glare coordinates smoothly whenever the left sidebar expands/collapses
     const mainEl = document.getElementById("mainContent");
     if (mainEl && typeof ResizeObserver !== "undefined") {
-      new ResizeObserver(scheduleGlare).observe(mainEl);
+      new ResizeObserver(invalidateHotRect).observe(mainEl);
     }
     const sidebarEl = document.getElementById("sidebar");
     if (sidebarEl) {
-      sidebarEl.addEventListener("transitionend", scheduleGlare, { passive: true });
+      sidebarEl.addEventListener("transitionend", invalidateHotRect, { passive: true });
     }
 
     // Bold GPU click ripple wave + celebration sparkles on key actions
@@ -3694,8 +3835,10 @@ window.App = (() => {
     };
 
     const resumeRafIfNeeded = () => {
-      if (!enabledFlag || document.hidden || (!document.hasFocus() && !hudMode)) {
+      // Zero GPU overhead while Terraria is focused (even if Compact HUD is pinned on top!)
+      if (!enabledFlag || document.hidden || !document.hasFocus()) {
         pauseRaf();
+        if (hudMode && !document.hasFocus()) ctx.clearRect(0, 0, w, h);
         return;
       }
       if (running) return;
@@ -3763,13 +3906,12 @@ window.App = (() => {
             if (p.y > h + 24) resetParticle(p, false);
             else if (p.x > w + 34) p.x = -26;
             else if (p.x < -34) p.x = w + 26;
-            ctx.save();
+            const c = Math.cos(p.rot);
+            const s = Math.sin(p.rot);
             ctx.globalAlpha = mode === "maple" ? 0.84 : 0.78;
-            ctx.translate(p.x, p.y);
-            ctx.rotate(p.rot);
+            ctx.setTransform(c, s, -s, c, p.x, p.y);
             const half = p.size * 0.5;
             ctx.drawImage(p.stamp, -half, -half, p.size, p.size);
-            ctx.restore();
           } else {
             // snow
             p.y += p.vy * dt;
@@ -3782,6 +3924,7 @@ window.App = (() => {
             ctx.drawImage(p.stamp, p.x - half, p.y - half, p.size, p.size);
           }
         }
+        if (mode === "sakura" || mode === "maple") ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.globalAlpha = 1;
 
         // Periodic Terraria Falling Stars in "stars" mode!
@@ -3842,6 +3985,7 @@ window.App = (() => {
           ctx.globalAlpha = k * 0.9;
           ctx.drawImage(tStamp, tp.x - sz * 0.5, tp.y - sz * 0.5, sz, sz);
         }
+        if (mode === "sakura" || mode === "maple") ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.globalAlpha = 1;
       }
 
@@ -3862,7 +4006,8 @@ window.App = (() => {
     document.addEventListener("visibilitychange", resumeRafIfNeeded);
     window.addEventListener("focus", resumeRafIfNeeded, { passive: true });
     window.addEventListener("blur", () => {
-      if (!hudMode) pauseRaf();
+      pauseRaf();
+      if (hudMode) ctx.clearRect(0, 0, w, h);
     }, { passive: true });
 
     const makeFrostCorner = (w, h, side, seed) => {
@@ -3996,6 +4141,7 @@ window.App = (() => {
         if (modeChanged && w > 0) reseedAll();
         if (cfg && cfg.enabled) start(); else stop();
       },
+      refresh: resumeRafIfNeeded,
       getCount: () => particles.length
     };
   }
@@ -4037,6 +4183,7 @@ window.App = (() => {
         if (!ws) return;
         syncMaxIcon(!!ws.maximized);
         if (typeof ws.opacity === "number") windowOpacity = ws.opacity;
+        if (typeof ws.onTop === "boolean") windowOnTop = ws.onTop;
         if (ws.compact) setHudMode(true);
       }).catch(() => {});
     }
@@ -4442,6 +4589,11 @@ window.App = (() => {
     isHudMode,
     setHudMode,
     toggleHudMode,
+    syncHudNow,
+    getWindowOnTop,
+    setWindowOnTopState,
+    selectWorld,
+    forceSyncWorldAndPlayer,
     getTeamTasks,
     addTeamTask,
     toggleTeamTask,

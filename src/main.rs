@@ -52,6 +52,7 @@ struct WinState {
     maximized: bool,
     opacity: f64,
     normal_size: (u32, u32),
+    hud_size: (u32, u32),
     restore_bounds: Option<(i32, i32, u32, u32)>,
     hotkey_preset: String,
     hotkey_active: bool,
@@ -235,6 +236,17 @@ fn apply_window_opacity(window: &tao::window::Window, opacity: f64) {
 #[cfg(not(target_os = "windows"))]
 fn apply_window_opacity(_window: &tao::window::Window, _opacity: f64) {}
 
+#[cfg(target_os = "windows")]
+fn trim_working_set() {
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, SetProcessWorkingSetSize};
+    unsafe {
+        let _ = SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX);
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn trim_working_set() {}
+
 // Exposes exact window.pywebview.api Promise interface + frameless drag region handling
 const IPC_BRIDGE_JS: &str = r#"
 (() => {
@@ -382,6 +394,7 @@ fn main() {
         maximized: false,
         opacity: saved_opacity,
         normal_size: (1340, 860),
+        hud_size: (396, 620),
         restore_bounds: None,
         hotkey_preset: saved_hk,
         hotkey_active: hk_ctrl.is_active(),
@@ -413,6 +426,7 @@ fn main() {
                 } else {
                     window.set_visible(false);
                     is_hidden_by_hotkey = true;
+                    trim_working_set();
                 }
             }
             Event::UserEvent(UserEvent::IpcCall { id, cmd, args }) => {
@@ -434,15 +448,17 @@ fn main() {
                         if win_state.maximized {
                             win_state.maximized = false;
                         }
+                        let scale = window.scale_factor();
+                        let cur = window.inner_size().to_logical::<u32>(scale);
                         if win_state.compact {
+                            win_state.hud_size = (cur.width.clamp(340, 560), cur.height.clamp(460, 920));
                             let (w, h) = win_state.normal_size;
                             window.set_inner_size(LogicalSize::new(w as f64, h as f64));
                             win_state.compact = false;
                         } else {
-                            let scale = window.scale_factor();
-                            let sz = window.inner_size().to_logical::<u32>(scale);
-                            win_state.normal_size = (sz.width.max(480), sz.height.max(560));
-                            window.set_inner_size(LogicalSize::new(420.0, 660.0));
+                            win_state.normal_size = (cur.width.max(480), cur.height.max(560));
+                            let (hw, hh) = win_state.hud_size;
+                            window.set_inner_size(LogicalSize::new(hw as f64, hh as f64));
                             win_state.compact = true;
                         }
                         win_state.to_json()
@@ -479,6 +495,7 @@ fn main() {
                     }
                     "minimize_window" => {
                         window.set_minimized(true);
+                        trim_working_set();
                         json!(true)
                     }
                     "resize_window" => {

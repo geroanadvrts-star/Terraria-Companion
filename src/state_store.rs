@@ -7,6 +7,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
@@ -100,9 +101,18 @@ fn default_state() -> Value {
     })
 }
 
+#[derive(Clone, Debug)]
+pub struct WatchTargets {
+    pub worlds: Vec<(String, String, i64)>,
+    pub linked_player: Option<(String, i64)>,
+    pub auto_detect_world: bool,
+    pub has_any_linked_world: bool,
+}
+
 pub struct StateStore {
     state_file: PathBuf,
     inner: Mutex<Value>,
+    revision: AtomicU64,
 }
 
 impl StateStore {
@@ -113,6 +123,7 @@ impl StateStore {
         Self {
             state_file,
             inner: Mutex::new(loaded),
+            revision: AtomicU64::new(1),
         }
     }
 
@@ -180,8 +191,51 @@ impl StateStore {
         }
     }
 
+    fn persist_and_bump(&self, state: &Value) {
+        self.revision.fetch_add(1, Ordering::AcqRel);
+        Self::save_to_disk(&self.state_file, state);
+    }
+
     pub fn get_state(&self) -> Value {
         self.inner.lock().unwrap().clone()
+    }
+
+    pub fn get_state_if_changed(&self, client_rev: u64) -> (u64, Option<Value>) {
+        let cur = self.revision.load(Ordering::Acquire);
+        if client_rev != 0 && cur == client_rev {
+            return (cur, None);
+        }
+        let st = self.inner.lock().unwrap();
+        let rev = self.revision.load(Ordering::Acquire);
+        (rev, Some(st.clone()))
+    }
+
+    pub fn get_watch_targets(&self) -> WatchTargets {
+        let st = self.inner.lock().unwrap();
+        let mut worlds = Vec::new();
+        let mut has_any_linked_world = false;
+        if let Some(wm) = st["worlds"].as_object() {
+            for (wid, w) in wm {
+                if let Some(sp) = w["linkedSavePath"].as_str() {
+                    has_any_linked_world = true;
+                    if w["autoSync"].as_bool().unwrap_or(true) {
+                        let prev_mtime = w["gameMeta"]["fileMtime"].as_i64().unwrap_or(0);
+                        worlds.push((wid.clone(), sp.to_string(), prev_mtime));
+                    }
+                }
+            }
+        }
+        let linked_player = st["linkedPlayerPath"].as_str().map(|p| {
+            let prev_pm = st["playerMeta"]["fileMtime"].as_i64().unwrap_or(0);
+            (p.to_string(), prev_pm)
+        });
+        let auto_detect_world = st["autoDetectWorld"].as_bool().unwrap_or(true);
+        WatchTargets {
+            worlds,
+            linked_player,
+            auto_detect_world,
+            has_any_linked_world,
+        }
     }
 
     pub fn update_state(&self, patch: &Value) -> Value {
@@ -419,7 +473,7 @@ impl StateStore {
                 world["updatedAt"] = json!(now_sec());
             }
         }
-        Self::save_to_disk(&self.state_file, &st);
+        self.persist_and_bump(&st);
         st.clone()
     }
 
@@ -436,7 +490,7 @@ impl StateStore {
         }
         st["worlds"][&wid] = w;
         st["activeWorldId"] = json!(wid);
-        Self::save_to_disk(&self.state_file, &st);
+        self.persist_and_bump(&st);
         st.clone()
     }
 
@@ -453,7 +507,7 @@ impl StateStore {
                     st["activeWorldId"] = json!(first);
                 }
             }
-            Self::save_to_disk(&self.state_file, &st);
+            self.persist_and_bump(&st);
         }
         st.clone()
     }
@@ -588,7 +642,7 @@ impl StateStore {
     ) -> Value {
         let mut st = self.inner.lock().unwrap();
         Self::apply_world_sync_unlocked(&mut st, parsed, world_id, sync_name, is_auto);
-        Self::save_to_disk(&self.state_file, &st);
+        self.persist_and_bump(&st);
         st.clone()
     }
 
@@ -601,7 +655,7 @@ impl StateStore {
             st["worlds"][&wid]["linkedSavePath"] = Value::Null;
             st["worlds"][&wid]["gameMeta"] = Value::Null;
             st["worlds"][&wid]["updatedAt"] = json!(now_sec());
-            Self::save_to_disk(&self.state_file, &st);
+            self.persist_and_bump(&st);
         }
         st.clone()
     }
@@ -695,7 +749,7 @@ impl StateStore {
                 });
                 st["worlds"][&wid]["updatedAt"] = json!(now);
             }
-            Self::save_to_disk(&self.state_file, &st);
+            self.persist_and_bump(&st);
             return st.clone();
         }
 
@@ -714,7 +768,7 @@ impl StateStore {
             });
         }
         w["updatedAt"] = json!(now);
-        Self::save_to_disk(&self.state_file, &st);
+        self.persist_and_bump(&st);
         st.clone()
     }
 
@@ -743,7 +797,7 @@ impl StateStore {
         if st["worlds"].get(&wid).is_some() {
             st["worlds"][&wid]["updatedAt"] = json!(now);
         }
-        Self::save_to_disk(&self.state_file, &st);
+        self.persist_and_bump(&st);
         st.clone()
     }
 
@@ -758,7 +812,7 @@ impl StateStore {
                 "at": now,
             });
             w["updatedAt"] = json!(now);
-            Self::save_to_disk(&self.state_file, &st);
+            self.persist_and_bump(&st);
         }
     }
 
@@ -766,7 +820,7 @@ impl StateStore {
         let mut st = self.inner.lock().unwrap();
         st["linkedPlayerPath"] = Value::Null;
         st["playerMeta"] = Value::Null;
-        Self::save_to_disk(&self.state_file, &st);
+        self.persist_and_bump(&st);
         st.clone()
     }
 
@@ -833,7 +887,7 @@ impl StateStore {
 
         if changed {
             w["updatedAt"] = json!(now);
-            Self::save_to_disk(&self.state_file, &st);
+            self.persist_and_bump(&st);
         }
         st.clone()
     }
@@ -1007,7 +1061,7 @@ impl StateStore {
             "eventCount": w["defeatedEvents"].as_array().map(|a| a.len()).unwrap_or(0),
         });
 
-        Self::save_to_disk(&self.state_file, &st);
+        self.persist_and_bump(&st);
         let mut out = st.clone();
         out["_importSummary"] = summary;
         Ok(out)

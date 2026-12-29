@@ -1,6 +1,6 @@
 use axum::{
     extract::{Path as AxumPath, Query, State},
-    http::{header, StatusCode},
+    http::{header, HeaderMap, StatusCode},
     response::{IntoResponse, Response},
     routing::{delete, get, post},
     Json, Router,
@@ -583,57 +583,54 @@ impl AppServerState {
             loop {
                 std::thread::sleep(Duration::from_millis(2500));
                 tick_count = tick_count.wrapping_add(1);
-                let st = app_clone.state_store.get_state();
+                // Zero-clone lightweight watch snapshot (no full JSON tree copy every 2.5s)
+                let wt = app_clone.state_store.get_watch_targets();
+
                 // 1. Watch linked .wld files
-                if let Some(worlds) = st["worlds"].as_object() {
-                    for (wid, w) in worlds {
-                        if !w["autoSync"].as_bool().unwrap_or(true) {
-                            continue;
-                        }
-                        let Some(sp) = w["linkedSavePath"].as_str() else { continue };
-                        let p = Path::new(sp);
-                        if !p.is_file() {
-                            continue;
-                        }
-                        let mtime = file_mtime_sec(p);
-                        let sz = fs::metadata(p).map(|m| m.len()).unwrap_or(0);
-                        let sig = (mtime, sz);
-                        let prev_mtime = w["gameMeta"]["fileMtime"].as_i64().unwrap_or(0);
-                        if let Some(&prev_sig) = last_seen_worlds.get(wid) {
-                            if sig != prev_sig {
-                                std::thread::sleep(Duration::from_millis(450));
-                                let m2 = file_mtime_sec(p);
-                                let s2 = fs::metadata(p).map(|m| m.len()).unwrap_or(0);
-                                last_seen_worlds.insert(wid.clone(), (m2, s2));
-                                if let Ok(parsed) = parse_world_file(p) {
-                                    app_clone.state_store.apply_world_sync(&parsed, Some(wid), false, true);
-                                }
+                for (wid, sp, prev_mtime) in &wt.worlds {
+                    let p = Path::new(sp);
+                    if !p.is_file() {
+                        continue;
+                    }
+                    let mtime = file_mtime_sec(p);
+                    let sz = fs::metadata(p).map(|m| m.len()).unwrap_or(0);
+                    let sig = (mtime, sz);
+                    if let Some(&prev_sig) = last_seen_worlds.get(wid) {
+                        if sig != prev_sig {
+                            std::thread::sleep(Duration::from_millis(450));
+                            let m2 = file_mtime_sec(p);
+                            let s2 = fs::metadata(p).map(|m| m.len()).unwrap_or(0);
+                            last_seen_worlds.insert(wid.clone(), (m2, s2));
+                            if let Ok(parsed) = parse_world_file(p) {
+                                app_clone.state_store.apply_world_sync(&parsed, Some(wid), false, true);
+                                app_clone.invalidate_save_caches();
                             }
-                        } else {
-                            last_seen_worlds.insert(wid.clone(), sig);
-                            if mtime > prev_mtime {
-                                if let Ok(parsed) = parse_world_file(p) {
-                                    app_clone.state_store.apply_world_sync(&parsed, Some(wid), false, true);
-                                }
+                        }
+                    } else {
+                        last_seen_worlds.insert(wid.clone(), sig);
+                        if mtime > *prev_mtime {
+                            if let Ok(parsed) = parse_world_file(p) {
+                                app_clone.state_store.apply_world_sync(&parsed, Some(wid), false, true);
+                                app_clone.invalidate_save_caches();
                             }
                         }
                     }
                 }
 
                 // 2. Watch linked .plr file
-                if let Some(plr_path) = st["linkedPlayerPath"].as_str() {
+                if let Some((ref plr_path, prev_pm)) = wt.linked_player {
                     let pp = Path::new(plr_path);
                     if pp.is_file() {
                         let mtime = file_mtime_sec(pp);
                         let sz = fs::metadata(pp).map(|m| m.len()).unwrap_or(0);
-                        let psig = (plr_path.to_string(), mtime, sz);
-                        let prev_pm = st["playerMeta"]["fileMtime"].as_i64().unwrap_or(0);
+                        let psig = (plr_path.clone(), mtime, sz);
                         match last_seen_player {
                             None => {
                                 last_seen_player = Some(psig);
                                 if mtime > prev_pm {
                                     if let Ok(parsed) = parse_player_file(pp) {
                                         app_clone.state_store.apply_player_sync(&parsed);
+                                        app_clone.invalidate_save_caches();
                                     }
                                 }
                             }
@@ -641,9 +638,10 @@ impl AppServerState {
                                 std::thread::sleep(Duration::from_millis(350));
                                 let m2 = file_mtime_sec(pp);
                                 let s2 = fs::metadata(pp).map(|m| m.len()).unwrap_or(0);
-                                last_seen_player = Some((plr_path.to_string(), m2, s2));
+                                last_seen_player = Some((plr_path.clone(), m2, s2));
                                 if let Ok(parsed) = parse_player_file(pp) {
                                     app_clone.state_store.apply_player_sync(&parsed);
+                                    app_clone.invalidate_save_caches();
                                 }
                             }
                             _ => {}
@@ -651,25 +649,23 @@ impl AppServerState {
                     }
                 }
 
-                // 3. Watch active Terraria world via .map files (throttled to every 3rd tick ~7.5s)
-                if tick_count % 3 != 1 {
+                // 3. Watch active Terraria world via .map files (every ~7.5s when game runs, ~25s when idle)
+                let game_running = is_terraria_running();
+                let map_stride: u64 = if game_running { 3 } else { 10 };
+                if tick_count % map_stride != 1 {
                     continue;
                 }
                 let sess = app_clone.get_active_session(true);
                 if let Some(act) = sess.get("active").filter(|v| v.is_object()) {
                     if let Some(mpath) = act["path"].as_str() {
                         let msig = (mpath.to_string(), act["mtime"].as_i64().unwrap_or(0));
-                        let auto_on = st["autoDetectWorld"].as_bool().unwrap_or(true);
+                        let auto_on = wt.auto_detect_world;
                         let act_plr = act["playerPath"].as_str();
 
                         if last_seen_map.is_none() {
                             last_seen_map = Some(msig);
                             if auto_on {
-                                let has_any_linked = st["worlds"]
-                                    .as_object()
-                                    .map(|m| m.values().any(|w| w["linkedSavePath"].as_str().is_some()))
-                                    .unwrap_or(false);
-                                if !has_any_linked {
+                                if !wt.has_any_linked_world {
                                     if let Some(lwp) = act["localWorldPath"].as_str() {
                                         if let Ok(parsed_w) = parse_world_file(Path::new(lwp)) {
                                             app_clone.state_store.switch_or_create_detected_world(
@@ -678,14 +674,16 @@ impl AppServerState {
                                                 Some(&parsed_w),
                                                 true,
                                             );
+                                            app_clone.invalidate_save_caches();
                                         }
                                     }
                                 }
-                                if st["linkedPlayerPath"].is_null() {
+                                if wt.linked_player.is_none() {
                                     if let Some(ap) = act_plr {
                                         let p = Path::new(ap);
                                         if let Ok(parsed_plr) = parse_player_file(p) {
                                             app_clone.state_store.apply_player_sync(&parsed_plr);
+                                            app_clone.invalidate_save_caches();
                                             last_seen_player = Some((
                                                 ap.to_string(),
                                                 file_mtime_sec(p),
@@ -707,12 +705,18 @@ impl AppServerState {
                                     local_parsed.as_ref(),
                                     true,
                                 );
+                                app_clone.invalidate_save_caches();
                                 if let Some(ap) = act_plr {
-                                    let cur_plr = st["linkedPlayerPath"].as_str().unwrap_or("").to_lowercase();
+                                    let cur_plr = wt
+                                        .linked_player
+                                        .as_ref()
+                                        .map(|(p, _)| p.to_lowercase())
+                                        .unwrap_or_default();
                                     if cur_plr != ap.to_lowercase() {
                                         let p = Path::new(ap);
                                         if let Ok(parsed_plr) = parse_player_file(p) {
                                             app_clone.state_store.apply_player_sync(&parsed_plr);
+                                            app_clone.invalidate_save_caches();
                                             last_seen_player = Some((
                                                 ap.to_string(),
                                                 file_mtime_sec(p),
@@ -737,7 +741,40 @@ fn json_err(status: StatusCode, msg: impl Into<String>) -> Response {
 /* ==================== ROUTE HANDLERS ==================== */
 
 async fn api_health() -> impl IntoResponse {
-    Json(json!({"ok": true, "version": "2.0.0-rust"}))
+    Json(json!({"ok": true, "version": format!("{}-rust", APP_VERSION)}))
+}
+
+async fn api_sync_pulse(
+    State(app): State<Arc<AppServerState>>,
+    Query(params): Query<HashMap<String, String>>,
+) -> impl IntoResponse {
+    let client_rev = params
+        .get("rev")
+        .and_then(|v| v.parse::<u64>().ok())
+        .unwrap_or(0);
+    let force_sess = params.get("force").map(|v| v == "1" || v == "true").unwrap_or(false);
+    let (rev, maybe_state) = app.state_store.get_state_if_changed(client_rev);
+    let a_clone = Arc::clone(&app);
+    let session = tokio::task::spawn_blocking(move || a_clone.get_active_session(force_sess))
+        .await
+        .unwrap_or_else(|_| json!({}));
+    let live = app.live_server.status();
+    if let Some(st) = maybe_state {
+        Json(json!({
+            "rev": rev,
+            "changed": true,
+            "state": st,
+            "session": session,
+            "live": live,
+        }))
+    } else {
+        Json(json!({
+            "rev": rev,
+            "changed": false,
+            "session": session,
+            "live": live,
+        }))
+    }
 }
 
 async fn api_network(State(app): State<Arc<AppServerState>>) -> impl IntoResponse {
@@ -1578,7 +1615,7 @@ async fn api_misc_items(Query(params): Query<HashMap<String, String>>) -> Respon
     Json(json!({ "items": out })).into_response()
 }
 
-const APP_VERSION: &str = "2.8.2";
+const APP_VERSION: &str = "2.9.0";
 
 fn parse_semver_tuple(raw: &str) -> (u32, u32, u32) {
     let cleaned = raw
@@ -1751,7 +1788,7 @@ async fn api_wiki_sprite(
     }
 }
 
-async fn serve_static(uri: axum::http::Uri) -> Response {
+async fn serve_static(uri: axum::http::Uri, req_headers: HeaderMap) -> Response {
     let rel = uri.path().trim_start_matches('/');
     let rel = if rel.is_empty() { "index.html" } else { rel };
     if rel.starts_with("api/") {
@@ -1759,12 +1796,26 @@ async fn serve_static(uri: axum::http::Uri) -> Response {
     }
     match WebAssets::get(rel) {
         Some(file) => {
+            let etag = format!("\"{}-{}\"", APP_VERSION, hex::encode(&file.metadata.sha256_hash()[..8]));
+            if let Some(inm) = req_headers.get(header::IF_NONE_MATCH).and_then(|v| v.to_str().ok()) {
+                if inm == etag {
+                    return (
+                        StatusCode::NOT_MODIFIED,
+                        [
+                            (header::ETAG, etag),
+                            (header::CACHE_CONTROL, "public, max-age=300, must-revalidate".to_string()),
+                        ],
+                    )
+                        .into_response();
+                }
+            }
             let mime = mime_guess::from_path(rel).first_or_octet_stream().essence_str().to_string();
             (
                 StatusCode::OK,
                 [
                     (header::CONTENT_TYPE, mime),
-                    (header::CACHE_CONTROL, "no-cache".to_string()),
+                    (header::ETAG, etag),
+                    (header::CACHE_CONTROL, "public, max-age=300, must-revalidate".to_string()),
                 ],
                 file.data.into_owned(),
             )
@@ -1791,6 +1842,7 @@ pub async fn start_http_server(data_dir: PathBuf, preferred_port: u16) -> Result
 
     let router = Router::new()
         .route("/api/health", get(api_health))
+        .route("/api/sync-pulse", get(api_sync_pulse))
         .route("/api/network", get(api_network))
         .route("/api/state", get(api_get_state).post(api_post_state))
         .route("/api/worlds", post(api_create_world))

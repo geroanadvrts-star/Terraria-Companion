@@ -2875,123 +2875,401 @@ window.ViewsModule = (() => {
   }
 
   /* =========================================================
-     6. COMPACT TRANSPARENT MINI-OVERLAY HUD
+     6. COMPACT TACTICAL MINI-OVERLAY HUD (SYNCED & MULTI-STYLE)
      ========================================================= */
+  let hudActiveTab = "combat";
+  let hudOpacityOpen = false;
+  let hudWorldMenuOpen = false;
+
   function renderHudOverlay() {
     const root = document.getElementById("hudOverlayRoot");
     if (!root) return;
+    const s = window.App.getState();
     const world = window.App.getActiveWorld();
+    const worldsList = Object.values((s && s.worlds) || {});
     const diff = world.difficulty || "expert";
+    const evil = world.evil || "corruption";
+    const diffLabels = { classic: "Классика", expert: "Эксперт", master: "Мастер" };
     const defeated = new Set(world.defeatedBosses || []);
-    const nextBoss = window.TERRARIA_BOSSES.find(b => !b.optional && !defeated.has(b.id))
-      || window.TERRARIA_BOSSES.find(b => !defeated.has(b.id));
+    const bosses = window.TERRARIA_BOSSES || [];
+    const doneCount = bosses.filter(b => defeated.has(b.id)).length;
+    const pct = bosses.length ? Math.round((doneCount / bosses.length) * 100) : 0;
+    const isHardmode = defeated.has("wall_of_flesh") || !!(world.gameMeta && world.gameMeta.hardMode);
+    const nextBoss = bosses.find(b => !defeated.has(b.id) && (b.evil === "both" || b.evil === evil))
+      || bosses.find(b => !defeated.has(b.id));
+
     const timersObj = window.App.getActiveTimers ? window.App.getActiveTimers() : {};
     const timerList = Object.values(timersObj);
     const goals = window.App.getFarmGoals ? window.App.getFarmGoals() : [];
+    const tasks = window.App.getTeamTasks ? window.App.getTeamTasks() : [];
+    const openTasks = tasks.filter(t => !t.done);
     const live = window.App.getLiveServerStatus ? window.App.getLiveServerStatus() : null;
+    const sess = window.App.getActiveSession ? window.App.getActiveSession() : { terrariaRunning: false, active: null };
+    const detAct = sess && sess.active;
+    const meta = world.gameMeta;
+    const pMeta = s && s.playerMeta;
+    const curWid = (meta && meta.worldId) || world.detectedWorldId || null;
+    const detDiffers = !!(detAct && detAct.worldName && (
+      (curWid && detAct.worldId && curWid !== detAct.worldId) ||
+      (!curWid && (world.name || "").toLowerCase() !== detAct.worldName.toLowerCase())
+    ));
+
+    const onTop = window.App.getWindowOnTop ? window.App.getWindowOnTop() : false;
     const opPct = Math.round(((window.App.getWindowOpacity ? window.App.getWindowOpacity() : 1) || 1) * 100);
-    const fmtMin = (sec) => `${Math.floor(sec / 60)}:${String(Math.ceil(sec) % 60).padStart(2, "0")}`;
+    const fmtMin = (sec) => {
+      const sv = Math.max(0, Math.ceil(sec));
+      return `${Math.floor(sv / 60)}:${String(sv % 60).padStart(2, "0")}`;
+    };
 
-    root.innerHTML = `
-      <header class="hud-bar pywebview-drag-region">
-        <div class="hud-bar-title pywebview-drag-region">
-          <img src="/assets/app_icon.png" width="20" height="20" alt="" style="border-radius:5px;" />
-          <span class="hud-world-name">${esc(world.name)}</span>
-          <span class="tag num" style="font-size:10px;padding:1px 6px;">${defeated.size}/${window.TERRARIA_BOSSES.length}</span>
-        </div>
-        <div class="hud-bar-actions">
-          <button type="button" class="hud-icon-btn" id="hudBtnOnTop" title="Поверх окон">${window.Icons.svg("pin")}</button>
-          <button type="button" class="hud-icon-btn" id="hudBtnExpand" title="Развернуть в обычное окно">${window.Icons.svg("winMax")}</button>
-          <button type="button" class="hud-icon-btn close" id="hudBtnClose" title="Закрыть">${window.Icons.svg("close")}</button>
-        </div>
-      </header>
+    const syncStatusCls = (live && live.running)
+      ? "is-live"
+      : (detDiffers ? "is-mismatch" : (world.linkedSavePath ? "is-synced" : ""));
+    const syncStatusTitle = (live && live.running)
+      ? "LIVE-сервер активен"
+      : (detDiffers
+          ? `В игре сейчас другой мир: ${detAct.worldName}`
+          : (world.linkedSavePath ? "Автосинхронизация с .wld активна" : "Локальный профиль (клик по имени мира для выбора)"));
 
-      <div class="hud-opacity-strip">
-        <span style="font-size:11px;color:var(--text-dim);">Прозрачность</span>
-        <input id="hudOpacityRange" type="range" min="60" max="100" step="2" value="${opPct}" />
-        <strong class="num" id="hudOpacityVal" style="font-size:11.5px;min-width:34px;text-align:right;">${opPct}%</strong>
-      </div>
+    const { merged } = getMergedCraftMap();
+    const trackedCrafts = (window.TERRARIA_CRAFTS || []).slice(0, 3).map(c => ({
+      craft: c,
+      stats: computeCraftProgress(c, merged)
+    }));
 
-      <div class="hud-scroll">
-        <!-- Next Boss -->
-        <div class="glass-card hud-card">
-          <div class="hud-card-label">Следующий босс</div>
+    const dayInfo = (window.SmartSuite && window.SmartSuite.getWorldDayInfo)
+      ? window.SmartSuite.getWorldDayInfo(world)
+      : null;
+
+    // Character vitals bar calculations
+    const hpMax = (pMeta && pMeta.statLifeMax) || 0;
+    const mpMax = (pMeta && pMeta.statManaMax) || 0;
+    const hpBasePct = Math.min(100, (Math.min(hpMax, 400) / 500) * 100);
+    const hpFruitPct = hpMax > 400 ? Math.min(20, ((hpMax - 400) / 500) * 100) : 0;
+
+    let tabBodyHtml = "";
+    if (hudActiveTab === "combat") {
+      tabBodyHtml = `
+        <!-- Hero Next Boss Card -->
+        <div class="glass-card hud-card hud-boss-hero">
+          <div class="hud-card-head">
+            <span class="hud-card-label">Следующая цель</span>
+            <span class="hud-prog-stat num">${doneCount}/${bosses.length} • ${pct}%</span>
+          </div>
+          <div class="hud-prog-track"><div class="hud-prog-fill" style="width:${pct}%"></div></div>
           ${nextBoss ? `
-            <div style="display:flex;align-items:center;gap:10px;">
-              <div class="sprite-slot">${window.Icons.bossSprite(nextBoss.id, 30, nextBoss.name)}</div>
-              <div style="flex:1;min-width:0;">
-                <div style="font-size:15px;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(nextBoss.name)}</div>
-                <div style="font-size:11.5px;color:var(--text-dim);"><span class="num" style="color:var(--red);">${esc(nextBoss.hp[diff])} HP</span> • ${esc(nextBoss.stageLabel)}</div>
+            <div class="hud-boss-row">
+              <div class="hud-boss-avatar">${window.Icons.bossSprite(nextBoss.id, 34, nextBoss.name)}</div>
+              <div class="hud-boss-info">
+                <div class="hud-boss-name">${esc(nextBoss.name)}</div>
+                <div class="hud-boss-meta">
+                  <span class="hud-hp-chip num">${esc(nextBoss.hp[diff])} HP</span>
+                  <span class="hud-stage-chip">${esc(nextBoss.stageLabel)}</span>
+                </div>
               </div>
-              <button type="button" class="glass-circle-btn sm" id="hudBeatBoss" title="Отметить побеждённым">${window.Icons.svg("check")}</button>
+              <button type="button" class="btn btn-primary hud-beat-btn" id="hudBeatBoss" title="Отметить побеждённым">
+                ${window.Icons.svg("check")}
+                <span>Убит</span>
+              </button>
             </div>
-            <div style="font-size:11.5px;color:var(--text-dim);margin-top:6px;line-height:1.35;">${esc(nextBoss.summon)}</div>
+            <div class="hud-summon-line">${esc(nextBoss.summon)}</div>
           ` : `
-            <div style="font-size:13.5px;color:var(--gold);">Все сюжетные боссы побеждены!</div>
+            <div class="hud-all-done">🏆 Все сюжетные боссы побеждены!</div>
           `}
         </div>
 
-        ${window.SmartSuite && window.SmartSuite.renderHudDayCardHtml ? window.SmartSuite.renderHudDayCardHtml(world) : ""}
+        <!-- Character Vitals (.plr sync) -->
+        <div class="glass-card hud-card hud-char-card">
+          ${pMeta && pMeta.name ? `
+            <div class="hud-card-head">
+              <span class="hud-card-label">Персонаж • ${esc(pMeta.name)}</span>
+              <span class="hud-char-nums num">❤ ${hpMax} &nbsp;✦ ${mpMax}</span>
+            </div>
+            <div class="hud-hp-bar">
+              <div class="hud-hp-base" style="width:${hpBasePct.toFixed(1)}%"></div>
+              ${hpFruitPct > 0 ? `<div class="hud-hp-fruit" style="width:${hpFruitPct.toFixed(1)}%"></div>` : ""}
+            </div>
+          ` : `
+            <div class="hud-char-empty">
+              <span>Персонаж .plr не привязан</span>
+              <button type="button" class="chip" id="hudLinkPlrBtn">Привязать</button>
+            </div>
+          `}
+        </div>
 
         <!-- Active Timers & Quick Presets -->
         <div class="glass-card hud-card">
-          <div class="hud-card-label">Таймеры баффов и ночи</div>
+          <div class="hud-card-head">
+            <span class="hud-card-label">Таймеры баффов и ночи</span>
+            ${timerList.length ? `<span class="hud-card-count num">${timerList.length} акт.</span>` : ""}
+          </div>
           ${timerList.length ? `
             <div class="hud-timers-active">
-              ${timerList.map(t => `
-                <button type="button" class="hud-timer-row ${t.leftSec <= 30 ? "urgent" : ""}" data-hud-stop-timer="${esc(t.id)}" title="Клик — остановить">
-                  <span>${esc(t.shortLabel || t.label)}</span>
-                  <strong class="num" data-hud-timer-live="${esc(t.id)}">${fmtMin(t.leftSec)}</strong>
-                </button>
-              `).join("")}
+              ${timerList.map(t => {
+                const total = t.totalSeconds || 240;
+                const fillPct = Math.max(0, Math.min(100, (t.leftSec / total) * 100));
+                return `
+                  <button type="button" class="hud-timer-row ${t.leftSec <= 30 ? "urgent" : ""}" data-hud-stop-timer="${esc(t.id)}" title="Клик — остановить">
+                    <span class="hud-timer-fill" data-hud-timer-bar="${esc(t.id)}" style="width:${fillPct.toFixed(1)}%"></span>
+                    <span class="hud-timer-lbl">${esc(t.shortLabel || t.label)}</span>
+                    <strong class="hud-timer-val num" data-hud-timer-live="${esc(t.id)}">${fmtMin(t.leftSec)}</strong>
+                  </button>
+                `;
+              }).join("")}
             </div>
           ` : ""}
           <div class="hud-quick-timers">
             <button type="button" class="chip" data-hud-start-timer="buff_4m">Баффы 4м</button>
             <button type="button" class="chip" data-hud-start-timer="buff_8m">Зелья 8м</button>
             <button type="button" class="chip" data-hud-start-timer="cycle_night">Ночь 9м</button>
+            <button type="button" class="chip" data-hud-start-timer="cycle_day">День 15м</button>
           </div>
         </div>
-
-        <!-- Farm Goals -->
+      `;
+    } else if (hudActiveTab === "farm") {
+      tabBodyHtml = `
+        <!-- Farm Goals with live progress bars -->
         <div class="glass-card hud-card">
-          <div class="hud-card-label">Цели фарма (${goals.length})</div>
+          <div class="hud-card-head">
+            <span class="hud-card-label">Цели фарма</span>
+            <span class="hud-card-count num">${goals.length}</span>
+          </div>
           ${goals.length ? `
             <div class="hud-goals-list">
-              ${goals.slice(0, 8).map(g => {
+              ${goals.slice(0, 10).map(g => {
                 const own = window.App.getOwnedInfo ? window.App.getOwnedInfo(g.name, g.wiki) : null;
                 const have = own ? own.count : 0;
-                const done = have >= (g.target || 1);
+                const tgt = g.target || 1;
+                const done = have >= tgt;
+                const gp = Math.min(100, Math.round((have / tgt) * 100));
                 return `
                   <div class="hud-goal-row ${done ? "done" : ""}">
-                    <span class="item-mini-slot" style="width:24px;height:24px;">${window.Icons.titleSprite(g.wiki, 18, true)}</span>
+                    <span class="hud-goal-fill" style="width:${gp}%"></span>
+                    <span class="item-mini-slot hud-goal-ico">${window.Icons.titleSprite(g.wiki, 18, true)}</span>
                     <span class="hud-goal-name">${esc(g.name)}</span>
-                    <strong class="num" style="color:${done ? "var(--accent)" : "#fff"};">${have}/${g.target || 1}</strong>
+                    <strong class="hud-goal-qty num ${done ? "is-done" : ""}">${have}/${tgt}</strong>
+                    <button type="button" class="hud-goal-del" data-hud-del-goal="${esc(g.id)}" title="Убрать цель">×</button>
                   </div>
                 `;
               }).join("")}
             </div>
           ` : `
-            <div style="font-size:12px;color:var(--text-dim);">Добавьте предметы в «Цели фарма» на главной или в сборках</div>
+            <div class="hud-empty-hint">Добавляйте предметы в «Цели фарма» на Главной, в Сборках или Вики — счётчики обновляются из .plr и сундуков.</div>
           `}
         </div>
 
-        <!-- Live Server Events -->
+        <!-- Tracked Big Crafts -->
+        <div class="glass-card hud-card">
+          <div class="hud-card-head">
+            <span class="hud-card-label">Ключевые крафты</span>
+            <span class="hud-card-count">авто из .plr / .wld</span>
+          </div>
+          <div class="hud-crafts-list">
+            ${trackedCrafts.map(({ craft, stats }) => `
+              <div class="hud-craft-row">
+                <div class="hud-craft-top">
+                  <span class="hud-craft-name">
+                    ${window.Icons.craftSprite(craft.id, 18, craft.name)}
+                    <span>${esc(craft.name)}</span>
+                  </span>
+                  <strong class="num hud-craft-pct">${stats.done}/${stats.total} (${stats.pct}%)</strong>
+                </div>
+                <div class="hud-prog-track sm"><div class="hud-prog-fill" style="width:${stats.pct}%"></div></div>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      `;
+    } else {
+      tabBodyHtml = `
+        <!-- World Time, Moon & Angler -->
+        <div class="glass-card hud-card">
+          <div class="hud-card-head">
+            <span class="hud-card-label">Мир, Луна и Рыбак</span>
+            ${dayInfo ? `<span class="hud-card-count">${dayInfo.dayTime ? "☀ День" : "🌙 Ночь"}</span>` : ""}
+          </div>
+          ${dayInfo ? `
+            <div class="hud-world-day-grid">
+              <div class="hud-day-box">
+                <div class="hud-day-sub">Квест Рыбака</div>
+                <div class="hud-day-val">${dayInfo.fish ? esc(dayInfo.fish.name) : "—"}</div>
+                ${dayInfo.fish ? `<div class="hud-day-hint">${esc(dayInfo.fish.where)}</div>` : ""}
+              </div>
+              <div class="hud-day-box">
+                <div class="hud-day-sub">Фаза Луны</div>
+                <div class="hud-day-val">${dayInfo.moon.icon} ${esc(dayInfo.moon.name)}</div>
+                <div class="hud-day-hint">Рыбалка ${esc(dayInfo.moon.fishMod)}</div>
+              </div>
+            </div>
+          ` : `
+            <div class="hud-empty-hint">Привяжите файл мира (.wld), чтобы видеть квест Рыбака, фазу Луны и время суток.</div>
+          `}
+        </div>
+
+        <!-- Co-op Team Tasks -->
+        <div class="glass-card hud-card">
+          <div class="hud-card-head">
+            <span class="hud-card-label">Задачи команды</span>
+            <span class="hud-card-count num">${openTasks.length} акт.</span>
+          </div>
+          ${openTasks.length ? `
+            <div class="hud-tasks-list">
+              ${openTasks.slice(0, 6).map(t => `
+                <button type="button" class="hud-task-row" data-hud-toggle-task="${esc(t.id)}" title="Отметить выполненной">
+                  <span class="hud-task-check"></span>
+                  <span class="hud-task-txt">${esc(t.text)}</span>
+                  ${t.owner ? `<span class="hud-task-owner">${esc(t.owner)}</span>` : ""}
+                </button>
+              `).join("")}
+            </div>
+          ` : `
+            <div class="hud-empty-hint">Нет активных задач команды</div>
+          `}
+        </div>
+
+        <!-- Live Server Feed -->
         ${(live && live.running) ? `
-          <div class="glass-card hud-card">
-            <div class="hud-card-label" style="color:#fca5a5;">● LIVE-сервер (${esc(live.worldName || "Terraria")})</div>
+          <div class="glass-card hud-card hud-live-card">
+            <div class="hud-card-head">
+              <span class="hud-card-label" style="color:#fca5a5;">● LIVE • ${esc(live.worldName || "Terraria")}</span>
+              <span class="hud-card-count num">${(live.players || []).length} игр.</span>
+            </div>
             ${(live.events && live.events.length) ? `
               <div class="hud-live-list">
-                ${live.events.slice(-4).reverse().map(ev => `
+                ${live.events.slice(-5).reverse().map(ev => `
                   <div class="hud-live-row">${esc(ev.title || ev.raw || "")}</div>
                 `).join("")}
               </div>
-            ` : `<div style="font-size:11.5px;color:var(--text-dim);">Ожидание событий мира...</div>`}
+            ` : `<div class="hud-empty-hint">Ожидание событий мира...</div>`}
           </div>
         ` : ""}
+      `;
+    }
+
+    root.innerHTML = `
+      <header class="hud-bar pywebview-drag-region">
+        <div class="hud-bar-title pywebview-drag-region">
+          <span class="hud-sync-dot ${syncStatusCls}" title="${esc(syncStatusTitle)}"></span>
+          <button type="button" class="hud-world-trigger" id="hudWorldTrigger" title="Сменить мир или открыть синхронизацию">
+            <span class="hud-world-name">${esc(world.name)}</span>
+            <span class="hud-world-caret">▾</span>
+          </button>
+          <span class="hud-mini-badge diff-${esc(diff)}">${esc(diffLabels[diff] || diff)}</span>
+          ${isHardmode ? `<span class="hud-mini-badge is-hm">ХМ</span>` : ""}
+        </div>
+        <div class="hud-bar-actions">
+          <button type="button" class="hud-icon-btn" id="hudBtnSync" title="Обновить .wld и .plr">${window.Icons.svg("refresh")}</button>
+          <button type="button" class="hud-icon-btn ${hudOpacityOpen ? "is-active" : ""}" id="hudBtnOpacity" title="Прозрачность окна (${opPct}%)">${window.Icons.svg("sliders")}</button>
+          <button type="button" class="hud-icon-btn ${onTop ? "is-active" : ""}" id="hudBtnOnTop" title="${onTop ? "Открепить от игр" : "Закрепить поверх игры"}">${window.Icons.svg("pin")}</button>
+          <button type="button" class="hud-icon-btn" id="hudBtnExpand" title="Развернуть в обычное окно">${window.Icons.svg("winMax")}</button>
+          <button type="button" class="hud-icon-btn close" id="hudBtnClose" title="Закрыть">${window.Icons.svg("close")}</button>
+        </div>
+      </header>
+
+      ${hudWorldMenuOpen ? `
+        <div class="glass-card hud-world-drawer">
+          <div class="hud-drawer-list">
+            ${worldsList.map(w => {
+              const wDone = (w.defeatedBosses || []).length;
+              const isCur = w.id === world.id;
+              return `
+                <button type="button" class="hud-drawer-item ${isCur ? "active" : ""}" data-hud-select-world="${esc(w.id)}">
+                  <span class="hud-drawer-name">${esc(w.name)}</span>
+                  <span class="hud-drawer-meta num">${wDone}/${bosses.length}${w.linkedSavePath ? " • .wld" : ""}</span>
+                </button>
+              `;
+            }).join("")}
+          </div>
+          <div class="hud-drawer-foot">
+            <button type="button" class="chip" id="hudOpenSyncHub">Настроить .wld / .plr</button>
+          </div>
+        </div>
+      ` : ""}
+
+      ${hudOpacityOpen ? `
+        <div class="hud-opacity-strip">
+          <span class="hud-op-lbl">Прозрачность</span>
+          <input id="hudOpacityRange" type="range" min="60" max="100" step="2" value="${opPct}" />
+          <strong class="num hud-op-val" id="hudOpacityVal">${opPct}%</strong>
+        </div>
+      ` : ""}
+
+      ${detDiffers ? `
+        <div class="hud-mismatch-banner">
+          <span class="hud-mismatch-txt">В игре: <strong>${esc(detAct.worldName)}</strong></span>
+          <button type="button" class="btn btn-primary hud-mismatch-btn" id="hudSwitchDetected">Перейти</button>
+        </div>
+      ` : ""}
+
+      <nav class="hud-tabs" role="tablist" aria-label="Разделы HUD">
+        <button type="button" class="hud-tab-btn ${hudActiveTab === "combat" ? "active" : ""}" data-hud-tab="combat">
+          ${window.Icons.svg("swords")}
+          <span>Бой</span>
+          <span class="hud-tab-pill num">${doneCount}/${bosses.length}</span>
+        </button>
+        <button type="button" class="hud-tab-btn ${hudActiveTab === "farm" ? "active" : ""}" data-hud-tab="farm">
+          ${window.Icons.svg("tree")}
+          <span>Фарм</span>
+          ${goals.length ? `<span class="hud-tab-pill num">${goals.length}</span>` : ""}
+        </button>
+        <button type="button" class="hud-tab-btn ${hudActiveTab === "world" ? "active" : ""}" data-hud-tab="world">
+          ${window.Icons.svg("globe")}
+          <span>Мир</span>
+          ${(live && live.running) ? `<span class="hud-tab-live"></span>` : (openTasks.length ? `<span class="hud-tab-pill num">${openTasks.length}</span>` : "")}
+        </button>
+      </nav>
+
+      <div class="hud-scroll">
+        ${tabBodyHtml}
       </div>
     `;
 
+    // Bind Header & Drawer Controls
+    const btnWorldTrigger = root.querySelector("#hudWorldTrigger");
+    if (btnWorldTrigger) {
+      btnWorldTrigger.addEventListener("click", (e) => {
+        e.stopPropagation();
+        hudWorldMenuOpen = !hudWorldMenuOpen;
+        if (hudWorldMenuOpen) hudOpacityOpen = false;
+        renderHudOverlay();
+      });
+    }
+    root.querySelectorAll("[data-hud-select-world]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        hudWorldMenuOpen = false;
+        if (window.App.selectWorld) await window.App.selectWorld(btn.dataset.hudSelectWorld);
+      });
+    });
+    const btnSyncHub = root.querySelector("#hudOpenSyncHub");
+    if (btnSyncHub) {
+      btnSyncHub.addEventListener("click", async () => {
+        hudWorldMenuOpen = false;
+        await window.App.toggleHudMode();
+        if (window.App.showSyncHubModal) window.App.showSyncHubModal("world");
+      });
+    }
+    const btnLinkPlr = root.querySelector("#hudLinkPlrBtn");
+    if (btnLinkPlr) {
+      btnLinkPlr.addEventListener("click", async () => {
+        await window.App.toggleHudMode();
+        if (window.App.showSyncHubModal) window.App.showSyncHubModal("player");
+      });
+    }
+    const btnSync = root.querySelector("#hudBtnSync");
+    if (btnSync) {
+      btnSync.addEventListener("click", async () => {
+        btnSync.classList.add("is-spinning");
+        if (window.App.forceSyncWorldAndPlayer) await window.App.forceSyncWorldAndPlayer();
+        setTimeout(() => btnSync.classList.remove("is-spinning"), 420);
+      });
+    }
+    const btnOpacity = root.querySelector("#hudBtnOpacity");
+    if (btnOpacity) {
+      btnOpacity.addEventListener("click", () => {
+        hudOpacityOpen = !hudOpacityOpen;
+        if (hudOpacityOpen) hudWorldMenuOpen = false;
+        renderHudOverlay();
+      });
+    }
     const btnExpand = root.querySelector("#hudBtnExpand");
     if (btnExpand) btnExpand.addEventListener("click", () => window.App.toggleHudMode());
     const btnClose = root.querySelector("#hudBtnClose");
@@ -3006,22 +3284,34 @@ window.ViewsModule = (() => {
     if (btnPin) btnPin.addEventListener("click", async () => {
       if (window.pywebview && window.pywebview.api && window.pywebview.api.toggle_on_top) {
         const ws = await window.pywebview.api.toggle_on_top();
+        if (window.App.setWindowOnTopState) window.App.setWindowOnTopState(!!ws.onTop);
         window.App.toast(ws.onTop ? "HUD закреплён поверх игры" : "HUD откреплён");
+        renderHudOverlay();
       }
     });
     const opRange = root.querySelector("#hudOpacityRange");
     const opVal = root.querySelector("#hudOpacityVal");
     if (opRange) {
       opRange.addEventListener("input", () => {
-        const pct = parseInt(opRange.value, 10) || 100;
-        if (opVal) opVal.textContent = `${pct}%`;
-        window.App.setWindowOpacity(pct / 100, false);
+        const pctVal = parseInt(opRange.value, 10) || 100;
+        if (opVal) opVal.textContent = `${pctVal}%`;
+        window.App.setWindowOpacity(pctVal / 100, false);
       });
       opRange.addEventListener("change", () => {
-        const pct = parseInt(opRange.value, 10) || 100;
-        window.App.setWindowOpacity(pct / 100, true);
+        const pctVal = parseInt(opRange.value, 10) || 100;
+        window.App.setWindowOpacity(pctVal / 100, true);
       });
     }
+    const btnSwitchDet = root.querySelector("#hudSwitchDetected");
+    if (btnSwitchDet && detAct) {
+      btnSwitchDet.addEventListener("click", () => window.App.switchToDetectedWorld(detAct));
+    }
+    root.querySelectorAll("[data-hud-tab]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        hudActiveTab = btn.dataset.hudTab;
+        renderHudOverlay();
+      });
+    });
     const beatBtn = root.querySelector("#hudBeatBoss");
     if (beatBtn && nextBoss) {
       beatBtn.addEventListener("click", () => window.App.toggleBoss(nextBoss.id));
@@ -3034,6 +3324,17 @@ window.ViewsModule = (() => {
     });
     root.querySelectorAll("[data-hud-stop-timer]").forEach(btn => {
       btn.addEventListener("click", () => window.App.stopTimer(btn.dataset.hudStopTimer));
+    });
+    root.querySelectorAll("[data-hud-del-goal]").forEach(btn => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (window.App.removeFarmGoal) window.App.removeFarmGoal(btn.dataset.hudDelGoal);
+      });
+    });
+    root.querySelectorAll("[data-hud-toggle-task]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        if (window.App.toggleTeamTask) window.App.toggleTeamTask(btn.dataset.hudToggleTask);
+      });
     });
   }
 
