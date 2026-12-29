@@ -13,7 +13,9 @@ window.ViewsModule = (() => {
   let craftRecipeData = null;
   let activeBuildMode = "builds";
   let activeBuildClass = "melee";
+  let userPickedBuildClass = false;
   let activeBuildStage = "pre_boss";
+  let buildStageSource = "auto"; // "auto" | "world" | "player"
   let lastBuildTrackPct = 0;
   let activeNpcSubTab = "pylons";
   let npcSearchQuery = "";
@@ -123,7 +125,10 @@ window.ViewsModule = (() => {
     return { merged, autoMatches };
   }
 
-  function detectStageFromWorld() {
+  function detectStageFromWorld(sourceOverride = null) {
+    if (window.App && window.App.getProgressionInfo) {
+      return window.App.getProgressionInfo({ source: sourceOverride || buildStageSource }).stageId;
+    }
     const world = window.App.getActiveWorld();
     const d = new Set(world.defeatedBosses || []);
     if (d.has("moon_lord")) return "endgame";
@@ -602,7 +607,8 @@ window.ViewsModule = (() => {
       beatBtn.addEventListener("click", () => window.App.toggleBoss(nextBoss.id));
     }
     el.querySelector("#dashBuildForStage").addEventListener("click", () => {
-      activeBuildStage = detectStageFromWorld();
+      syncBuildStageToWorld();
+      activeBuildMode = "builds";
       window.App.switchTab("builds");
       renderBuilds();
     });
@@ -1657,10 +1663,16 @@ window.ViewsModule = (() => {
   function renderBuilds() {
     const el = document.getElementById("view-builds");
     const data = window.TERRARIA_BUILDS;
+    const prog = window.App.getProgressionInfo
+      ? window.App.getProgressionInfo({ source: buildStageSource })
+      : { stageId: detectStageFromWorld(), usedSource: "world", hasPlayer: false, hasWorldProgress: true, worldStageShort: "Старт", playerStageShort: "Старт", playerEvidence: [], playerClassId: null, playerClassLabel: null, playerClassEvidence: [], isRemoteWorld: false, worldIdx: 0, playerIdx: 0 };
+    if (!userPickedBuildClass && prog.playerClassId && data.classes.some(c => c.id === prog.playerClassId)) {
+      activeBuildClass = prog.playerClassId;
+    }
     const cls = data.classes.find(c => c.id === activeBuildClass) || data.classes[0];
     const stage = data.stages.find(s => s.id === activeBuildStage) || data.stages[0];
     const build = stage.builds[cls.id];
-    const recommendedStageId = detectStageFromWorld();
+    const recommendedStageId = prog.stageId;
 
     if (activeBuildMode === "academy" || activeBuildMode === "doctor" || activeBuildMode === "planner") {
       const modeHeaders = {
@@ -1762,6 +1774,46 @@ window.ViewsModule = (() => {
         `).join("")}
       </div>
 
+      <!-- Smart World + Character Stage Context Bar -->
+      <div class="glass-card build-context-bar">
+        <div class="build-context-left">
+          <div class="build-ctx-chip ${prog.usedSource === "world" || prog.usedSource === "both" ? "is-primary" : ""}">
+            <span class="build-ctx-lbl">Мир:</span>
+            <strong>${prog.hasWorldProgress
+              ? esc(prog.worldStageShort)
+              : (prog.isRemoteWorld ? "Мир друга (нет .wld)" : "Не привязан")}</strong>
+          </div>
+          ${prog.hasPlayer ? `
+            <div class="build-ctx-chip ${prog.usedSource === "player" || prog.usedSource === "both" ? "is-primary" : ""}"
+                 title="${prog.playerEvidence.length ? esc("Определено по: " + prog.playerEvidence.join(", ")) : "Синхронизированный персонаж .plr"}">
+              <span class="build-ctx-lbl">Персонаж ${esc(prog.playerName || "")}:</span>
+              <strong>${esc(prog.playerStageShort)}</strong>
+              ${prog.playerEvidence.length ? `<span class="build-ctx-ev">(${esc(prog.playerEvidence.slice(0, 2).join(", "))})</span>` : ""}
+            </div>
+            ${prog.playerClassId ? `
+              <div class="build-ctx-chip" title="${prog.playerClassEvidence.length ? esc("Класс по экипировке: " + prog.playerClassEvidence.join(", ")) : ""}">
+                <span class="build-ctx-lbl">Класс:</span>
+                <strong>${esc(prog.playerClassLabel)}</strong>
+                ${prog.playerClassId !== cls.id ? `
+                  <button type="button" class="btn btn-sm build-ctx-switch" id="btnSwitchPlayerClass">Выбрать</button>
+                ` : `<span class="tag tag-accent" style="padding:0 6px;font-size:10px;">активен</span>`}
+              </div>
+            ` : ""}
+          ` : `
+            <div class="build-ctx-chip is-warn">
+              <span class="build-ctx-lbl">Персонаж (.plr):</span>
+              <span>не привязан</span>
+              <button type="button" class="btn btn-sm btn-primary build-ctx-switch" id="btnBuildLinkPlr">Подключить .plr</button>
+            </div>
+          `}
+        </div>
+        <div class="build-source-pills" title="По чему подбирать рекомендуемый этап сборки">
+          <button type="button" class="chip build-src-chip ${buildStageSource === "auto" ? "active" : ""}" data-stage-source="auto">Авто</button>
+          <button type="button" class="chip build-src-chip ${buildStageSource === "world" ? "active" : ""}" data-stage-source="world">Мир</button>
+          <button type="button" class="chip build-src-chip ${buildStageSource === "player" ? "active" : ""}" data-stage-source="player" ${!prog.hasPlayer ? "disabled style='opacity:.45'" : ""}>Персонаж</button>
+        </div>
+      </div>
+
       <!-- Progression Path Stepper -->
       <div class="glass-card stage-path-card">
         <div class="stage-path">
@@ -1787,6 +1839,7 @@ window.ViewsModule = (() => {
         const allBuildItems = [...build.armor, ...build.weapons, ...build.accessories];
         const seenWks = new Set();
         let ownedBuildCnt = 0;
+        let equippedBuildCnt = 0;
         let totalBuildCnt = 0;
         const missingBuildItems = [];
         allBuildItems.forEach(raw => {
@@ -1795,23 +1848,36 @@ window.ViewsModule = (() => {
           if (!wk || seenWks.has(normKey)) return;
           seenWks.add(normKey);
           totalBuildCnt++;
+          const eqNow = window.App.isItemEquipped ? window.App.isItemEquipped(raw, wk) : false;
           const own = window.App.getOwnedInfo ? window.App.getOwnedInfo(raw, wk) : null;
-          if (own && own.count > 0) ownedBuildCnt++;
-          else missingBuildItems.push({ name: wk, wiki: wk, target: 1 });
+          if (eqNow) {
+            equippedBuildCnt++;
+            ownedBuildCnt++;
+          } else if (own && own.count > 0) {
+            ownedBuildCnt++;
+          } else {
+            missingBuildItems.push({ name: wk, wiki: wk, target: 1 });
+          }
         });
         const readyPct = totalBuildCnt ? Math.round((ownedBuildCnt / totalBuildCnt) * 100) : 0;
 
         const renderBuildBtn = (item) => {
           const wk = cleanWikiName(item);
+          const eqNow = window.App.isItemEquipped ? window.App.isItemEquipped(item, wk) : false;
           const own = window.App.getOwnedInfo ? window.App.getOwnedInfo(item, wk) : null;
+          const hasAny = eqNow || Boolean(own && own.count > 0);
           const pinned = window.App.hasFarmGoal ? window.App.hasFarmGoal(wk) : false;
-          const locTip = own && own.locations && own.locations.length ? `У тебя: x${own.count} (${own.locations.join(", ")})` : "";
+          const locTip = eqNow
+            ? "Надето / в хотбаре прямо сейчас (.plr)"
+            : (own && own.locations && own.locations.length ? `У тебя: x${own.count} (${own.locations.join(", ")})` : "");
           return `
-            <div class="build-item-wrap ${own ? "is-owned" : ""}">
-              <button class="build-item-btn ${own ? "is-owned" : ""}" data-open-wiki="${esc(wk)}" ${locTip ? `title="${esc(locTip)}"` : ""}>
+            <div class="build-item-wrap ${hasAny ? "is-owned" : ""} ${eqNow ? "is-equipped" : ""}">
+              <button class="build-item-btn ${hasAny ? "is-owned" : ""} ${eqNow ? "is-equipped" : ""}" data-open-wiki="${esc(wk)}" ${locTip ? `title="${esc(locTip)}"` : ""}>
                 <span class="item-mini-slot">${window.Icons.titleSprite(wk, 34, false)}</span>
                 <span class="build-item-text">${esc(item)}</span>
-                ${own ? `<span class="build-own-badge num" title="${esc(locTip)}">✓${own.count > 1 ? ` x${own.count}` : ""}</span>` : ""}
+                ${eqNow
+                  ? `<span class="build-equipped-badge" title="${esc(locTip)}">Надето</span>`
+                  : (own ? `<span class="build-own-badge num" title="${esc(locTip)}">✓${own.count > 1 ? ` x${own.count}` : ""}</span>` : "")}
               </button>
               <button class="build-pin-btn ${pinned ? "pinned" : ""}" type="button" data-pin-goal="${esc(wk)}" title="${pinned ? "Убрать из целей фарма" : "Добавить в цели фарма"}">${pinned ? "★" : "+"}</button>
             </div>
@@ -1824,9 +1890,10 @@ window.ViewsModule = (() => {
                 <div class="build-readiness-title">
                   Готовность сборки: <strong class="num" style="color:${readyPct >= 75 ? "var(--accent)" : (readyPct >= 35 ? "var(--gold)" : "#fff")};">${ownedBuildCnt} / ${totalBuildCnt}</strong>
                   <span class="tag ${readyPct === 100 ? "tag-accent" : ""}" style="margin-left:6px;font-size:11px;">${readyPct}%</span>
+                  ${equippedBuildCnt > 0 ? `<span class="tag tag-blue num" style="margin-left:4px;font-size:11px;">Надето: ${equippedBuildCnt}</span>` : ""}
                 </div>
                 <div style="font-size:12px;color:var(--text-dim);margin-top:2px;">
-                  Проверяются инвентарь персонажа (.plr) и подписанные сундуки мира
+                  Проверяются экипировка и инвентарь персонажа (.plr), а также подписанные сундуки мира
                 </div>
               </div>
               ${missingBuildItems.length > 0 ? `
@@ -1904,15 +1971,55 @@ window.ViewsModule = (() => {
       });
     }
     el.querySelectorAll("[data-build-class]").forEach(btn => {
-      btn.addEventListener("click", () => { activeBuildClass = btn.dataset.buildClass; renderBuilds(); });
+      btn.addEventListener("click", () => {
+        userPickedBuildClass = true;
+        activeBuildClass = btn.dataset.buildClass;
+        renderBuilds();
+      });
     });
     el.querySelectorAll("[data-build-stage]").forEach(btn => {
       btn.addEventListener("click", () => { activeBuildStage = btn.dataset.buildStage; renderBuilds(); });
     });
+    el.querySelectorAll("[data-stage-source]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const src = btn.dataset.stageSource;
+        if (src === "player" && !prog.hasPlayer) return;
+        buildStageSource = src;
+        activeBuildStage = detectStageFromWorld(src);
+        renderBuilds();
+      });
+    });
+    const swClsBtn = el.querySelector("#btnSwitchPlayerClass");
+    if (swClsBtn && prog.playerClassId) {
+      swClsBtn.addEventListener("click", () => {
+        userPickedBuildClass = true;
+        activeBuildClass = prog.playerClassId;
+        renderBuilds();
+        window.App.toast(`Выбран класс персонажа: ${prog.playerClassLabel}`);
+      });
+    }
+    const linkPlrBtn = el.querySelector("#btnBuildLinkPlr");
+    if (linkPlrBtn) {
+      linkPlrBtn.addEventListener("click", () => window.App.showSyncHubModal("player"));
+    }
     el.querySelector("#btnAutoStage").addEventListener("click", () => {
-      activeBuildStage = recommendedStageId;
+      const freshProg = window.App.getProgressionInfo
+        ? window.App.getProgressionInfo({ source: buildStageSource })
+        : prog;
+      activeBuildStage = freshProg.stageId;
+      if (freshProg.playerClassId && !userPickedBuildClass) {
+        activeBuildClass = freshProg.playerClassId;
+      }
       renderBuilds();
-      window.App.toast("Этап подобран по прогрессу мира");
+      if (!freshProg.hasWorldProgress && !freshProg.hasPlayer) {
+        window.App.toast("Привяжите .plr персонажа или .wld мир, чтобы определить этап");
+      } else if (freshProg.usedSource === "player") {
+        window.App.toast(`Этап «${freshProg.stageShort}» подобран по персонажу «${freshProg.playerName || ".plr"}»`);
+      } else if (freshProg.usedSource === "both") {
+        window.App.toast(`Этап «${freshProg.stageShort}» подтверждён миром и персонажем`);
+      } else {
+        window.App.toast(`Этап «${freshProg.stageShort}» подобран по прогрессу мира`);
+      }
     });
     el.querySelectorAll("[data-pin-goal]").forEach(btn => {
       btn.addEventListener("click", (e) => {
@@ -3713,7 +3820,13 @@ window.ViewsModule = (() => {
   }
 
   function syncBuildStageToWorld() {
-    activeBuildStage = detectStageFromWorld();
+    const prog = window.App && window.App.getProgressionInfo
+      ? window.App.getProgressionInfo({ source: buildStageSource })
+      : null;
+    activeBuildStage = prog ? prog.stageId : detectStageFromWorld();
+    if (prog && prog.playerClassId && !userPickedBuildClass) {
+      activeBuildClass = prog.playerClassId;
+    }
   }
 
   function renderAchievements() {
@@ -3757,10 +3870,13 @@ window.ViewsModule = (() => {
     openGuideSubTab(sub) { activeGuideSubTab = sub; renderGuides(); },
     openCraftSubTab(sub) { craftSubTab = sub; renderCrafts(); },
     openMiscSubTab(sub) { activeMiscSubTab = sub; renderMisc(true); },
-    openRecommendedBuild() { activeBuildMode = "builds"; activeBuildStage = detectStageFromWorld(); renderBuilds(); },
+    openRecommendedBuild() { activeBuildMode = "builds"; syncBuildStageToWorld(); renderBuilds(); },
     openBuildForClass(clsId) {
       activeBuildMode = "builds";
-      if (clsId) activeBuildClass = clsId;
+      if (clsId) {
+        userPickedBuildClass = true;
+        activeBuildClass = clsId;
+      }
       activeBuildStage = detectStageFromWorld();
       renderBuilds();
     },

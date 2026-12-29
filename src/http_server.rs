@@ -22,8 +22,9 @@ use crate::live_server::LiveServerManager;
 use crate::search_engine::{normalize_text, SEARCH_ENGINE};
 use crate::state_store::StateStore;
 use crate::terraria_player::{
-    detect_active_session, discover_player_files, edit_player_file, get_last_plr_backup_info,
-    is_plr_edit_already_present, is_terraria_running, parse_player_file, restore_last_plr_backup,
+    analyze_player_progression, detect_active_session, discover_player_files, edit_player_file,
+    get_last_plr_backup_info, is_plr_edit_already_present, is_terraria_running, parse_player_file,
+    restore_last_plr_backup,
 };
 use crate::terraria_save::{
     canonical_string, compute_auto_craft_matches, discover_world_files, file_mtime_sec, parse_world_chests,
@@ -190,12 +191,16 @@ impl AppServerState {
         });
 
         if !p_meta.is_null() {
+            let progression = analyze_player_progression(p_meta);
+            let eq_ids = progression["equippedIds"].clone();
             player_info = json!({
                 "linked": true,
                 "name": p_meta["name"],
                 "statLifeMax": p_meta["statLifeMax"].as_i64().unwrap_or(0),
                 "statManaMax": p_meta["statManaMax"].as_i64().unwrap_or(0),
                 "anglerQuests": p_meta["anglerQuests"].as_i64().unwrap_or(0),
+                "progression": progression,
+                "equippedIds": eq_ids,
             });
             if let Some(obj) = p_meta["itemTotals"].as_object() {
                 for (k, v) in obj {
@@ -615,7 +620,6 @@ impl AppServerState {
                         let msig = (mpath.to_string(), act["mtime"].as_i64().unwrap_or(0));
                         let auto_on = st["autoDetectWorld"].as_bool().unwrap_or(true);
                         let act_plr = act["playerPath"].as_str();
-                        let running = sess["terrariaRunning"].as_bool().unwrap_or(false);
 
                         if last_seen_map.is_none() {
                             last_seen_map = Some(msig);
@@ -636,7 +640,7 @@ impl AppServerState {
                                         }
                                     }
                                 }
-                                if running && st["linkedPlayerPath"].is_null() {
+                                if st["linkedPlayerPath"].is_null() {
                                     if let Some(ap) = act_plr {
                                         let p = Path::new(ap);
                                         if let Ok(parsed_plr) = parse_player_file(p) {
@@ -1466,7 +1470,7 @@ async fn api_misc_items(Query(params): Query<HashMap<String, String>>) -> Respon
     Json(json!({ "items": out })).into_response()
 }
 
-const APP_VERSION: &str = "2.6.2";
+const APP_VERSION: &str = "2.6.3";
 
 fn parse_semver_tuple(raw: &str) -> (u32, u32, u32) {
     let cleaned = raw
@@ -1510,17 +1514,21 @@ async fn api_game_player_loadout(State(app): State<Arc<AppServerState>>) -> Resp
         .map_err(|e| format!("PLR parse task error: {}", e))
         .and_then(|r| r);
     match res {
-        Ok(parsed) => Json(json!({
-            "name": parsed["name"],
-            "difficultyLabel": parsed["difficultyLabel"],
-            "statLifeMax": parsed["statLifeMax"],
-            "statManaMax": parsed["statManaMax"],
-            "anglerQuests": parsed["anglerQuests"],
-            "upgrades": parsed["upgrades"],
-            "equipped": parsed["equipped"],
-            "totalUniqueItems": parsed["totalUniqueItems"],
-        }))
-        .into_response(),
+        Ok(parsed) => {
+            let progression = analyze_player_progression(&parsed);
+            Json(json!({
+                "name": parsed["name"],
+                "difficultyLabel": parsed["difficultyLabel"],
+                "statLifeMax": parsed["statLifeMax"],
+                "statManaMax": parsed["statManaMax"],
+                "anglerQuests": parsed["anglerQuests"],
+                "upgrades": parsed["upgrades"],
+                "equipped": parsed["equipped"],
+                "totalUniqueItems": parsed["totalUniqueItems"],
+                "progression": progression,
+            }))
+            .into_response()
+        }
         Err(e) => json_err(StatusCode::BAD_REQUEST, &e),
     }
 }

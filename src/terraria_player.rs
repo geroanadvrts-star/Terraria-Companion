@@ -1109,3 +1109,1032 @@ pub fn detect_active_session(linked_player_path: Option<&str>) -> Value {
         "recentWorlds": recent_worlds,
     })
 }
+
+/* ==================== CHARACTER PROGRESSION & CLASS ANALYZER ==================== */
+
+const STAGE_IDS: [&str; 9] = [
+    "pre_boss",
+    "pre_skeletron",
+    "pre_wof",
+    "early_hm",
+    "pre_plantera",
+    "pre_golem",
+    "pre_cultist",
+    "pre_moonlord",
+    "endgame",
+];
+
+const STAGE_LABELS: [&str; 9] = [
+    "1. Старт (До боссов)",
+    "2. После Зла (До Скелетрона)",
+    "3. До Стены Плоти",
+    "4. Начало Хардмода (До Механиков)",
+    "5. После Механиков (До Плантеры)",
+    "6. Пост-Плантера (До Голема)",
+    "7. Пост-Голем (До Культиста)",
+    "8. Столпы (До Лунного Лорда)",
+    "9. Эндгейм (После Лунного Лорда)",
+];
+
+fn classify_item_stage_en(en: &str) -> Option<usize> {
+    match en {
+        // 8: Endgame (Post-Moon Lord)
+        "Solar Flare Helmet"
+        | "Solar Flare Breastplate"
+        | "Solar Flare Leggings"
+        | "Vortex Helmet"
+        | "Vortex Breastplate"
+        | "Vortex Leggings"
+        | "Nebula Helmet"
+        | "Nebula Breastplate"
+        | "Nebula Leggings"
+        | "Stardust Helmet"
+        | "Stardust Plate"
+        | "Stardust Leggings"
+        | "Zenith"
+        | "Meowmere"
+        | "Star Wrath"
+        | "Terrarian"
+        | "S.D.M.G."
+        | "Celebration Mk2"
+        | "Last Prism"
+        | "Lunar Flare"
+        | "Rainbow Crystal Staff"
+        | "Lunar Portal Staff"
+        | "Celestial Starboard"
+        | "Solar Wings"
+        | "Vortex Booster"
+        | "Nebula Mantle"
+        | "Stardust Wings"
+        | "Luminite"
+        | "Luminite Bar"
+        | "Gravity Globe"
+        | "Portal Gun"
+        | "Suspicious Looking Tentacle"
+        | "Possession"
+        | "Moon Lord Trophy"
+        | "Moon Lord Mask"
+        | "Moon Lord Relic"
+        | "Treasure Bag (Moon Lord)" => Some(8),
+
+        // 7: Pre-Moon Lord (Post-Cultist / Pillars)
+        "Ancient Manipulator"
+        | "Daybreak"
+        | "Solar Eruption"
+        | "Vortex Beater"
+        | "Phantasm"
+        | "Nebula Blaze"
+        | "Nebula Arcanum"
+        | "Stardust Dragon Staff"
+        | "Stardust Cell Staff"
+        | "Constellation"
+        | "Solar Fragment"
+        | "Vortex Fragment"
+        | "Nebula Fragment"
+        | "Stardust Fragment"
+        | "Lunatic Cultist Trophy"
+        | "Lunatic Cultist Mask"
+        | "Lunatic Cultist Relic" => Some(7),
+
+        // 6: Pre-Cultist (Post-Golem / Martian / Betsy / EoL / Fishron)
+        "Beetle Helmet"
+        | "Beetle Scale Mail"
+        | "Beetle Shell"
+        | "Beetle Leggings"
+        | "Valhalla Knight's Helm"
+        | "Valhalla Knight's Breastplate"
+        | "Valhalla Knight's Greaves"
+        | "Red Riding Hood"
+        | "Red Riding Dress"
+        | "Red Riding Leggings"
+        | "Dark Artist's Hat"
+        | "Dark Artist's Robes"
+        | "Dark Artist's Leggings"
+        | "Shinobi Infiltrator's Helmet"
+        | "Shinobi Infiltrator's Torso"
+        | "Shinobi Infiltrator's Pants"
+        | "Picksaw"
+        | "Beetle Husk"
+        | "Shiny Stone"
+        | "Eye of the Golem"
+        | "Sun Stone"
+        | "Celestial Shell"
+        | "Destroyer Emblem"
+        | "Possessed Hatchet"
+        | "Golem Fist"
+        | "Stynger"
+        | "Heat Ray"
+        | "Staff of Earth"
+        | "Influx Waver"
+        | "Laser Machinegun"
+        | "Xenopopper"
+        | "Xeno Staff"
+        | "Electrosphere Launcher"
+        | "Charged Blaster Cannon"
+        | "Cosmic Car Key"
+        | "Flying Dragon"
+        | "Aerial Bane"
+        | "Betsy's Wrath"
+        | "Betsy's Wings"
+        | "Kaleidoscope"
+        | "Terraprisma"
+        | "Eventide"
+        | "Nightglow"
+        | "Starlight"
+        | "Stellar Tune"
+        | "Soaring Insignia"
+        | "Empress Wings"
+        | "Tsunami"
+        | "Razorblade Typhoon"
+        | "Flairon"
+        | "Bubble Gun"
+        | "Tempest Staff"
+        | "Fishron Wings"
+        | "Golem Trophy"
+        | "Golem Mask"
+        | "Golem Relic"
+        | "Treasure Bag (Golem)"
+        | "Empress of Light Trophy"
+        | "Empress of Light Relic"
+        | "Treasure Bag (Empress of Light)"
+        | "Duke Fishron Trophy"
+        | "Duke Fishron Relic"
+        | "Treasure Bag (Duke Fishron)" => Some(6),
+
+        // 5: Pre-Golem (Post-Plantera / Dungeon / Moons)
+        "Shroomite Headgear"
+        | "Shroomite Mask"
+        | "Shroomite Helmet"
+        | "Shroomite Breastplate"
+        | "Shroomite Leggings"
+        | "Spectre Hood"
+        | "Spectre Mask"
+        | "Spectre Robe"
+        | "Spectre Pants"
+        | "Spooky Helmet"
+        | "Spooky Breastplate"
+        | "Spooky Leggings"
+        | "Tiki Mask"
+        | "Tiki Shirt"
+        | "Tiki Pants"
+        | "Temple Key"
+        | "Spore Sac"
+        | "Ectoplasm"
+        | "Shroomite Bar"
+        | "Terra Blade"
+        | "The Eye of Cthulhu"
+        | "Seedler"
+        | "Vampire Knives"
+        | "Scourge of the Corruptor"
+        | "Paladin's Hammer"
+        | "Paladin's Shield"
+        | "Frozen Shield"
+        | "Hero Shield"
+        | "Master Ninja Gear"
+        | "Tabi"
+        | "Black Belt"
+        | "Hoverboard"
+        | "Spooky Wings"
+        | "Festive Wings"
+        | "Mothron Wings"
+        | "Spectre Wings"
+        | "Steampunk Wings"
+        | "Tactical Shotgun"
+        | "Sniper Rifle"
+        | "Rifle Scope"
+        | "Sniper Scope"
+        | "Recon Scope"
+        | "Venus Magnum"
+        | "Grenade Launcher"
+        | "Rocket Launcher"
+        | "Snowman Cannon"
+        | "Chain Gun"
+        | "Stake Launcher"
+        | "Piranha Gun"
+        | "Nail Gun"
+        | "Razorpine"
+        | "Blizzard Staff"
+        | "Inferno Fork"
+        | "Shadowbeam Staff"
+        | "Magnet Sphere"
+        | "Spectre Staff"
+        | "Bat Scepter"
+        | "Leaf Blower"
+        | "Wasp Gun"
+        | "Rainbow Gun"
+        | "Dark Harvest"
+        | "Morning Star"
+        | "Desert Tiger Staff"
+        | "Raven Staff"
+        | "Pygmy Staff"
+        | "Staff of the Frost Hydra"
+        | "Deadly Sphere Staff"
+        | "The Horseman's Blade"
+        | "The Axe"
+        | "Nettle Burst"
+        | "Flower Pow"
+        | "Vulgar Display of Flower"
+        | "Papyrus Scarab"
+        | "Necromantic Scroll"
+        | "Hercules Beetle"
+        | "Plantera Trophy"
+        | "Plantera Mask"
+        | "Plantera Relic"
+        | "Treasure Bag (Plantera)" => Some(5),
+
+        // 4: Pre-Plantera (Post-Mechs / Hallowed / Chlorophyte)
+        "Hallowed Mask"
+        | "Hallowed Helmet"
+        | "Hallowed Headgear"
+        | "Hallowed Hood"
+        | "Hallowed Plate Mail"
+        | "Hallowed Greaves"
+        | "Ancient Hallowed Mask"
+        | "Ancient Hallowed Helmet"
+        | "Ancient Hallowed Headgear"
+        | "Ancient Hallowed Hood"
+        | "Ancient Hallowed Plate Mail"
+        | "Ancient Hallowed Greaves"
+        | "Chlorophyte Mask"
+        | "Chlorophyte Helmet"
+        | "Chlorophyte Headgear"
+        | "Chlorophyte Plate Mail"
+        | "Chlorophyte Greaves"
+        | "Turtle Helmet"
+        | "Turtle Scale Mail"
+        | "Turtle Leggings"
+        | "Squire's Great Helm"
+        | "Squire's Plating"
+        | "Squire's Greaves"
+        | "Monk's Bushy Brow Bald Cap"
+        | "Monk's Shirt"
+        | "Monk's Pants"
+        | "Huntress's Wig"
+        | "Huntress's Jerkin"
+        | "Huntress's Pants"
+        | "Apprentice's Hat"
+        | "Apprentice's Robe"
+        | "Apprentice's Trousers"
+        | "Pickaxe Axe"
+        | "Drax"
+        | "Hallowed Bar"
+        | "Chlorophyte Bar"
+        | "Chlorophyte Ore"
+        | "Soul of Sight"
+        | "Soul of Might"
+        | "Soul of Fright"
+        | "True Excalibur"
+        | "True Night's Edge"
+        | "Excalibur"
+        | "Death Sickle"
+        | "Light Disc"
+        | "Yelets"
+        | "Gungnir"
+        | "Chlorophyte Partisan"
+        | "Chlorophyte Claymore"
+        | "Megashark"
+        | "Chlorophyte Shotbow"
+        | "Hallowed Repeater"
+        | "Flamethrower"
+        | "Super Star Shooter"
+        | "Rainbow Rod"
+        | "Magical Harp"
+        | "Venom Staff"
+        | "Tome of Infinite Wisdom"
+        | "Toxic Flask"
+        | "Durendal"
+        | "Optic Staff"
+        | "Avenger Emblem"
+        | "Mechanical Glove"
+        | "Fire Gauntlet"
+        | "Ankh Shield"
+        | "Butterfly Wings"
+        | "Flame Wings"
+        | "Bat Wings"
+        | "Bee Wings"
+        | "Life Fruit"
+        | "Mechanical Wheel Piece"
+        | "Mechanical Wagon Piece"
+        | "Mechanical Battery Piece"
+        | "Mechanical Cart"
+        | "Destroyer Trophy"
+        | "Spazmatism Trophy"
+        | "Retinazer Trophy"
+        | "Skeletron Prime Trophy"
+        | "Treasure Bag (The Destroyer)"
+        | "Treasure Bag (The Twins)"
+        | "Treasure Bag (Skeletron Prime)" => Some(4),
+
+        // 3: Early Hardmode (Post-WoF / Pre-Mechs)
+        "Cobalt Helmet"
+        | "Cobalt Hat"
+        | "Cobalt Mask"
+        | "Cobalt Breastplate"
+        | "Cobalt Leggings"
+        | "Palladium Mask"
+        | "Palladium Helmet"
+        | "Palladium Headgear"
+        | "Palladium Breastplate"
+        | "Palladium Leggings"
+        | "Mythril Hood"
+        | "Mythril Helmet"
+        | "Mythril Hat"
+        | "Mythril Chainmail"
+        | "Mythril Greaves"
+        | "Orichalcum Mask"
+        | "Orichalcum Helmet"
+        | "Orichalcum Headgear"
+        | "Orichalcum Breastplate"
+        | "Orichalcum Leggings"
+        | "Adamantite Headgear"
+        | "Adamantite Helmet"
+        | "Adamantite Mask"
+        | "Adamantite Breastplate"
+        | "Adamantite Leggings"
+        | "Titanium Mask"
+        | "Titanium Helmet"
+        | "Titanium Headgear"
+        | "Titanium Breastplate"
+        | "Titanium Leggings"
+        | "Frost Helmet"
+        | "Frost Breastplate"
+        | "Frost Leggings"
+        | "Forbidden Mask"
+        | "Forbidden Robes"
+        | "Forbidden Treads"
+        | "Spider Mask"
+        | "Spider Breastplate"
+        | "Spider Greaves"
+        | "Crystal Assassin Hood"
+        | "Crystal Assassin Shirt"
+        | "Crystal Assassin Pants"
+        | "Pwnhammer"
+        | "Warrior Emblem"
+        | "Ranger Emblem"
+        | "Sorcerer Emblem"
+        | "Summoner Emblem"
+        | "Soul of Light"
+        | "Soul of Night"
+        | "Soul of Flight"
+        | "Pixie Dust"
+        | "Crystal Shard"
+        | "Cursed Flame"
+        | "Ichor"
+        | "Shadowflame Knife"
+        | "Shadowflame Bow"
+        | "Shadowflame Hex Doll"
+        | "Daedalus Stormbow"
+        | "Onyx Blaster"
+        | "Clockwork Assault Rifle"
+        | "Uzi"
+        | "Dart Rifle"
+        | "Dart Pistol"
+        | "Amarok"
+        | "Hel-Fire"
+        | "Bananarang"
+        | "Fetid Baghnakhs"
+        | "Chain Guillotines"
+        | "Drippler Crippler"
+        | "Dao of Pow"
+        | "Ice Sickle"
+        | "Flying Knife"
+        | "Bladetongue"
+        | "Sky Fracture"
+        | "Golden Shower"
+        | "Crystal Serpent"
+        | "Spirit Flame"
+        | "Meteor Staff"
+        | "Crystal Storm"
+        | "Cursed Flames"
+        | "Nimbus Rod"
+        | "Firecracker"
+        | "Cool Whip"
+        | "Blade Staff"
+        | "Sanguine Staff"
+        | "Spider Staff"
+        | "Queen Spider Staff"
+        | "Pirate Staff"
+        | "Berserker's Glove"
+        | "Power Glove"
+        | "Magic Quiver"
+        | "Molten Quiver"
+        | "Stalker's Quiver"
+        | "Putrid Scent"
+        | "Flesh Knuckles"
+        | "Star Veil"
+        | "Cross Necklace"
+        | "Charm of Myths"
+        | "Celestial Emblem"
+        | "Mana Cloak"
+        | "Magnet Flower"
+        | "Arcane Flower"
+        | "Yoyo Bag"
+        | "Gelatinous Pillion"
+        | "Volatile Gelatin"
+        | "Angel Wings"
+        | "Demon Wings"
+        | "Fairy Wings"
+        | "Harpy Wings"
+        | "Frozen Wings"
+        | "Fin Wings"
+        | "Leaf Wings"
+        | "Jetpack"
+        | "Wall of Flesh Trophy"
+        | "Wall of Flesh Mask"
+        | "Wall of Flesh Relic"
+        | "Treasure Bag (Wall of Flesh)"
+        | "Queen Slime Trophy"
+        | "Treasure Bag (Queen Slime)" => Some(3),
+
+        // 2: Pre-WoF (Post-Skeletron / Dungeon)
+        "Necro Helmet"
+        | "Ancient Necro Helmet"
+        | "Necro Breastplate"
+        | "Necro Greaves"
+        | "Night's Edge"
+        | "Muramasa"
+        | "Sunfury"
+        | "Dark Lance"
+        | "Cascade"
+        | "Valor"
+        | "Blue Moon"
+        | "Phoenix Blaster"
+        | "Hellwing Bow"
+        | "Water Bolt"
+        | "Flamelash"
+        | "Flower of Fire"
+        | "Book of Skulls"
+        | "Aqua Scepter"
+        | "Spinal Tap"
+        | "Cobalt Shield"
+        | "Obsidian Shield"
+        | "Bone Glove"
+        | "Terraspark Boots"
+        | "Shadow Key"
+        | "Skeletron Trophy"
+        | "Skeletron Mask"
+        | "Skeletron Relic"
+        | "Treasure Bag (Skeletron)" => Some(2),
+
+        // 1: Pre-Skeletron (Post-Evil Boss / Molten / Meteor / Queen Bee)
+        "Molten Helmet"
+        | "Molten Breastplate"
+        | "Molten Greaves"
+        | "Shadow Helmet"
+        | "Shadow Scalemail"
+        | "Shadow Greaves"
+        | "Crimson Helmet"
+        | "Crimson Scalemail"
+        | "Crimson Greaves"
+        | "Meteor Helmet"
+        | "Meteor Suit"
+        | "Meteor Leggings"
+        | "Bee Headgear"
+        | "Bee Hat"
+        | "Bee Breastplate"
+        | "Bee Shirt"
+        | "Bee Greaves"
+        | "Bee Pants"
+        | "Obsidian Outlaw Hat"
+        | "Obsidian Longcoat"
+        | "Obsidian Pants"
+        | "Volcano"
+        | "Molten Pickaxe"
+        | "Nightmare Pickaxe"
+        | "Deathbringer Pickaxe"
+        | "Hellstone Bar"
+        | "Shadow Scale"
+        | "Tissue Sample"
+        | "Meteorite Bar"
+        | "Space Gun"
+        | "Star Cannon"
+        | "Molten Fury"
+        | "The Bee's Knees"
+        | "Bee Keeper"
+        | "Bee Gun"
+        | "Beenade"
+        | "Hive Pack"
+        | "Hornet Staff"
+        | "Imp Staff"
+        | "Demon Scythe"
+        | "Worm Scarf"
+        | "Brain of Confusion"
+        | "Eater of Worlds Trophy"
+        | "Brain of Cthulhu Trophy"
+        | "Queen Bee Trophy"
+        | "Treasure Bag (Eater of Worlds)"
+        | "Treasure Bag (Brain of Cthulhu)"
+        | "Treasure Bag (Queen Bee)" => Some(1),
+
+        _ => None,
+    }
+}
+
+fn score_equipped_class(en: &str, slot_kind: &str) -> [f32; 4] {
+    // [melee, ranger, mage, summoner]
+    let mut s = [0.0f32; 4];
+    if en.is_empty() {
+        return s;
+    }
+    if slot_kind == "armor" {
+        if en.starts_with("Solar Flare ")
+            || en.starts_with("Beetle ")
+            || en.starts_with("Turtle ")
+            || en.starts_with("Molten ")
+            || en.starts_with("Valhalla Knight")
+            || en.starts_with("Squire")
+            || en.starts_with("Monk")
+            || en.starts_with("Shinobi Infiltrator")
+            || matches!(
+                en,
+                "Chlorophyte Mask"
+                    | "Hallowed Mask"
+                    | "Ancient Hallowed Mask"
+                    | "Titanium Mask"
+                    | "Adamantite Mask"
+                    | "Mythril Helmet"
+                    | "Orichalcum Mask"
+                    | "Cobalt Helmet"
+                    | "Palladium Mask"
+            )
+        {
+            s[0] += 4.0;
+        } else if en.starts_with("Vortex ")
+            || en.starts_with("Shroomite ")
+            || en.starts_with("Necro ")
+            || en == "Ancient Necro Helmet"
+            || en.starts_with("Fossil ")
+            || en.starts_with("Red Riding ")
+            || en.starts_with("Huntress")
+            || matches!(
+                en,
+                "Chlorophyte Helmet"
+                    | "Hallowed Helmet"
+                    | "Ancient Hallowed Helmet"
+                    | "Titanium Helmet"
+                    | "Adamantite Helmet"
+                    | "Mythril Hat"
+                    | "Orichalcum Helmet"
+                    | "Cobalt Mask"
+                    | "Palladium Helmet"
+            )
+        {
+            s[1] += 4.0;
+        } else if en.starts_with("Nebula ")
+            || en.starts_with("Spectre ")
+            || en.starts_with("Jungle ")
+            || en.starts_with("Meteor ")
+            || en.starts_with("Dark Artist")
+            || en.starts_with("Apprentice")
+            || matches!(
+                en,
+                "Wizard Hat"
+                    | "Magic Hat"
+                    | "Amethyst Robe"
+                    | "Topaz Robe"
+                    | "Sapphire Robe"
+                    | "Emerald Robe"
+                    | "Ruby Robe"
+                    | "Diamond Robe"
+                    | "Amber Robe"
+                    | "Mystic Robe"
+                    | "Chlorophyte Headgear"
+                    | "Hallowed Headgear"
+                    | "Ancient Hallowed Headgear"
+                    | "Titanium Headgear"
+                    | "Adamantite Headgear"
+                    | "Mythril Hood"
+                    | "Orichalcum Headgear"
+                    | "Cobalt Hat"
+                    | "Palladium Headgear"
+            )
+        {
+            s[2] += 4.0;
+        } else if en.starts_with("Stardust ")
+            || en.starts_with("Spooky ")
+            || matches!(
+                en,
+                "Tiki Mask"
+                    | "Tiki Shirt"
+                    | "Tiki Pants"
+                    | "Spider Mask"
+                    | "Spider Breastplate"
+                    | "Spider Greaves"
+                    | "Bee Headgear"
+                    | "Bee Hat"
+                    | "Bee Breastplate"
+                    | "Bee Shirt"
+                    | "Bee Greaves"
+                    | "Bee Pants"
+                    | "Obsidian Outlaw Hat"
+                    | "Obsidian Longcoat"
+                    | "Obsidian Pants"
+                    | "Flinx Fur Coat"
+                    | "Hallowed Hood"
+                    | "Ancient Hallowed Hood"
+            )
+        {
+            s[3] += 4.0;
+        } else if en.starts_with("Frost ") {
+            s[0] += 2.0;
+            s[1] += 2.0;
+        } else if en.starts_with("Forbidden ") {
+            s[2] += 2.0;
+            s[3] += 2.0;
+        }
+    } else if slot_kind == "acc" {
+        match en {
+            "Warrior Emblem" | "Feral Claws" | "Power Glove" | "Mechanical Glove" | "Fire Gauntlet"
+            | "Yoyo Bag" | "Yoyo Glove" => s[0] += 3.0,
+            "Berserker's Glove" => {
+                s[0] += 1.5;
+                s[3] += 1.5;
+            }
+            "Ranger Emblem" | "Magic Quiver" | "Molten Quiver" | "Stalker's Quiver" | "Rifle Scope"
+            | "Sniper Scope" | "Recon Scope" => s[1] += 3.0,
+            "Sorcerer Emblem" | "Mana Flower" | "Magnet Flower" | "Arcane Flower" | "Mana Cloak"
+            | "Celestial Emblem" | "Celestial Cuffs" | "Magic Cuffs" | "Nature's Gift"
+            | "Band of Starpower" => s[2] += 3.0,
+            "Summoner Emblem" | "Pygmy Necklace" | "Papyrus Scarab" | "Necromantic Scroll"
+            | "Hercules Beetle" | "Apprentice's Scarf" | "Squire's Shield" | "Huntress's Buckler"
+            | "Monk's Belt" => s[3] += 3.0,
+            _ => {}
+        }
+    } else if slot_kind == "hotbar" {
+        let low = en.to_lowercase();
+        // Exclude utility tools so pickaxes/axes/hammers don't skew class score
+        if low.contains("pickaxe")
+            || low.contains("hamaxe")
+            || low.contains("chainsaw")
+            || low.contains("drill")
+            || low.contains("torch")
+            || low.contains("potion")
+            || low.contains("mirror")
+            || low.contains("phone")
+            || low.contains("rod of discord")
+            || low.contains("rod of harmony")
+        {
+            return s;
+        }
+        // Summoner weapons (whips & minion/sentry staves)
+        if matches!(
+            en,
+            "Kaleidoscope"
+                | "Dark Harvest"
+                | "Morning Star"
+                | "Durendal"
+                | "Firecracker"
+                | "Cool Whip"
+                | "Spinal Tap"
+                | "Snapthorn"
+                | "Leather Whip"
+                | "Terraprisma"
+                | "Xeno Staff"
+                | "Stardust Dragon Staff"
+                | "Stardust Cell Staff"
+                | "Desert Tiger Staff"
+                | "Raven Staff"
+                | "Pygmy Staff"
+                | "Deadly Sphere Staff"
+                | "Tempest Staff"
+                | "Optic Staff"
+                | "Blade Staff"
+                | "Sanguine Staff"
+                | "Spider Staff"
+                | "Queen Spider Staff"
+                | "Pirate Staff"
+                | "Imp Staff"
+                | "Hornet Staff"
+                | "Flinx Staff"
+                | "Finch Staff"
+                | "Slime Staff"
+                | "Vampire Frog Staff"
+                | "Abigail's Flower"
+                | "Rainbow Crystal Staff"
+                | "Lunar Portal Staff"
+                | "Staff of the Frost Hydra"
+                | "Houndius Shootius"
+                | "Constellation"
+                | "Possession"
+                | "Vulgar Display of Flower"
+        ) || low.contains("whip")
+            || low.contains("ballista")
+            || low.contains("lightning aura")
+            || low.contains("explosive trap")
+            || low.contains("flameburst")
+        {
+            s[3] += 1.6;
+        } else if matches!(
+            en,
+            "Zenith"
+                | "Meowmere"
+                | "Star Wrath"
+                | "Terrarian"
+                | "Daybreak"
+                | "Solar Eruption"
+                | "Terra Blade"
+                | "Influx Waver"
+                | "Flairon"
+                | "Flying Dragon"
+                | "Starlight"
+                | "True Excalibur"
+                | "True Night's Edge"
+                | "Night's Edge"
+                | "Excalibur"
+                | "Seedler"
+                | "Vampire Knives"
+                | "Scourge of the Corruptor"
+                | "Paladin's Hammer"
+                | "The Eye of Cthulhu"
+                | "The Horseman's Blade"
+                | "Death Sickle"
+                | "Ice Sickle"
+                | "Shadowflame Knife"
+                | "Amarok"
+                | "Hel-Fire"
+                | "Yelets"
+                | "Cascade"
+                | "Bananarang"
+                | "Fetid Baghnakhs"
+                | "Chain Guillotines"
+                | "Drippler Crippler"
+                | "Dao of Pow"
+                | "Sunfury"
+                | "Volcano"
+                | "Muramasa"
+                | "Starfury"
+                | "Enchanted Sword"
+                | "Bee Keeper"
+                | "Possessed Hatchet"
+                | "Golem Fist"
+                | "North Pole"
+        ) || low.ends_with(" sword")
+            || low.ends_with(" blade")
+            || low.ends_with(" spear")
+            || low.ends_with(" lance")
+            || low.ends_with(" boomerang")
+            || low.ends_with(" flail")
+        {
+            s[0] += 1.5;
+        } else if matches!(
+            en,
+            "S.D.M.G."
+                | "Celebration Mk2"
+                | "Vortex Beater"
+                | "Phantasm"
+                | "Tsunami"
+                | "Eventide"
+                | "Aerial Bane"
+                | "Chain Gun"
+                | "Snowman Cannon"
+                | "Tactical Shotgun"
+                | "Sniper Rifle"
+                | "Venus Magnum"
+                | "Xenopopper"
+                | "Electrosphere Launcher"
+                | "Pulse Bow"
+                | "Stake Launcher"
+                | "Piranha Gun"
+                | "Nail Gun"
+                | "Megashark"
+                | "Minishark"
+                | "Chlorophyte Shotbow"
+                | "Flamethrower"
+                | "Super Star Shooter"
+                | "Star Cannon"
+                | "Daedalus Stormbow"
+                | "Onyx Blaster"
+                | "Clockwork Assault Rifle"
+                | "Uzi"
+                | "Dart Rifle"
+                | "Dart Pistol"
+                | "Phoenix Blaster"
+                | "Hellwing Bow"
+                | "Molten Fury"
+                | "The Bee's Knees"
+                | "Boomstick"
+                | "Musket"
+                | "The Undertaker"
+                | "Quad-Barrel Shotgun"
+                | "Toxikarp"
+        ) || low.ends_with(" bow")
+            || low.ends_with(" repeater")
+            || low.ends_with(" rifle")
+            || low.ends_with(" pistol")
+            || low.ends_with(" shotgun")
+            || low.ends_with(" launcher")
+            || low.ends_with(" gun")
+        {
+            s[1] += 1.5;
+        } else if matches!(
+            en,
+            "Last Prism"
+                | "Lunar Flare"
+                | "Nebula Blaze"
+                | "Nebula Arcanum"
+                | "Razorblade Typhoon"
+                | "Nightglow"
+                | "Betsy's Wrath"
+                | "Laser Machinegun"
+                | "Stellar Tune"
+                | "Charged Blaster Cannon"
+                | "Razorpine"
+                | "Blizzard Staff"
+                | "Inferno Fork"
+                | "Shadowbeam Staff"
+                | "Magnet Sphere"
+                | "Spectre Staff"
+                | "Bat Scepter"
+                | "Leaf Blower"
+                | "Wasp Gun"
+                | "Rainbow Gun"
+                | "Bubble Gun"
+                | "Rainbow Rod"
+                | "Magical Harp"
+                | "Venom Staff"
+                | "Tome of Infinite Wisdom"
+                | "Toxic Flask"
+                | "Sky Fracture"
+                | "Golden Shower"
+                | "Crystal Serpent"
+                | "Spirit Flame"
+                | "Meteor Staff"
+                | "Crystal Storm"
+                | "Cursed Flames"
+                | "Nimbus Rod"
+                | "Shadowflame Hex Doll"
+                | "Demon Scythe"
+                | "Water Bolt"
+                | "Flamelash"
+                | "Flower of Fire"
+                | "Book of Skulls"
+                | "Aqua Scepter"
+                | "Space Gun"
+                | "Bee Gun"
+                | "Gray Zapinator"
+                | "Orange Zapinator"
+                | "Vilethorn"
+                | "Crimson Rod"
+        ) || low.ends_with(" staff")
+            || low.ends_with(" wand")
+            || low.ends_with(" scepter")
+        {
+            s[2] += 1.5;
+        }
+    }
+    s
+}
+
+pub fn analyze_player_progression(p_meta: &Value) -> Value {
+    if p_meta.is_null() {
+        return json!({
+            "stageIdx": 0,
+            "stageId": STAGE_IDS[0],
+            "stageLabel": STAGE_LABELS[0],
+            "evidence": [],
+            "classId": Value::Null,
+            "classLabel": Value::Null,
+            "classConfidence": 0,
+            "classEvidence": [],
+            "equippedIds": [],
+        });
+    }
+
+    let mut max_stage = 0usize;
+    let mut stage_hits: Vec<(usize, bool, String)> = Vec::new(); // (stage, is_equipped, ru_label)
+    let mut seen_ev: HashSet<String> = HashSet::new();
+
+    let life_max = p_meta["statLifeMax"].as_i64().unwrap_or(0) as i32;
+    let extra_acc = p_meta["upgrades"]["extraAccessory"].as_bool().unwrap_or(false);
+
+    if life_max >= 405 {
+        max_stage = max_stage.max(4);
+        stage_hits.push((4, true, format!("{} HP (Фрукты жизни)", life_max)));
+    }
+    if extra_acc {
+        max_stage = max_stage.max(3);
+        stage_hits.push((3, true, "Демоническое сердце".to_string()));
+    }
+
+    let mut equipped_ids: Vec<i32> = Vec::new();
+    let mut eq_id_set: HashSet<i32> = HashSet::new();
+    let mut class_scores = [0.0f32; 4];
+    let mut class_ev: [Vec<String>; 4] = [Vec::new(), Vec::new(), Vec::new(), Vec::new()];
+
+    let eq = &p_meta["equipped"];
+    for (slot_key, slot_kind) in [
+        ("armor", "armor"),
+        ("accessories", "acc"),
+        ("hotbar", "hotbar"),
+        ("misc", "misc"),
+    ] {
+        if let Some(arr) = eq[slot_key].as_array() {
+            for item in arr {
+                let iid = item["id"].as_i64().unwrap_or(0) as i32;
+                if iid <= 0 {
+                    continue;
+                }
+                if eq_id_set.insert(iid) {
+                    equipped_ids.push(iid);
+                }
+                let entry = SEARCH_ENGINE.get_by_id(iid);
+                let en = item["en"]
+                    .as_str()
+                    .filter(|s| !s.is_empty())
+                    .or_else(|| entry.map(|e| e.en.as_str()))
+                    .unwrap_or("");
+                let ru = item["name"]
+                    .as_str()
+                    .filter(|s| !s.is_empty())
+                    .or_else(|| entry.map(|e| e.ru.as_str()))
+                    .unwrap_or(en);
+
+                if let Some(st) = classify_item_stage_en(en) {
+                    if st > max_stage {
+                        max_stage = st;
+                    }
+                    if seen_ev.insert(ru.to_string()) {
+                        stage_hits.push((st, true, ru.to_string()));
+                    }
+                }
+
+                if slot_kind != "misc" {
+                    let delta = score_equipped_class(en, slot_kind);
+                    for ci in 0..4 {
+                        if delta[ci] > 0.0 {
+                            class_scores[ci] += delta[ci];
+                            if !ru.is_empty() && !class_ev[ci].iter().any(|x| x == ru) && class_ev[ci].len() < 4 {
+                                class_ev[ci].push(ru.to_string());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Scan remaining player inventory & banks (itemTotals) for progression items
+    if let Some(obj) = p_meta["itemTotals"].as_object() {
+        for (k, v) in obj {
+            let cnt = v.as_i64().unwrap_or(0);
+            if cnt <= 0 {
+                continue;
+            }
+            let Ok(iid) = k.parse::<i32>() else { continue };
+            if eq_id_set.contains(&iid) {
+                continue;
+            }
+            if let Some(ent) = SEARCH_ENGINE.get_by_id(iid) {
+                if let Some(st) = classify_item_stage_en(&ent.en) {
+                    if st > max_stage {
+                        max_stage = st;
+                    }
+                    let ru = if !ent.ru.is_empty() { &ent.ru } else { &ent.en };
+                    if seen_ev.insert(ru.to_string()) {
+                        stage_hits.push((st, false, ru.to_string()));
+                    }
+                }
+            }
+        }
+    }
+
+    // Prioritize evidence from the detected max_stage (and equipped items first)
+    stage_hits.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
+    let evidence: Vec<String> = stage_hits
+        .into_iter()
+        .filter(|(st, _, _)| *st == max_stage || *st + 1 == max_stage)
+        .take(4)
+        .map(|(_, _, lbl)| lbl)
+        .collect();
+
+    const CLASS_IDS: [&str; 4] = ["melee", "ranger", "mage", "summoner"];
+    const CLASS_LABELS: [&str; 4] = ["Воин", "Стрелок", "Маг", "Призыватель"];
+    let mut best_ci = 0usize;
+    for ci in 1..4 {
+        if class_scores[ci] > class_scores[best_ci] {
+            best_ci = ci;
+        }
+    }
+    let best_score = class_scores[best_ci];
+    let (class_id, class_label, class_evidence) = if best_score >= 3.0 {
+        (
+            json!(CLASS_IDS[best_ci]),
+            json!(CLASS_LABELS[best_ci]),
+            json!(class_ev[best_ci]),
+        )
+    } else {
+        (Value::Null, Value::Null, json!([]))
+    };
+
+    json!({
+        "stageIdx": max_stage,
+        "stageId": STAGE_IDS[max_stage],
+        "stageLabel": STAGE_LABELS[max_stage],
+        "evidence": evidence,
+        "classId": class_id,
+        "classLabel": class_label,
+        "classConfidence": (best_score * 10.0).round() as i32,
+        "classEvidence": class_evidence,
+        "equippedIds": equipped_ids,
+    })
+}

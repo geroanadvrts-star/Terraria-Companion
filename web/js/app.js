@@ -86,11 +86,10 @@ window.App = (() => {
       return "neutral";
     }
     const w = getActiveWorld();
-    const defeated = new Set(w.defeatedBosses || []);
-    const isHm = Boolean((w.gameMeta && w.gameMeta.hardMode) || defeated.has("wall_of_flesh"));
+    const prog = getProgressionInfo({ world: w });
     let amb = "corruption";
-    if (defeated.has("moon_lord")) amb = "lunar";
-    else if (isHm) amb = "hallow";
+    if (prog.stageIdx >= 8) amb = "lunar";
+    else if (prog.isHardmode) amb = "hallow";
     else if (w.evil === "crimson") amb = "crimson";
     document.documentElement.setAttribute("data-ambient", amb);
     return amb;
@@ -213,10 +212,10 @@ window.App = (() => {
     const w = getActiveWorld();
     lastSyncStamp = w.updatedAt || 0;
     if (w.lastSyncNotice && w.lastSyncNotice.id) lastNoticeId = w.lastSyncNotice.id;
-    if (worldChanged && window.ViewsModule && window.ViewsModule.syncBuildStageToWorld) {
+    await refreshCraftMatches();
+    if ((worldChanged || playerChanged) && window.ViewsModule && window.ViewsModule.syncBuildStageToWorld) {
       window.ViewsModule.syncBuildStageToWorld();
     }
-    await refreshCraftMatches();
     updateChrome();
     if (window.ViewsModule) {
       window.ViewsModule.renderAll();
@@ -380,6 +379,218 @@ window.App = (() => {
   function getOwnedCount(name, altName = "") {
     const info = getOwnedInfo(name, altName);
     return info ? info.count : 0;
+  }
+
+  const PROG_STAGE_IDS = [
+    "pre_boss", "pre_skeletron", "pre_wof", "early_hm",
+    "pre_plantera", "pre_golem", "pre_cultist", "pre_moonlord", "endgame"
+  ];
+  const PROG_STAGE_SHORT = {
+    pre_boss: "Старт",
+    pre_skeletron: "До Скелетрона",
+    pre_wof: "Стена Плоти",
+    early_hm: "Хардмод",
+    pre_plantera: "До Плантеры",
+    pre_golem: "До Голема",
+    pre_cultist: "До Культиста",
+    pre_moonlord: "Столпы",
+    endgame: "Эндгейм"
+  };
+
+  function getProgressionInfo(opts = {}) {
+    const sourceMode = opts.source || "auto";
+    const world = opts.world || getActiveWorld();
+    const d = new Set((world && world.defeatedBosses) || []);
+    const wMeta = (world && world.gameMeta) || null;
+    let worldIdx = 0;
+    if (d.has("moon_lord")) worldIdx = 8;
+    else if (d.has("lunatic_cultist")) worldIdx = 7;
+    else if (d.has("golem")) worldIdx = 6;
+    else if (d.has("plantera")) worldIdx = 5;
+    else if (d.has("the_twins") && d.has("the_destroyer") && d.has("skeletron_prime")) worldIdx = 4;
+    else if (d.has("wall_of_flesh") || (wMeta && wMeta.hardMode)) worldIdx = 3;
+    else if (d.has("skeletron")) worldIdx = 2;
+    else if (d.has("eater_of_worlds") || d.has("brain_of_cthulhu")) worldIdx = 1;
+
+    const actSess = activeSession && activeSession.active;
+    const isRemoteWorld = !world.linkedSavePath && Boolean(
+      world.isRemoteCoop || (actSess && actSess.isRemoteCoop && (actSess.worldName || "").toLowerCase() === (world.name || "").toLowerCase())
+    );
+    const hasWorldProgress = Boolean(
+      world.linkedSavePath || d.size > 0 || (wMeta && wMeta.hardMode)
+    );
+
+    const pMeta = (state && state.playerMeta) || null;
+    const sumPlr = (ownedSummary && ownedSummary.player) || null;
+    const plrSrc = opts.player || null;
+    const plrProg = (plrSrc && plrSrc.progression) || (sumPlr && sumPlr.progression) || null;
+    const hasPlayer = Boolean(
+      (plrSrc && plrSrc.name) || (sumPlr && sumPlr.linked) || (pMeta && pMeta.name)
+    );
+    const playerName = (plrSrc && plrSrc.name) || (sumPlr && sumPlr.name) || (pMeta && pMeta.name) || null;
+
+    let playerIdx = 0;
+    let playerEvidence = [];
+    let playerClassId = null;
+    let playerClassLabel = null;
+    let playerClassEvidence = [];
+
+    if (hasPlayer) {
+      if (plrProg) {
+        playerIdx = Math.max(0, Math.min(8, Number(plrProg.stageIdx) || 0));
+        playerEvidence = Array.isArray(plrProg.evidence) ? plrProg.evidence : [];
+        playerClassId = plrProg.classId || null;
+        playerClassLabel = plrProg.classLabel || null;
+        playerClassEvidence = Array.isArray(plrProg.classEvidence) ? plrProg.classEvidence : [];
+      } else {
+        const lifeMax = Number((plrSrc && plrSrc.statLifeMax) || (pMeta && pMeta.statLifeMax) || 0);
+        const up = (plrSrc && plrSrc.upgrades) || (pMeta && pMeta.upgrades) || {};
+        if (lifeMax >= 405) {
+          playerIdx = 4;
+          playerEvidence = [`${lifeMax} HP (Фрукты жизни)`];
+        } else if (up.extraAccessory) {
+          playerIdx = 3;
+          playerEvidence = ["Демоническое сердце"];
+        }
+      }
+    }
+
+    let resolvedIdx = worldIdx;
+    let usedSource = "world";
+    if (sourceMode === "world") {
+      resolvedIdx = worldIdx;
+      usedSource = "world";
+    } else if (sourceMode === "player" && hasPlayer) {
+      resolvedIdx = playerIdx;
+      usedSource = "player";
+    } else {
+      if (!hasWorldProgress && hasPlayer) {
+        resolvedIdx = playerIdx;
+        usedSource = "player";
+      } else if (hasPlayer && playerIdx > worldIdx) {
+        resolvedIdx = playerIdx;
+        usedSource = "player";
+      } else if (hasPlayer && hasWorldProgress && playerIdx === worldIdx) {
+        resolvedIdx = worldIdx;
+        usedSource = "both";
+      } else {
+        resolvedIdx = worldIdx;
+        usedSource = "world";
+      }
+    }
+
+    const stageId = PROG_STAGE_IDS[resolvedIdx] || "pre_boss";
+    const worldStageId = PROG_STAGE_IDS[worldIdx] || "pre_boss";
+    const playerStageId = PROG_STAGE_IDS[playerIdx] || "pre_boss";
+
+    return {
+      stageIdx: resolvedIdx,
+      stageId,
+      stageShort: PROG_STAGE_SHORT[stageId] || stageId,
+      usedSource,
+      sourceMode,
+      isRemoteWorld,
+      hasWorldProgress,
+      worldIdx,
+      worldStageId,
+      worldStageShort: PROG_STAGE_SHORT[worldStageId] || worldStageId,
+      hasPlayer,
+      playerName,
+      playerIdx,
+      playerStageId,
+      playerStageShort: PROG_STAGE_SHORT[playerStageId] || playerStageId,
+      playerEvidence,
+      playerClassId,
+      playerClassLabel,
+      playerClassEvidence,
+      isHardmode: resolvedIdx >= 3,
+      postMech: resolvedIdx >= 4,
+      postPlantera: resolvedIdx >= 5,
+      postGolem: resolvedIdx >= 6
+    };
+  }
+
+  const ARMOR_SET_KEYWORDS = [
+    ["солнечной вспышки", "солнечной вспышки"],
+    ["броня вихря", "вихрев"],
+    ["броня туманности", "туманности"],
+    ["звездной пыли", "звездной пыли"],
+    ["броня жука", "жуч"],
+    ["вальхалл", "вальхалл"],
+    ["красной шапочки", "красной шапочк"],
+    ["темного мастера", "темного мастера"],
+    ["синоби", "синоби"],
+    ["грибнитов", "грибнитов"],
+    ["спектральн", "призрачн"],
+    ["жуткая броня", "жутк"],
+    ["броня тики", "полинезийск"],
+    ["освященн", "освященн"],
+    ["хлорофитов", "хлорофитов"],
+    ["черепаш", "черепаш"],
+    ["оруженосц", "оруженосц"],
+    ["монаха", "монах"],
+    ["охотниц", "охотниц"],
+    ["подмастер", "подмастер"],
+    ["титанов", "титанов"],
+    ["адамантит", "адамантит"],
+    ["морозная броня", "морозн"],
+    ["запретная броня", "запретн"],
+    ["паучья броня", "пауч"],
+    ["кристальная броня", "кристальн"],
+    ["литая броня", "литой"],
+    ["некроброня", "некро"],
+    ["обсидианов", "обсидианов"],
+    ["метеоритн", "метеорн"],
+    ["броня пчелы", "пчелин"],
+    ["броня джунглей", "джунглей"],
+    ["багровая броня", "багров"],
+    ["теневая броня", "тенев"],
+    ["ископаем", "ископаем"],
+    ["гладиаторск", "гладиатор"],
+    ["броня ниндзя", "ниндзя"],
+    ["платиновая броня", "платинов"],
+    ["золотая броня", "золот"],
+    ["шуба из меха флинкса", "флинкс"]
+  ];
+
+  function isItemEquipped(name, altName = "") {
+    const sumPlr = ownedSummary && ownedSummary.player;
+    const eqIds = new Set((sumPlr && sumPlr.equippedIds) || []);
+    const pMeta = state && state.playerMeta;
+    const eq = (pMeta && pMeta.equipped) || null;
+    if (!eqIds.size && !eq) return false;
+
+    const info = getOwnedInfo(name, altName);
+    if (info && info.id && eqIds.has(info.id)) return true;
+
+    if (!eq) return false;
+    const normCand = normItemName(name || altName);
+    if (!normCand) return false;
+
+    const eqSlots = [
+      ...(eq.armor || []),
+      ...(eq.accessories || []),
+      ...(eq.hotbar || []),
+      ...(eq.misc || [])
+    ].filter(s => s && s.id > 0);
+
+    for (const s of eqSlots) {
+      const sn = normItemName(s.name || "");
+      const se = normItemName(s.en || "");
+      if (sn && (normCand === sn || normCand.includes(sn))) return true;
+      if (se && (normCand === se || normCand.includes(se))) return true;
+    }
+
+    // Match full armor set names (e.g. "Освящённая броня") against equipped armor slots
+    const wornArmorNames = (eq.armor || []).filter(s => s && s.id > 0).map(s => normItemName(s.name || ""));
+    if (wornArmorNames.length > 0) {
+      for (const [buildKey, pieceStem] of ARMOR_SET_KEYWORDS) {
+        if (normCand.includes(buildKey)) {
+          if (wornArmorNames.some(wn => wn.includes(pieceStem))) return true;
+        }
+      }
+    }
+    return false;
   }
 
   async function refreshOwnedSummary() {
@@ -939,7 +1150,7 @@ window.App = (() => {
       <div class="form-field">
         <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
           <span>Версия приложения и обновления (GitHub)</span>
-          <span class="tag tag-accent num">v2.6.2-rust</span>
+          <span class="tag tag-accent num">v2.6.3-rust</span>
         </label>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
           <button class="btn btn-sm" id="btnSettingsCheckUpdate">🚀 Проверить обновления</button>
@@ -2259,7 +2470,7 @@ window.App = (() => {
           const playerChanged = prevPlrPath !== fresh.linkedPlayerPath;
           await refreshCraftMatches();
           updateChrome();
-          if (worldChanged && window.ViewsModule.syncBuildStageToWorld) window.ViewsModule.syncBuildStageToWorld();
+          if ((worldChanged || playerChanged) && window.ViewsModule.syncBuildStageToWorld) window.ViewsModule.syncBuildStageToWorld();
           if ((worldChanged || playerChanged) && window.SmartSuite && window.SmartSuite.invalidateCaches) window.SmartSuite.invalidateCaches();
           if (worldChanged && window.ProTools && window.ProTools.invalidateWorldScan) window.ProTools.invalidateWorldScan();
           if (playerChanged && window.ViewsModule.invalidatePlayerCache) window.ViewsModule.invalidatePlayerCache();
@@ -2899,6 +3110,7 @@ window.App = (() => {
     }
     updateChrome();
 
+    if (window.ViewsModule.syncBuildStageToWorld) window.ViewsModule.syncBuildStageToWorld();
     window.WikiModule.renderShell();
     window.ViewsModule.renderAll();
     setupCommandPalette();
@@ -3125,6 +3337,8 @@ window.App = (() => {
     getOwnedSummary,
     getOwnedInfo,
     getOwnedCount,
+    getProgressionInfo,
+    isItemEquipped,
     getActiveSession,
     getLiveServerStatus,
     switchToDetectedWorld,

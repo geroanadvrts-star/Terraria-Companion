@@ -382,10 +382,14 @@ window.SmartSuite = (() => {
     const armor = (eq.armor || []).filter(s => s && s.id > 0);
     const accs = (eq.accessories || []).filter(s => s && s.id > 0);
     const hotbar = (eq.hotbar || []).filter(s => s && s.id > 0);
+    const prog = window.App && window.App.getProgressionInfo
+      ? window.App.getProgressionInfo({ player: plr, world })
+      : null;
     const defeated = new Set((world && world.defeatedBosses) || []);
-    const isHm = Boolean((world && world.gameMeta && world.gameMeta.hardMode) || defeated.has("wall_of_flesh"));
-    const postPlantera = defeated.has("plantera");
-    const postGolem = defeated.has("golem");
+    const isHm = prog ? prog.isHardmode : Boolean((world && world.gameMeta && world.gameMeta.hardMode) || defeated.has("wall_of_flesh"));
+    const postMech = prog ? prog.postMech : (defeated.has("the_twins") || defeated.has("the_destroyer") || defeated.has("skeletron_prime"));
+    const postPlantera = prog ? prog.postPlantera : defeated.has("plantera");
+    const postGolem = prog ? prog.postGolem : defeated.has("golem");
     const diff = (world && world.difficulty) || "expert";
 
     // 1. Armor set completeness
@@ -488,7 +492,7 @@ window.SmartSuite = (() => {
 
     // 4. HP & Demon Heart
     const hp = plr.statLifeMax || 100;
-    const reqHp = (defeated.has("the_twins") || defeated.has("the_destroyer") || defeated.has("skeletron_prime")) ? 500 : (isHm ? 400 : 300);
+    const reqHp = postMech ? 500 : (isHm ? 400 : 300);
     if (hp < reqHp) {
       score -= 14;
       findings.push({
@@ -572,7 +576,10 @@ window.SmartSuite = (() => {
       armor,
       accs,
       hotbar,
-      postGolem
+      postGolem,
+      stageShort: prog ? prog.stageShort : (isHm ? "Хардмод" : "Дохардмод"),
+      usedSource: prog ? prog.usedSource : "world",
+      playerClassLabel: prog ? prog.playerClassLabel : null
     };
   }
 
@@ -635,7 +642,7 @@ window.SmartSuite = (() => {
             <span class="tag" style="border-color:${scoreColor}66;background:${scoreColor}22;color:#fff;">${esc(verdict)}</span>
           </div>
           <div style="font-size:13px;color:var(--text-dim);margin-top:4px;">
-            Мир: <strong style="color:#fff;">${esc(world.name)}</strong> • ${src.statLifeMax || 100} HP / ${src.statManaMax || 20} MP • Проверено: броня, аксессуары, перековки, Мерцание и крафты
+            Мир: <strong style="color:#fff;">${esc(world.name)}</strong> • Этап: <strong style="color:var(--accent-bright);">${esc(report.stageShort)}</strong>${report.usedSource === "player" ? " (по персонажу)" : ""}${report.playerClassLabel ? ` • Класс: <strong style="color:#fff;">${esc(report.playerClassLabel)}</strong>` : ""} • ${src.statLifeMax || 100} HP / ${src.statManaMax || 20} MP
           </div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
