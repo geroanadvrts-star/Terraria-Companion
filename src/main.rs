@@ -31,6 +31,8 @@ fn hotkey_preset_info(preset: &str) -> Option<(u32, u32, &'static str)> {
     // MOD_ALT = 0x0001, MOD_NOREPEAT = 0x4000
     match preset {
         "alt_t" => Some((0x0001 | 0x4000, 0x54, "Alt + T")),
+        "alt_q" => Some((0x0001 | 0x4000, 0x51, "Alt + Q")),
+        "f8" => Some((0x4000, 0x77, "F8")),
         "f9" => Some((0x4000, 0x78, "F9")),
         "f10" => Some((0x4000, 0x79, "F10")),
         _ => None,
@@ -139,7 +141,7 @@ impl HotkeyController {
     }
 
     fn rebind(&self, new_preset: &str) -> bool {
-        let clean = if matches!(new_preset, "alt_t" | "f9" | "f10" | "off") {
+        let clean = if matches!(new_preset, "alt_t" | "alt_q" | "f8" | "f9" | "f10" | "off") {
             new_preset.to_string()
         } else {
             "alt_t".to_string()
@@ -492,7 +494,7 @@ fn main() {
                     }
                     "set_overlay_hotkey" => {
                         let preset = args["preset"].as_str().unwrap_or("alt_t");
-                        win_state.hotkey_preset = if matches!(preset, "alt_t" | "f9" | "f10" | "off") {
+                        win_state.hotkey_preset = if matches!(preset, "alt_t" | "alt_q" | "f8" | "f9" | "f10" | "off") {
                             preset.to_string()
                         } else {
                             "alt_t".to_string()

@@ -59,9 +59,87 @@ window.App = (() => {
 
   let snowEnabled = true;
   let ecoMode = false;
+  let uiStyle = "frost-glass";
+  let uiFont = "hubballi";
+  let uiFontScale = "normal";
+  let activeSettingsSubTab = null;
   let snowController = null;
   let hudMode = false;
   let windowOpacity = 1.0;
+
+  const UI_STYLES = [
+    {
+      id: "frost-glass",
+      name: "Замороженное стекло",
+      desc: "Фирменный Liquid Glass: округлые капсулы, 4-точечный свет по краям и морозный иней",
+      previewCls: "smp-frost-glass",
+      tag: "По умолчанию"
+    },
+    {
+      id: "pixel-terraria",
+      name: "Классическая Terraria",
+      desc: "РПГ-рамки инвентаря с двойной обводкой, прямоугольные кнопки и золотой акцент",
+      previewCls: "smp-pixel-terraria",
+      tag: "РПГ-рамки"
+    },
+    {
+      id: "cyber-cut",
+      name: "Киберпанк / Неон",
+      desc: "Скошенные 45° углы у фреймов и кнопок, неоновые грани циан + маджента",
+      previewCls: "smp-cyber-cut",
+      tag: "Скошенные углы"
+    },
+    {
+      id: "parchment-forge",
+      name: "Кузница и Пергамент",
+      desc: "Тёплые кованые рамки с латунной каймой, мягкие квадратные кнопки и янтарный блеск",
+      previewCls: "smp-parchment-forge",
+      tag: "Тёплый фэнтези"
+    },
+    {
+      id: "minimal-soft",
+      name: "Чистый Минимализм",
+      desc: "Плоские матовые карточки с ровной рамкой 1px, без шума и с минимальной нагрузкой на GPU",
+      previewCls: "smp-minimal-soft",
+      tag: "Макс. читаемость"
+    }
+  ];
+
+  const UI_FONTS = [
+    { id: "hubballi", name: "Hubballi + Comfortaa", sample: "Террария 1.4.5", desc: "Мягкий округлый (фирменный)", css: '"Hubballi", "Comfortaa", sans-serif' },
+    { id: "inter", name: "Inter", sample: "Террария 1.4.5", desc: "Ультрачёткий современный UI", css: '"Inter", "Segoe UI", sans-serif' },
+    { id: "rubik", name: "Rubik", sample: "Террария 1.4.5", desc: "Плотный игровой геометричный", css: '"Rubik", "Segoe UI", sans-serif' },
+    { id: "montserrat", name: "Montserrat", sample: "Террария 1.4.5", desc: "Выразительный широкий стиль", css: '"Montserrat", "Segoe UI", sans-serif' },
+    { id: "jetbrains", name: "JetBrains Mono", sample: "Террария 1.4.5", desc: "Технический моноширинный", css: '"JetBrains Mono", Consolas, monospace' },
+    { id: "pixel", name: "Pixelify Sans", sample: "Террария 1.4.5", desc: "Читаемый пиксельный с кириллицей", css: '"Pixelify Sans", monospace' }
+  ];
+
+  function applyUiStyle(styleId, persistLocal = true) {
+    const valid = UI_STYLES.some(s => s.id === styleId) ? styleId : "frost-glass";
+    uiStyle = valid;
+    document.documentElement.setAttribute("data-ui-style", valid);
+    if (persistLocal) {
+      try { localStorage.setItem("tc_ui_style", valid); } catch (_) {}
+    }
+  }
+
+  function applyUiFont(fontId, persistLocal = true) {
+    const valid = UI_FONTS.some(f => f.id === fontId) ? fontId : "hubballi";
+    uiFont = valid;
+    document.documentElement.setAttribute("data-font", valid);
+    if (persistLocal) {
+      try { localStorage.setItem("tc_ui_font", valid); } catch (_) {}
+    }
+  }
+
+  function applyUiFontScale(scaleId, persistLocal = true) {
+    const valid = ["compact", "normal", "large"].includes(scaleId) ? scaleId : "normal";
+    uiFontScale = valid;
+    document.documentElement.setAttribute("data-font-scale", valid);
+    if (persistLocal) {
+      try { localStorage.setItem("tc_ui_font_scale", valid); } catch (_) {}
+    }
+  }
 
   function setSnowEnabled(on) {
     snowEnabled = !!on;
@@ -986,11 +1064,14 @@ window.App = (() => {
     document.querySelectorAll(".gnav-item").forEach(btn => {
       btn.classList.toggle("active", btn.dataset.tab === tabId);
     });
+    const setBtn = document.getElementById("btnSettings");
+    if (setBtn) setBtn.classList.toggle("active", tabId === "settings");
 
     if (tabId === "home") window.ViewsModule.renderHome();
     else if (tabId === "inventory") window.ViewsModule.renderInventory();
     else if (tabId === "achievements" && window.ViewsModule.renderAchievements) window.ViewsModule.renderAchievements();
     else if (tabId === "misc" && window.ViewsModule.renderMisc) window.ViewsModule.renderMisc();
+    else if (tabId === "settings") renderSettingsView();
     else if (dirtyTabs.has(tabId)) {
       dirtyTabs.delete(tabId);
       if (tabId === "bosses") window.ViewsModule.renderBosses();
@@ -1073,204 +1154,744 @@ window.App = (() => {
     } catch (err) { toast("Ошибка: " + err.message); }
   }
 
-  async function showSettingsModal() {
+  async function showSettingsModal(subTab = null) {
+    if (typeof subTab === "string" && subTab) {
+      activeSettingsSubTab = subTab;
+    } else if (activeTab === "settings") {
+      if (activeSettingsSubTab) {
+        activeSettingsSubTab = null;
+        renderSettingsView();
+      } else {
+        const prev = navIdx > 0 ? navHistory[navIdx - 1] : "home";
+        switchTab(prev === "settings" ? "home" : prev);
+      }
+      return;
+    } else {
+      activeSettingsSubTab = null;
+    }
+    const modal = document.getElementById("modalBackdrop");
+    if (modal && modal.classList.contains("open")) closeModal();
+    switchTab("settings");
+  }
+
+  async function renderSettingsView() {
+    const el = document.getElementById("view-settings");
+    if (!el) return;
     const s = getState();
     const world = getActiveWorld();
     const worlds = Object.values(s.worlds || {});
     const isDesktop = !!(window.pywebview && window.pywebview.api);
-    let winState = { onTop: false, compact: false };
+    let winState = { onTop: false, compact: false, opacity: windowOpacity, overlayHotkey: s.overlayHotkey || "alt_t", overlayHotkeyActive: false, overlayHotkeyLabel: "Alt + T" };
     if (isDesktop) {
       try { winState = await window.pywebview.api.get_window_state(); } catch (_) {}
     }
 
-    openModal("Настройки", `
-      <div class="form-field">
-        <label>Профиль мира</label>
-        <div style="display:flex;gap:8px;">
-          <select id="settingsWorldSelect" class="form-input">
-            ${worlds.map(w => `<option value="${esc(w.id)}" ${w.id === world.id ? "selected" : ""}>${esc(w.name)}</option>`).join("")}
-          </select>
-          <button class="btn btn-sm" id="btnSettingsWorlds">Управление</button>
-        </div>
-      </div>
+    const curStyleObj = UI_STYLES.find(x => x.id === uiStyle) || UI_STYLES[0];
+    const curFontObj = UI_FONTS.find(x => x.id === uiFont) || UI_FONTS[0];
+    const curHk = winState.overlayHotkey || s.overlayHotkey || "alt_t";
+    const hkLabels = { alt_t: "Alt + T", alt_q: "Alt + Q", f8: "F8", f9: "F9", f10: "F10", off: "Выкл" };
+    const sndVolPct = Math.round((typeof s.soundVolume === "number" ? s.soundVolume : 0.45) * 100);
+    const opPct = Math.round((winState.opacity || s.windowOpacity || windowOpacity || 1) * 100);
 
-      <div class="form-field">
-        <label>Язык Terraria Wiki</label>
-        <div class="chip-row" style="margin:0;">
-          <button class="chip ${getLang() === "ru" ? "active" : ""}" data-set-lang="ru">Русский (RU)</button>
-          <button class="chip ${getLang() === "en" ? "active" : ""}" data-set-lang="en">English (EN)</button>
-        </div>
-      </div>
+    const SETTINGS_TILES = [
+      {
+        id: "appearance",
+        title: "Стили и шрифты",
+        desc: "5 уникальных стилей фреймов и кнопок, выбор из 6 шрифтов, размер текста, снег и атмосфера",
+        badge: `${curStyleObj.name} • ${curFontObj.name.split(" ")[0]}`,
+        accent: "purple",
+        spriteHtml: window.Icons.itemSprite(3570, "Rainbow Dye", 64, false),
+        miniSpriteHtml: window.Icons.itemSprite(3570, "Rainbow Dye", 18, true)
+      },
+      {
+        id: "hotkeys",
+        title: "Горячие клавиши",
+        desc: "Глобальный хоткей оверлея, все шорткаты приложения и проверка работы на любой раскладке (RU / EN)",
+        badge: `${hkLabels[curHk] || "Alt + T"} • RU/EN ✓`,
+        accent: "cyan",
+        spriteHtml: window.Icons.itemSprite(3099, "Stopwatch", 64, false),
+        miniSpriteHtml: window.Icons.itemSprite(3099, "Stopwatch", 18, true)
+      },
+      {
+        id: "window",
+        title: "Окно и графика",
+        desc: "Поверх игры, компактный HUD-оверлей, прозрачность окна и режим производительности 144 Гц / Эконом",
+        badge: `${ecoMode ? "Эконом GPU" : "144 Гц"} • ${opPct}%`,
+        accent: "emerald",
+        spriteHtml: window.Icons.itemSprite(487, "Crystal Ball", 64, false),
+        miniSpriteHtml: window.Icons.itemSprite(487, "Crystal Ball", 18, true)
+      },
+      {
+        id: "world",
+        title: "Мир, Вики и сейвы",
+        desc: "Активный профиль мира, язык Terraria Wiki (RU/EN), автоопределение .map/.wld, бэкапы и кооператив",
+        badge: `${getLang().toUpperCase()} • ${world.name}`,
+        accent: "teal",
+        spriteHtml: window.Icons.itemSprite(4767, "World Globe", 64, false),
+        miniSpriteHtml: window.Icons.itemSprite(4767, "World Globe", 18, true)
+      },
+      {
+        id: "sound",
+        title: "Звук и уведомления",
+        desc: "Звуковые сигналы для таймеров зелий, побед над боссами и живых событий + регулировка громкости",
+        badge: s.soundEnabled !== false ? `Вкл • ${sndVolPct}%` : "Выключен",
+        accent: "gold",
+        spriteHtml: window.Icons.itemSprite(509, "Bell", 64, false),
+        miniSpriteHtml: window.Icons.itemSprite(509, "Bell", 18, true)
+      },
+      {
+        id: "about",
+        title: "Обновления и система",
+        desc: "Проверка свежих релизов на GitHub, информация о сборке на Rust и быстрый сброс оформления",
+        badge: "v2.7.0-rust",
+        accent: "rose",
+        spriteHtml: window.Icons.itemSprite(4956, "Zenith", 64, false),
+        miniSpriteHtml: window.Icons.itemSprite(4956, "Zenith", 18, true)
+      }
+    ];
 
-      <div class="form-field">
-        <label>Зимний эффект</label>
-        <div class="chip-row" style="margin:0;">
-          <button class="chip ${snowEnabled ? "active" : ""}" id="btnSettingsSnowOn">Снег и сугробы: Вкл</button>
-          <button class="chip ${!snowEnabled ? "active" : ""}" id="btnSettingsSnowOff">Выкл</button>
-        </div>
-      </div>
+    if (!activeSettingsSubTab) {
+      el.innerHTML = `
+        <div class="settings-hub-wrap">
+          <div class="page-header" style="margin-bottom:4px;">
+            <div>
+              <h2 class="page-title">Настройки</h2>
+              <p class="page-subtitle">Стили интерфейса, шрифты, горячие клавиши на любой раскладке, окно и синхронизация</p>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <span class="tag tag-accent num">v2.7.0-rust</span>
+              <button type="button" class="btn btn-sm" id="btnSettingsBackHome">${window.Icons.svg("arrowLeft")} Закрыть</button>
+            </div>
+          </div>
 
-      <div class="form-field">
-        <label>Энергосбережение (CPU / GPU)</label>
-        <div class="chip-row" style="margin:0;">
-          <button class="chip ${!ecoMode ? "active" : ""}" id="btnSettingsEcoOff">Плавный 144 Гц (авто-пауза в фоне)</button>
-          <button class="chip ${ecoMode ? "active" : ""}" id="btnSettingsEcoOn">⚡ Экономный (мин. GPU)</button>
-        </div>
-      </div>
-
-      <div class="form-field">
-        <label>Атмосфера фона (подсветка мира)</label>
-        <div class="chip-row" style="margin:0;">
-          <button class="chip ${(s.ambientTheme || "auto") !== "neutral" ? "active" : ""}" id="btnSettingsAmbientAuto">Авто по миру</button>
-          <button class="chip ${s.ambientTheme === "neutral" ? "active" : ""}" id="btnSettingsAmbientNeutral">Нейтральная</button>
-        </div>
-      </div>
-
-      <div class="form-field">
-        <label>Автоопределение мира (.map / .wld)</label>
-        <div class="chip-row" style="margin:0;">
-          <button class="chip ${s.autoDetectWorld !== false ? "active" : ""}" id="btnSettingsAutoDetectOn">Автопереключение: Вкл</button>
-          <button class="chip ${s.autoDetectWorld === false ? "active" : ""}" id="btnSettingsAutoDetectOff">Выкл</button>
-        </div>
-      </div>
-
-      <div class="form-field">
-        <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-          <span>Звуковые оповещения (таймеры и боссы)</span>
-          <strong class="num" id="settingsSoundVolVal" style="color:var(--accent);">${Math.round(((typeof s.soundVolume === "number" ? s.soundVolume : 0.45)) * 100)}%</strong>
-        </label>
-        <div class="chip-row" style="margin:0 0 7px;">
-          <button class="chip ${s.soundEnabled !== false ? "active" : ""}" id="btnSettingsSoundOn">Звук: Вкл</button>
-          <button class="chip ${s.soundEnabled === false ? "active" : ""}" id="btnSettingsSoundOff">Выкл</button>
-          <button class="btn btn-sm" id="btnSettingsSoundTest" style="margin-left:auto;">🔊 Проверить</button>
-        </div>
-        <input id="settingsSoundRange" type="range" min="10" max="100" step="5" value="${Math.round(((typeof s.soundVolume === "number" ? s.soundVolume : 0.45)) * 100)}" style="width:100%;" />
-      </div>
-
-      <div class="form-field">
-        <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-          <span>Версия приложения и обновления (GitHub)</span>
-          <span class="tag tag-accent num">v2.6.5-rust</span>
-        </label>
-        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-          <button class="btn btn-sm" id="btnSettingsCheckUpdate">🚀 Проверить обновления</button>
-          <button class="btn btn-sm" id="btnSettingsOpenReleases">GitHub Releases</button>
-        </div>
-      </div>
-
-      ${isDesktop ? `
-        <div class="form-field">
-          <label>Окно приложения</label>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button class="btn btn-sm ${winState.onTop ? "btn-primary" : ""}" id="btnSettingsOnTop">
-              ${window.Icons.svg("pin")} ${winState.onTop ? "Поверх окон: ВКЛ" : "Закрепить поверх игры"}
-            </button>
-            <button class="btn btn-sm ${winState.compact ? "btn-primary" : ""}" id="btnSettingsCompact">
-              ${window.Icons.svg("minimize")} ${winState.compact ? "Обычный размер" : "Компактный HUD-оверлей"}
-            </button>
+          <div class="settings-hub-grid">
+            ${SETTINGS_TILES.map(t => `
+              <button type="button" class="glass-card misc-hub-tile settings-hub-tile accent-${t.accent}" data-settings-tab="${t.id}">
+                <span class="misc-hub-glow" aria-hidden="true"></span>
+                <div class="misc-hub-top">
+                  <span class="misc-hub-badge num">${esc(t.badge)}</span>
+                  <span class="misc-hub-arrow">${window.Icons.svg("arrowRight")}</span>
+                </div>
+                <div class="misc-hub-center">
+                  <span class="misc-hub-sprite-box">${t.spriteHtml}</span>
+                </div>
+                <div class="misc-hub-bottom">
+                  <div class="misc-hub-title">${esc(t.title)}</div>
+                  <div class="misc-hub-desc">${esc(t.desc)}</div>
+                </div>
+              </button>
+            `).join("")}
           </div>
         </div>
+      `;
 
-        <div class="form-field">
-          <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-            <span>Прозрачность окна (удобно поверх игры)</span>
-            <strong class="num" id="settingsOpacityVal" style="color:var(--accent);">${Math.round((winState.opacity || s.windowOpacity || windowOpacity || 1) * 100)}%</strong>
-          </label>
-          <input id="settingsOpacityRange" type="range" min="60" max="100" step="2" value="${Math.round((winState.opacity || s.windowOpacity || windowOpacity || 1) * 100)}" style="width:100%;" />
+      el.querySelector("#btnSettingsBackHome").addEventListener("click", () => {
+        const prev = navIdx > 0 ? navHistory[navIdx - 1] : "home";
+        switchTab(prev === "settings" ? "home" : prev);
+      });
+      el.querySelectorAll("[data-settings-tab]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          activeSettingsSubTab = btn.dataset.settingsTab;
+          renderSettingsView();
+        });
+      });
+      return;
+    }
+
+    const activeMeta = SETTINGS_TILES.find(t => t.id === activeSettingsSubTab) || SETTINGS_TILES[0];
+    let bodyHtml = "";
+
+    if (activeSettingsSubTab === "appearance") {
+      bodyHtml = `
+        <div class="settings-section-stack">
+          <div class="glass-card settings-panel">
+            <div class="settings-panel-head">
+              <div>
+                <h3 class="settings-panel-title">Стиль интерфейса (формы фреймов и кнопок)</h3>
+                <p class="settings-panel-sub">Мгновенно меняет геометрию карточек, кнопок, обводок и цветовую атмосферу</p>
+              </div>
+              <span class="tag tag-accent">${esc(curStyleObj.name)}</span>
+            </div>
+            <div class="settings-style-grid">
+              ${UI_STYLES.map(st => `
+                <button type="button" class="settings-style-card ${uiStyle === st.id ? "active" : ""}" data-set-ui-style="${st.id}">
+                  <div class="style-mini-preview ${st.previewCls}">
+                    <div class="smp-top">
+                      <span class="smp-bar"></span>
+                      <span class="smp-dot"></span>
+                    </div>
+                    <div class="smp-btns">
+                      <span class="smp-btn pri"></span>
+                      <span class="smp-btn"></span>
+                    </div>
+                  </div>
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                    <strong style="font-size:14.5px;color:#fff;">${esc(st.name)}</strong>
+                    <span class="tag" style="font-size:10px;padding:1px 6px;">${uiStyle === st.id ? "✓ Активен" : esc(st.tag)}</span>
+                  </div>
+                  <div style="font-size:12px;color:var(--text-dim);line-height:1.38;">${esc(st.desc)}</div>
+                </button>
+              `).join("")}
+            </div>
+          </div>
+
+          <div class="glass-card settings-panel">
+            <div class="settings-panel-head">
+              <div>
+                <h3 class="settings-panel-title">Шрифт и масштаб текста</h3>
+                <p class="settings-panel-sub">Все шрифты поддерживают кириллицу и применяются ко всему интерфейсу и Вики</p>
+              </div>
+              <div class="chip-row" style="margin:0;">
+                ${[
+                  { id: "compact", label: "Компактный (94%)" },
+                  { id: "normal", label: "Обычный (100%)" },
+                  { id: "large", label: "Крупный (110%)" }
+                ].map(sc => `
+                  <button type="button" class="chip ${uiFontScale === sc.id ? "active" : ""}" data-set-font-scale="${sc.id}">${sc.label}</button>
+                `).join("")}
+              </div>
+            </div>
+            <div class="settings-font-grid">
+              ${UI_FONTS.map(f => `
+                <button type="button" class="settings-font-card ${uiFont === f.id ? "active" : ""}" data-set-ui-font="${f.id}">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                    <span class="settings-font-sample" style="font-family:${f.css};">${esc(f.sample)}</span>
+                    ${uiFont === f.id ? `<span class="tag tag-accent" style="font-size:10px;padding:1px 6px;">✓</span>` : ""}
+                  </div>
+                  <strong style="font-size:13.5px;color:var(--text);">${esc(f.name)}</strong>
+                  <span class="settings-font-meta">${esc(f.desc)}</span>
+                </button>
+              `).join("")}
+            </div>
+          </div>
+
+          <div class="glass-card settings-panel">
+            <div class="settings-panel-head">
+              <div>
+                <h3 class="settings-panel-title">Эффекты и атмосфера фона</h3>
+                <p class="settings-panel-sub">Снег можно включать или выключать поверх любого стиля</p>
+              </div>
+            </div>
+            <div class="settings-big-grid">
+              <button type="button" class="settings-big-btn ${snowEnabled ? "active" : ""}" id="btnSettingsSnowToggle">
+                <div class="settings-big-btn-top">
+                  <span class="settings-big-btn-title">❄️ Падающий снег и сугробы</span>
+                  <span class="tag ${snowEnabled ? "tag-accent" : ""}">${snowEnabled ? "ВКЛ" : "ВЫКЛ"}</span>
+                </div>
+                <span class="settings-big-btn-desc">Лёгкий снегопад с авто-паузой в фоне и белыми сугробами внизу окна</span>
+              </button>
+
+              <button type="button" class="settings-big-btn ${(s.ambientTheme || "auto") !== "neutral" ? "active" : ""}" id="btnSettingsAmbientToggle">
+                <div class="settings-big-btn-top">
+                  <span class="settings-big-btn-title">🌌 Подсветка фона по этапу мира</span>
+                  <span class="tag ${(s.ambientTheme || "auto") !== "neutral" ? "tag-accent" : ""}">${(s.ambientTheme || "auto") !== "neutral" ? "АВТО" : "НЕЙТРАЛЬНАЯ"}</span>
+                </div>
+                <span class="settings-big-btn-desc">Меняет оттенок свечения под Искажение, Багрянец, Хардмод или Лунный финал</span>
+              </button>
+            </div>
+          </div>
         </div>
+      `;
+    } else if (activeSettingsSubTab === "hotkeys") {
+      bodyHtml = `
+        <div class="settings-section-stack">
+          ${isDesktop ? `
+            <div class="glass-card settings-panel">
+              <div class="settings-panel-head">
+                <div>
+                  <h3 class="settings-panel-title">Глобальный хоткей оверлея (показать / скрыть поверх игры)</h3>
+                  <p class="settings-panel-sub">Использует физические коды клавиш Windows — срабатывает на русской и английской раскладках</p>
+                </div>
+                ${curHk !== "off"
+                  ? `<span class="tag ${winState.overlayHotkeyActive ? "tag-accent" : "tag-gold"}">${winState.overlayHotkeyActive ? "● Активен: " + esc(hkLabels[curHk] || curHk) : "Занят др. программой"}</span>`
+                  : `<span class="tag">Выключен</span>`}
+              </div>
+              <div class="settings-big-grid" style="grid-template-columns:repeat(auto-fill, minmax(170px, 1fr));">
+                ${[
+                  { id: "alt_t", label: "Alt + T", sub: "Рекомендуется (RU: Alt+Е)" },
+                  { id: "alt_q", label: "Alt + Q", sub: "Под левую руку (RU: Alt+Й)" },
+                  { id: "f8", label: "F8", sub: "Одна клавиша" },
+                  { id: "f9", label: "F9", sub: "Одна клавиша" },
+                  { id: "f10", label: "F10", sub: "Одна клавиша" },
+                  { id: "off", label: "Выкл", sub: "Отключить глобальный хоткей" }
+                ].map(hk => `
+                  <button type="button" class="settings-big-btn ${curHk === hk.id ? "active" : ""}" style="min-height:76px;" data-set-hotkey="${hk.id}">
+                    <div class="settings-big-btn-top">
+                      <span class="settings-big-btn-title num">${hk.label}</span>
+                      ${curHk === hk.id ? `<span class="tag tag-accent" style="font-size:10px;padding:1px 6px;">✓</span>` : ""}
+                    </div>
+                    <span class="settings-big-btn-desc">${hk.sub}</span>
+                  </button>
+                `).join("")}
+              </div>
+            </div>
+          ` : ""}
 
-        <div class="form-field">
-          <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-            <span>Глобальный хоткей оверлея (показать / скрыть)</span>
-            ${(winState.overlayHotkey || s.overlayHotkey || "alt_t") !== "off"
-              ? `<span class="tag ${winState.overlayHotkeyActive ? "tag-accent" : "tag-gold"}" style="font-size:10.5px;padding:1px 7px;">${winState.overlayHotkeyActive ? "● Активен" : "Занят др. приложением"}</span>`
-              : ""}
-          </label>
+          <div class="glass-card settings-panel">
+            <div class="settings-panel-head">
+              <div>
+                <h3 class="settings-panel-title">Горячие клавиши приложения (работают на любой раскладке!)</h3>
+                <p class="settings-panel-sub">Привязаны к физическим клавишам (<code>e.code</code>) — Ctrl+K / Ctrl+F / Ctrl+, срабатывают и на RU, и на EN</p>
+              </div>
+              <span class="tag tag-accent">RU / EN / любая раскладка ✓</span>
+            </div>
+            <div class="settings-kbd-grid">
+              ${[
+                { kbd: "Ctrl + K", desc: "Быстрый поиск по всей программе (RU: Ctrl + Л)" },
+                { kbd: "Ctrl + ,", desc: "Открыть / закрыть Настройки (RU: Ctrl + Б)" },
+                { kbd: "Ctrl + F", desc: "Фокус в поиск текущей вкладки (RU: Ctrl + А)" },
+                { kbd: "Alt + 1..9", desc: "Мгновенное переключение разделов 1–9" },
+                { kbd: "Alt + 0", desc: "Перейти в раздел «Прочее» (вкладка 10)" },
+                { kbd: "Alt + ← / →", desc: "Навигация Назад / Вперёд по истории" },
+                { kbd: "MOUSE4 / 5", desc: "Боковые кнопки мыши: Назад / Вперёд" },
+                { kbd: "Home", desc: "Вернуться на Главную страницу" },
+                { kbd: "Esc", desc: "Закрыть окно / поиск / выйти из подраздела" }
+              ].map(row => `
+                <div class="settings-kbd-row">
+                  <span style="font-size:13px;color:var(--text);">${esc(row.desc)}</span>
+                  <kbd class="settings-kbd-pill">${esc(row.kbd)}</kbd>
+                </div>
+              `).join("")}
+            </div>
+
+            <div class="settings-key-tester" id="settingsKeyTester" tabindex="0">
+              <div>
+                <strong style="color:#fff;font-size:14px;">🧪 Проверка раскладки и клавиш</strong>
+                <div id="settingsKeyTesterOut" style="font-size:12.5px;color:var(--text-dim);margin-top:2px;">
+                  Кликни сюда и нажми любую клавишу на русской или английской раскладке...
+                </div>
+              </div>
+              <span class="tag num" id="settingsKeyTesterCode">Ожидание нажатия</span>
+            </div>
+          </div>
+        </div>
+      `;
+    } else if (activeSettingsSubTab === "window") {
+      bodyHtml = `
+        <div class="settings-section-stack">
+          <div class="glass-card settings-panel">
+            <div class="settings-panel-head">
+              <div>
+                <h3 class="settings-panel-title">Окно приложения и оверлей</h3>
+                <p class="settings-panel-sub">Удобная работа поверх Terraria в оконном или безрамочном режиме</p>
+              </div>
+            </div>
+            <div class="settings-big-grid">
+              ${isDesktop ? `
+                <button type="button" class="settings-big-btn ${winState.onTop ? "active" : ""}" id="btnSettingsOnTop">
+                  <div class="settings-big-btn-top">
+                    <span class="settings-big-btn-title">${window.Icons.svg("pin")} Поверх всех окон</span>
+                    <span class="tag ${winState.onTop ? "tag-accent" : ""}">${winState.onTop ? "ВКЛ" : "ВЫКЛ"}</span>
+                  </div>
+                  <span class="settings-big-btn-desc">Закрепляет Компаньон поверх игры (работает в безрамочном окне Terraria)</span>
+                </button>
+                <button type="button" class="settings-big-btn ${winState.compact ? "active" : ""}" id="btnSettingsCompact">
+                  <div class="settings-big-btn-top">
+                    <span class="settings-big-btn-title">${window.Icons.svg("minimize")} Компактный HUD-оверлей</span>
+                    <span class="tag ${winState.compact ? "tag-accent" : ""}">${winState.compact ? "АКТИВЕН" : "ОБЫЧНЫЙ"}</span>
+                  </div>
+                  <span class="settings-big-btn-desc">Узкая панель с текущим боссом, таймерами зелий, рыбаком и целями фарма</span>
+                </button>
+              ` : ""}
+              <button type="button" class="settings-big-btn ${!ecoMode ? "active" : ""}" id="btnSettingsEcoOff">
+                <div class="settings-big-btn-top">
+                  <span class="settings-big-btn-title">🚀 Плавный режим 144 Гц</span>
+                  <span class="tag ${!ecoMode ? "tag-accent" : ""}">${!ecoMode ? "АКТИВЕН" : "Выбрать"}</span>
+                </div>
+                <span class="settings-big-btn-desc">Полная плавность анимаций с автоматической паузой снега при сворачивании (0% GPU в фоне)</span>
+              </button>
+              <button type="button" class="settings-big-btn ${ecoMode ? "active" : ""}" id="btnSettingsEcoOn">
+                <div class="settings-big-btn-top">
+                  <span class="settings-big-btn-title">⚡ Экономный режим (CPU / GPU)</span>
+                  <span class="tag ${ecoMode ? "tag-accent" : ""}">${ecoMode ? "АКТИВЕН" : "Выбрать"}</span>
+                </div>
+                <span class="settings-big-btn-desc">Отключает снегопад и тяжёлые фоновые эффекты ради максимального FPS в игре</span>
+              </button>
+            </div>
+          </div>
+
+          ${isDesktop ? `
+            <div class="glass-card settings-panel">
+              <div class="settings-panel-head">
+                <div>
+                  <h3 class="settings-panel-title">Прозрачность окна</h3>
+                  <p class="settings-panel-sub">Удобно сделать полупрозрачным, когда Компаньон закреплён поверх игры</p>
+                </div>
+                <strong class="num" id="settingsOpacityVal" style="font-size:20px;color:var(--accent-bright);">${opPct}%</strong>
+              </div>
+              <input id="settingsOpacityRange" type="range" min="60" max="100" step="2" value="${opPct}" style="width:100%;" />
+              <div class="chip-row" style="margin:0;">
+                ${[70, 80, 90, 100].map(p => `<button type="button" class="chip" data-set-opacity="${p}">${p}%</button>`).join("")}
+              </div>
+            </div>
+          ` : ""}
+        </div>
+      `;
+    } else if (activeSettingsSubTab === "world") {
+      bodyHtml = `
+        <div class="settings-section-stack">
+          <div class="glass-card settings-panel">
+            <div class="settings-panel-head">
+              <div>
+                <h3 class="settings-panel-title">Активный профиль мира</h3>
+                <p class="settings-panel-sub">Быстрое переключение между мирами соло и кооператива</p>
+              </div>
+              <button type="button" class="btn btn-primary" id="btnSettingsWorlds">Управление мирами</button>
+            </div>
+            <select id="settingsWorldSelect" class="form-input" style="font-size:15px;padding:11px 14px;">
+              ${worlds.map(w => `<option value="${esc(w.id)}" ${w.id === world.id ? "selected" : ""}>${esc(w.name)}</option>`).join("")}
+            </select>
+          </div>
+
+          <div class="glass-card settings-panel">
+            <div class="settings-panel-head">
+              <div>
+                <h3 class="settings-panel-title">Язык Terraria Wiki и автоопределение мира</h3>
+                <p class="settings-panel-sub">Выбор языка статей Вики и автоматическая подстройка при смене мира в игре</p>
+              </div>
+            </div>
+            <div class="settings-big-grid">
+              <button type="button" class="settings-big-btn ${getLang() === "ru" ? "active" : ""}" data-set-lang="ru">
+                <div class="settings-big-btn-top">
+                  <span class="settings-big-btn-title">🇷🇺 Русская Wiki (RU)</span>
+                  <span class="tag ${getLang() === "ru" ? "tag-accent" : ""}">${getLang() === "ru" ? "АКТИВНА" : "Выбрать"}</span>
+                </div>
+                <span class="settings-big-btn-desc">Официальная русская база terraria.wiki.gg/ru с кэшем на диске</span>
+              </button>
+              <button type="button" class="settings-big-btn ${getLang() === "en" ? "active" : ""}" data-set-lang="en">
+                <div class="settings-big-btn-top">
+                  <span class="settings-big-btn-title">🇬🇧 English Wiki (EN)</span>
+                  <span class="tag ${getLang() === "en" ? "tag-accent" : ""}">${getLang() === "en" ? "ACTIVE" : "Выбрать"}</span>
+                </div>
+                <span class="settings-big-btn-desc">Английская база terraria.wiki.gg (часто быстрее обновляется под свежие патчи)</span>
+              </button>
+              <button type="button" class="settings-big-btn ${s.autoDetectWorld !== false ? "active" : ""}" id="btnSettingsAutoDetectToggle">
+                <div class="settings-big-btn-top">
+                  <span class="settings-big-btn-title">🧭 Автоопределение мира (.map / .wld)</span>
+                  <span class="tag ${s.autoDetectWorld !== false ? "tag-accent" : ""}">${s.autoDetectWorld !== false ? "ВКЛ" : "ВЫКЛ"}</span>
+                </div>
+                <span class="settings-big-btn-desc">Автоматически определяет, в какой мир и за какого персонажа ты зашёл в Terraria</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="glass-card settings-panel">
+            <div class="settings-panel-head">
+              <div>
+                <h3 class="settings-panel-title">Быстрые инструменты синхронизации</h3>
+              </div>
+            </div>
+            <div class="settings-big-grid">
+              <button type="button" class="settings-big-btn" id="btnSettingsSync">
+                <div class="settings-big-btn-top"><span class="settings-big-btn-title">${window.Icons.svg("gamepad")} Файлы .wld / .plr</span></div>
+                <span class="settings-big-btn-desc">Привязать или пересинхронизировать сейвы мира и персонажа</span>
+              </button>
+              <button type="button" class="settings-big-btn" id="btnSettingsBackup">
+                <div class="settings-big-btn-top"><span class="settings-big-btn-title">${window.Icons.svg("save")} Бэкап сейвов</span></div>
+                <span class="settings-big-btn-desc">Создать резервную копию мира и персонажа перед экспериментами</span>
+              </button>
+              <button type="button" class="settings-big-btn" id="btnSettingsCoop">
+                <div class="settings-big-btn-top"><span class="settings-big-btn-title">${window.Icons.svg("globe")} Кооператив (Steam / LAN)</span></div>
+                <span class="settings-big-btn-desc">Синхронизация прогресса боссов с друзьями и Живой сервер</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    } else if (activeSettingsSubTab === "sound") {
+      bodyHtml = `
+        <div class="settings-section-stack">
+          <div class="glass-card settings-panel">
+            <div class="settings-panel-head">
+              <div>
+                <h3 class="settings-panel-title">Звуковые оповещения</h3>
+                <p class="settings-panel-sub">Срабатывают при завершении таймеров зелий, убийстве босса и уведомлениях</p>
+              </div>
+              <strong class="num" id="settingsSoundVolVal" style="font-size:20px;color:var(--accent-bright);">${sndVolPct}%</strong>
+            </div>
+            <div class="settings-big-grid">
+              <button type="button" class="settings-big-btn ${s.soundEnabled !== false ? "active" : ""}" id="btnSettingsSoundOn">
+                <div class="settings-big-btn-top">
+                  <span class="settings-big-btn-title">🔊 Звук включён</span>
+                  <span class="tag ${s.soundEnabled !== false ? "tag-accent" : ""}">${s.soundEnabled !== false ? "ВКЛ" : "Включить"}</span>
+                </div>
+                <span class="settings-big-btn-desc">Мягкие Web Audio эффекты без сторонних файлов</span>
+              </button>
+              <button type="button" class="settings-big-btn ${s.soundEnabled === false ? "active" : ""}" id="btnSettingsSoundOff">
+                <div class="settings-big-btn-top">
+                  <span class="settings-big-btn-title">🔇 Без звука</span>
+                  <span class="tag ${s.soundEnabled === false ? "tag-accent" : ""}">${s.soundEnabled === false ? "ТИХО" : "Выключить"}</span>
+                </div>
+                <span class="settings-big-btn-desc">Только визуальные тосты и бейджи</span>
+              </button>
+            </div>
+            <div style="margin-top:4px;">
+              <label style="display:block;font-size:12.5px;color:var(--text-dim);margin-bottom:6px;">Громкость эффектов</label>
+              <input id="settingsSoundRange" type="range" min="10" max="100" step="5" value="${sndVolPct}" style="width:100%;" />
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn" data-test-sfx="boss_kill">⚔️ Тест: Победа над боссом</button>
+              <button type="button" class="btn" data-test-sfx="timer">⏱️ Тест: Таймер зелья</button>
+              <button type="button" class="btn" data-test-sfx="notify">🔔 Тест: Уведомление</button>
+            </div>
+          </div>
+        </div>
+      `;
+    } else {
+      bodyHtml = `
+        <div class="settings-section-stack">
+          <div class="glass-card settings-panel">
+            <div class="settings-panel-head">
+              <div>
+                <h3 class="settings-panel-title">Terraria Companion — нативное приложение на Rust</h3>
+                <p class="settings-panel-sub">Быстрый WebView2-интерфейс, локальный кэш Вики, HD-сканер мира, парсер .wld/.plr 1.4.5+</p>
+              </div>
+              <span class="tag tag-accent num" style="font-size:13px;padding:4px 12px;">v2.7.0-rust</span>
+            </div>
+            <div class="settings-big-grid">
+              <button type="button" class="settings-big-btn" id="btnSettingsCheckUpdate">
+                <div class="settings-big-btn-top"><span class="settings-big-btn-title">🚀 Проверить обновления</span></div>
+                <span class="settings-big-btn-desc">Проверить свежий релиз на GitHub прямо сейчас</span>
+              </button>
+              <button type="button" class="settings-big-btn" id="btnSettingsOpenReleases">
+                <div class="settings-big-btn-top"><span class="settings-big-btn-title">📦 Открыть GitHub Releases</span></div>
+                <span class="settings-big-btn-desc">Перейти на страницу релизов и истории изменений</span>
+              </button>
+              <button type="button" class="settings-big-btn" id="btnSettingsResetLook">
+                <div class="settings-big-btn-top"><span class="settings-big-btn-title">♻️ Сбросить стиль и шрифт</span></div>
+                <span class="settings-big-btn-desc">Вернуть «Замороженное стекло», Hubballi 100% и снег по умолчанию</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    el.innerHTML = `
+      <div class="settings-hub-wrap">
+        <div class="settings-sub-bar">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-sm" id="btnSettingsBackHub">${window.Icons.svg("arrowLeft")} Все настройки</button>
+            <h2 class="page-title" style="margin:0;font-size:22px;">${esc(activeMeta.title)}</h2>
+          </div>
           <div class="chip-row" style="margin:0;">
-            ${[
-              { id: "alt_t", label: "Alt + T" },
-              { id: "f9", label: "F9" },
-              { id: "f10", label: "F10" },
-              { id: "off", label: "Выкл" }
-            ].map(hk => {
-              const curHk = winState.overlayHotkey || s.overlayHotkey || "alt_t";
-              return `<button class="chip ${curHk === hk.id ? "active" : ""}" data-set-hotkey="${hk.id}">${hk.label}</button>`;
-            }).join("")}
+            ${SETTINGS_TILES.map(t => `
+              <button type="button" class="chip ${t.id === activeSettingsSubTab ? "active" : ""}" data-settings-tab="${t.id}" style="display:inline-flex;align-items:center;gap:6px;">
+                ${t.miniSpriteHtml}
+                <span>${esc(t.title)}</span>
+              </button>
+            `).join("")}
           </div>
         </div>
-      ` : ""}
-
-      <div style="padding-top:12px;border-top:1px solid var(--glass-border);display:flex;gap:8px;flex-wrap:wrap;">
-        <button class="btn btn-sm" id="btnSettingsSync">${window.Icons.svg("gamepad")} Файлы .wld / .plr</button>
-        <button class="btn btn-sm" id="btnSettingsBackup">${window.Icons.svg("save")} Бэкап сейвов</button>
-        <button class="btn btn-sm" id="btnSettingsCoop">${window.Icons.svg("globe")} Кооператив</button>
+        ${bodyHtml}
       </div>
-    `);
+    `;
 
-    document.getElementById("settingsWorldSelect").addEventListener("change", async (e) => {
-      await saveStatePatch({ activeWorldId: e.target.value });
-      await refreshAfterSaveChange({ worldChanged: true });
-      toast(`Выбран мир «${getActiveWorld().name}»`);
+    // Bind navigation
+    const backBtn = el.querySelector("#btnSettingsBackHub");
+    if (backBtn) backBtn.addEventListener("click", () => { activeSettingsSubTab = null; renderSettingsView(); });
+    el.querySelectorAll("[data-settings-tab]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        activeSettingsSubTab = btn.dataset.settingsTab;
+        renderSettingsView();
+      });
     });
-    document.getElementById("btnSettingsWorlds").addEventListener("click", showWorldsModal);
-    document.getElementById("btnSettingsSnowOn").addEventListener("click", () => {
-      setSnowEnabled(true);
-      showSettingsModal();
+
+    // Bind Appearance
+    el.querySelectorAll("[data-set-ui-style]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const next = btn.dataset.setUiStyle;
+        applyUiStyle(next);
+        await saveStatePatch({ uiStyle: next });
+        renderSettingsView();
+        const found = UI_STYLES.find(x => x.id === next);
+        toast(`Стиль интерфейса: ${found ? found.name : next}`);
+      });
     });
-    document.getElementById("btnSettingsSnowOff").addEventListener("click", () => {
-      setSnowEnabled(false);
-      showSettingsModal();
+    el.querySelectorAll("[data-set-ui-font]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const next = btn.dataset.setUiFont;
+        applyUiFont(next);
+        await saveStatePatch({ uiFont: next });
+        renderSettingsView();
+        const found = UI_FONTS.find(x => x.id === next);
+        toast(`Шрифт: ${found ? found.name : next}`);
+      });
     });
-    document.getElementById("btnSettingsEcoOn").addEventListener("click", async () => {
-      setEcoMode(true);
-      await saveStatePatch({ ecoMode: true });
-      showSettingsModal();
-      toast("Экономный режим включён (минимальная нагрузка на GPU)");
+    el.querySelectorAll("[data-set-font-scale]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const next = btn.dataset.setFontScale;
+        applyUiFontScale(next);
+        await saveStatePatch({ uiFontScale: next });
+        renderSettingsView();
+      });
     });
-    document.getElementById("btnSettingsEcoOff").addEventListener("click", async () => {
-      setEcoMode(false);
-      await saveStatePatch({ ecoMode: false });
-      showSettingsModal();
-      toast("Плавный режим 144 Гц (с авто-паузой снега в фоне)");
+    const snowTog = el.querySelector("#btnSettingsSnowToggle");
+    if (snowTog) {
+      snowTog.addEventListener("click", () => {
+        setSnowEnabled(!snowEnabled);
+        renderSettingsView();
+        toast(snowEnabled ? "Снег и сугробы включены" : "Снег выключен");
+      });
+    }
+    const ambTog = el.querySelector("#btnSettingsAmbientToggle");
+    if (ambTog) {
+      ambTog.addEventListener("click", async () => {
+        const next = (getState().ambientTheme || "auto") === "neutral" ? "auto" : "neutral";
+        await saveStatePatch({ ambientTheme: next });
+        applyAmbientTheme();
+        renderSettingsView();
+        toast(next === "auto" ? "Подсветка фона подстраивается под этап мира" : "Включена нейтральная атмосфера фона");
+      });
+    }
+
+    // Bind Hotkeys & live layout-independent key tester
+    el.querySelectorAll("[data-set-hotkey]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const hk = btn.dataset.setHotkey;
+        await saveStatePatch({ overlayHotkey: hk });
+        if (isDesktop && window.pywebview.api.set_overlay_hotkey) {
+          const ws = await window.pywebview.api.set_overlay_hotkey(hk);
+          if (hk === "off") toast("Хоткей оверлея отключён");
+          else if (ws && ws.overlayHotkeyActive) toast(`Хоткей оверлея: ${ws.overlayHotkeyLabel}`);
+          else toast(`Не удалось занять ${ws ? ws.overlayHotkeyLabel : hk} — выберите другую клавишу`);
+        }
+        renderSettingsView();
+      });
     });
-    document.getElementById("btnSettingsAmbientAuto").addEventListener("click", async () => {
-      await saveStatePatch({ ambientTheme: "auto" });
-      applyAmbientTheme();
-      showSettingsModal();
-      toast("Подсветка фона подстраивается под этап мира");
+    const tester = el.querySelector("#settingsKeyTester");
+    if (tester) {
+      tester.addEventListener("keydown", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const mods = [];
+        if (e.ctrlKey) mods.push("Ctrl");
+        if (e.altKey) mods.push("Alt");
+        if (e.shiftKey) mods.push("Shift");
+        const combo = [...mods, e.code || e.key].join(" + ");
+        const outEl = el.querySelector("#settingsKeyTesterOut");
+        const codeEl = el.querySelector("#settingsKeyTesterCode");
+        if (outEl) outEl.textContent = `Символ раскладки: «${e.key}» → Физический код: ${combo} (распознано независимо от раскладки ✓)`;
+        if (codeEl) codeEl.textContent = combo;
+      });
+    }
+
+    // Bind Window & Performance
+    const onTopBtn = el.querySelector("#btnSettingsOnTop");
+    if (onTopBtn && isDesktop) {
+      onTopBtn.addEventListener("click", async () => {
+        const ws = await window.pywebview.api.toggle_on_top();
+        toast(ws.onTop ? "Окно закреплено поверх игры" : "Окно откреплено");
+        renderSettingsView();
+      });
+    }
+    const compactBtn = el.querySelector("#btnSettingsCompact");
+    if (compactBtn && isDesktop) {
+      compactBtn.addEventListener("click", async () => {
+        const nextHud = await toggleHudMode();
+        if (!nextHud) renderSettingsView();
+      });
+    }
+    const ecoOnBtn = el.querySelector("#btnSettingsEcoOn");
+    if (ecoOnBtn) {
+      ecoOnBtn.addEventListener("click", async () => {
+        setEcoMode(true);
+        await saveStatePatch({ ecoMode: true });
+        renderSettingsView();
+        toast("Экономный режим включён (минимальная нагрузка на GPU)");
+      });
+    }
+    const ecoOffBtn = el.querySelector("#btnSettingsEcoOff");
+    if (ecoOffBtn) {
+      ecoOffBtn.addEventListener("click", async () => {
+        setEcoMode(false);
+        await saveStatePatch({ ecoMode: false });
+        renderSettingsView();
+        toast("Плавный режим 144 Гц (с авто-паузой снега в фоне)");
+      });
+    }
+    const opRange = el.querySelector("#settingsOpacityRange");
+    const opValEl = el.querySelector("#settingsOpacityVal");
+    if (opRange) {
+      opRange.addEventListener("input", () => {
+        const pct = parseInt(opRange.value, 10) || 100;
+        if (opValEl) opValEl.textContent = `${pct}%`;
+        setWindowOpacity(pct / 100, false);
+      });
+      opRange.addEventListener("change", () => {
+        const pct = parseInt(opRange.value, 10) || 100;
+        setWindowOpacity(pct / 100, true);
+      });
+    }
+    el.querySelectorAll("[data-set-opacity]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const pct = parseInt(btn.dataset.setOpacity, 10) || 100;
+        await setWindowOpacity(pct / 100, true);
+        renderSettingsView();
+      });
     });
-    document.getElementById("btnSettingsAmbientNeutral").addEventListener("click", async () => {
-      await saveStatePatch({ ambientTheme: "neutral" });
-      applyAmbientTheme();
-      showSettingsModal();
-      toast("Включена нейтральная атмосфера фона");
+
+    // Bind World & Wiki
+    const wSel = el.querySelector("#settingsWorldSelect");
+    if (wSel) {
+      wSel.addEventListener("change", async (e) => {
+        await saveStatePatch({ activeWorldId: e.target.value });
+        await refreshAfterSaveChange({ worldChanged: true });
+        renderSettingsView();
+        toast(`Выбран мир «${getActiveWorld().name}»`);
+      });
+    }
+    const wMgrBtn = el.querySelector("#btnSettingsWorlds");
+    if (wMgrBtn) wMgrBtn.addEventListener("click", showWorldsModal);
+    el.querySelectorAll("[data-set-lang]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        await saveStatePatch({ lang: btn.dataset.setLang });
+        window.WikiModule.renderShell();
+        renderSettingsView();
+        toast(`Язык Wiki: ${btn.dataset.setLang.toUpperCase()}`);
+      });
     });
-    document.getElementById("btnSettingsAutoDetectOn").addEventListener("click", async () => {
-      await saveStatePatch({ autoDetectWorld: true });
-      showSettingsModal();
-      toast("Автоопределение мира включено");
+    const adTog = el.querySelector("#btnSettingsAutoDetectToggle");
+    if (adTog) {
+      adTog.addEventListener("click", async () => {
+        const next = getState().autoDetectWorld === false;
+        await saveStatePatch({ autoDetectWorld: next });
+        renderSettingsView();
+        toast(next ? "Автоопределение мира включено" : "Автоопределение мира выключено");
+      });
+    }
+    const syncBtn = el.querySelector("#btnSettingsSync");
+    if (syncBtn) syncBtn.addEventListener("click", () => showSyncHubModal("world"));
+    const bakBtn = el.querySelector("#btnSettingsBackup");
+    if (bakBtn) bakBtn.addEventListener("click", () => showSyncHubModal("backup"));
+    const coopBtn = el.querySelector("#btnSettingsCoop");
+    if (coopBtn) coopBtn.addEventListener("click", showCoopModal);
+
+    // Bind Sound
+    const sOnBtn = el.querySelector("#btnSettingsSoundOn");
+    if (sOnBtn) {
+      sOnBtn.addEventListener("click", async () => {
+        try { localStorage.setItem("tc_sound", "1"); } catch (_) {}
+        await saveStatePatch({ soundEnabled: true });
+        if (window.SoundFX) window.SoundFX.play("notify", true);
+        renderSettingsView();
+      });
+    }
+    const sOffBtn = el.querySelector("#btnSettingsSoundOff");
+    if (sOffBtn) {
+      sOffBtn.addEventListener("click", async () => {
+        try { localStorage.setItem("tc_sound", "0"); } catch (_) {}
+        await saveStatePatch({ soundEnabled: false });
+        renderSettingsView();
+      });
+    }
+    el.querySelectorAll("[data-test-sfx]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        if (window.SoundFX) window.SoundFX.play(btn.dataset.testSfx, true);
+      });
     });
-    document.getElementById("btnSettingsAutoDetectOff").addEventListener("click", async () => {
-      await saveStatePatch({ autoDetectWorld: false });
-      showSettingsModal();
-      toast("Автоопределение мира выключено");
-    });
-    document.getElementById("btnSettingsSoundOn").addEventListener("click", async () => {
-      try { localStorage.setItem("tc_sound", "1"); } catch (_) {}
-      await saveStatePatch({ soundEnabled: true });
-      if (window.SoundFX) window.SoundFX.play("notify", true);
-      showSettingsModal();
-    });
-    document.getElementById("btnSettingsSoundOff").addEventListener("click", async () => {
-      try { localStorage.setItem("tc_sound", "0"); } catch (_) {}
-      await saveStatePatch({ soundEnabled: false });
-      showSettingsModal();
-    });
-    document.getElementById("btnSettingsSoundTest").addEventListener("click", () => {
-      if (window.SoundFX) window.SoundFX.play("boss_kill", true);
-    });
-    const sndRange = document.getElementById("settingsSoundRange");
-    const sndVal = document.getElementById("settingsSoundVolVal");
+    const sndRange = el.querySelector("#settingsSoundRange");
+    const sndVal = el.querySelector("#settingsSoundVolVal");
     if (sndRange) {
       sndRange.addEventListener("input", () => {
         if (sndVal) sndVal.textContent = `${sndRange.value}%`;
@@ -1280,56 +1901,23 @@ window.App = (() => {
         if (window.SoundFX) window.SoundFX.play("notify", true);
       });
     }
-    document.getElementById("btnSettingsCheckUpdate").addEventListener("click", () => checkAppUpdate(true));
-    document.getElementById("btnSettingsOpenReleases").addEventListener("click", () => openExternal("https://github.com/geroanadvrts-star/Terraria-Companion/releases"));
-    document.querySelectorAll("[data-set-lang]").forEach(btn => {
-      btn.addEventListener("click", async () => {
-        await saveStatePatch({ lang: btn.dataset.setLang });
-        window.WikiModule.renderShell();
-        showSettingsModal();
-        toast(`Язык Wiki: ${btn.dataset.setLang.toUpperCase()}`);
-      });
-    });
-    document.getElementById("btnSettingsSync").addEventListener("click", () => showSyncHubModal("world"));
-    document.getElementById("btnSettingsBackup").addEventListener("click", () => showSyncHubModal("backup"));
-    document.getElementById("btnSettingsCoop").addEventListener("click", showCoopModal);
 
-    if (isDesktop) {
-      document.getElementById("btnSettingsOnTop").addEventListener("click", async () => {
-        const ws = await window.pywebview.api.toggle_on_top();
-        toast(ws.onTop ? "Окно закреплено поверх игры" : "Окно откреплено");
-        showSettingsModal();
-      });
-      document.getElementById("btnSettingsCompact").addEventListener("click", async () => {
-        const nextHud = await toggleHudMode();
-        if (nextHud) closeModal();
-        else showSettingsModal();
-      });
-      const opRange = document.getElementById("settingsOpacityRange");
-      const opValEl = document.getElementById("settingsOpacityVal");
-      if (opRange) {
-        opRange.addEventListener("input", () => {
-          const pct = parseInt(opRange.value, 10) || 100;
-          if (opValEl) opValEl.textContent = `${pct}%`;
-          setWindowOpacity(pct / 100, false);
-        });
-        opRange.addEventListener("change", () => {
-          const pct = parseInt(opRange.value, 10) || 100;
-          setWindowOpacity(pct / 100, true);
-        });
-      }
-      document.querySelectorAll("[data-set-hotkey]").forEach(btn => {
-        btn.addEventListener("click", async () => {
-          const hk = btn.dataset.setHotkey;
-          await saveStatePatch({ overlayHotkey: hk });
-          if (window.pywebview.api.set_overlay_hotkey) {
-            const ws = await window.pywebview.api.set_overlay_hotkey(hk);
-            if (hk === "off") toast("Хоткей оверлея отключён");
-            else if (ws && ws.overlayHotkeyActive) toast(`Хоткей оверлея: ${ws.overlayHotkeyLabel}`);
-            else toast(`Не удалось занять ${ws ? ws.overlayHotkeyLabel : hk} — выберите другую клавишу`);
-          }
-          showSettingsModal();
-        });
+    // Bind About & Updates
+    const chkUpdBtn = el.querySelector("#btnSettingsCheckUpdate");
+    if (chkUpdBtn) chkUpdBtn.addEventListener("click", () => checkAppUpdate(true));
+    const relBtn = el.querySelector("#btnSettingsOpenReleases");
+    if (relBtn) relBtn.addEventListener("click", () => openExternal("https://github.com/geroanadvrts-star/Terraria-Companion/releases"));
+    const resetLookBtn = el.querySelector("#btnSettingsResetLook");
+    if (resetLookBtn) {
+      resetLookBtn.addEventListener("click", async () => {
+        applyUiStyle("frost-glass");
+        applyUiFont("hubballi");
+        applyUiFontScale("normal");
+        setSnowEnabled(true);
+        await saveStatePatch({ uiStyle: "frost-glass", uiFont: "hubballi", uiFontScale: "normal", ambientTheme: "auto" });
+        applyAmbientTheme();
+        renderSettingsView();
+        toast("Оформление сброшено к стандартному «Замороженному стеклу»");
       });
     }
   }
@@ -2410,7 +2998,9 @@ window.App = (() => {
     });
 
     document.addEventListener("keydown", (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      // Layout-independent Ctrl+K (works on Russian 'Л', English 'K', and any other layout via e.code!)
+      const isK = e.code === "KeyK" || e.key.toLowerCase() === "k" || e.key.toLowerCase() === "л";
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && isK) {
         e.preventDefault();
         if (backdrop.classList.contains("open")) closePalette();
         else openPalette();
@@ -3101,12 +3691,25 @@ window.App = (() => {
   async function init() {
     hydrateIcons();
     document.documentElement.setAttribute("data-theme", "glass");
+    try {
+      applyUiStyle(localStorage.getItem("tc_ui_style") || "frost-glass", false);
+      applyUiFont(localStorage.getItem("tc_ui_font") || "hubballi", false);
+      applyUiFontScale(localStorage.getItem("tc_ui_font_scale") || "normal", false);
+    } catch (_) {
+      applyUiStyle("frost-glass", false);
+      applyUiFont("hubballi", false);
+      applyUiFontScale("normal", false);
+    }
     setupDesktopWindowControls();
     window.addEventListener("pywebviewready", setupDesktopWindowControls);
 
     await fetchState();
-    if (typeof getState().windowOpacity === "number") {
-      windowOpacity = getState().windowOpacity;
+    const stInit = getState();
+    if (stInit.uiStyle) applyUiStyle(stInit.uiStyle);
+    if (stInit.uiFont) applyUiFont(stInit.uiFont);
+    if (stInit.uiFontScale) applyUiFontScale(stInit.uiFontScale);
+    if (typeof stInit.windowOpacity === "number") {
+      windowOpacity = stInit.windowOpacity;
     }
     updateChrome();
 
@@ -3157,17 +3760,22 @@ window.App = (() => {
       }
     });
 
-    document.getElementById("btnSettings").addEventListener("click", showSettingsModal);
+    document.getElementById("btnSettings").addEventListener("click", () => showSettingsModal());
     document.getElementById("modalClose").addEventListener("click", closeModal);
     document.getElementById("modalBackdrop").addEventListener("click", (e) => { if (e.target === e.currentTarget) closeModal(); });
     setTimeout(() => checkAppUpdate(false), 3200);
 
-    // Standard Navigation Shortcuts: MOUSE4 (Back), MOUSE5 (Forward), Alt+Left/Right, Home (Главная), Esc (Close modals)
+    // Layout-Independent Navigation & Global Shortcuts (uses physical e.code — works on RU / EN / any layout!)
     const navigateBack = () => {
       const modal = document.getElementById("modalBackdrop");
       if (modal && modal.classList.contains("open")) { closeModal(); return true; }
       const cmd = document.getElementById("cmdBackdrop");
       if (cmd && cmd.classList.contains("open")) { cmd.classList.remove("open"); return true; }
+      if (activeTab === "settings" && activeSettingsSubTab) {
+        activeSettingsSubTab = null;
+        renderSettingsView();
+        return true;
+      }
       if (activeTab === "wiki" && window.WikiModule && window.WikiModule.goBack && window.WikiModule.goBack()) {
         return true;
       }
@@ -3214,8 +3822,38 @@ window.App = (() => {
     document.addEventListener("keydown", (e) => {
       const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : "";
       const isEditing = tag === "input" || tag === "textarea" || tag === "select" || (e.target && e.target.isContentEditable);
+      const code = e.code || "";
+      const keyLow = (e.key || "").toLowerCase();
 
-      if (e.key === "Escape") {
+      // Layout-independent Ctrl + , (RU 'Б' / EN ',') -> Toggle Settings Hub
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (code === "Comma" || keyLow === "," || keyLow === "б")) {
+        e.preventDefault();
+        showSettingsModal();
+        return;
+      }
+
+      // Layout-independent Ctrl + F (RU 'А' / EN 'F') -> Focus search input on active tab
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (code === "KeyF" || keyLow === "f" || keyLow === "а")) {
+        const searchMap = {
+          wiki: "#wikiSearchInput",
+          inventory: "#invSearchInput",
+          achievements: "#achSearchInp",
+          crafts: "#craftSearchInput",
+          npcs: "#npcSearchInput",
+          guides: "#potionSearchInput",
+          misc: "#miscItemSearch"
+        };
+        const sel = searchMap[activeTab];
+        const inp = sel ? document.querySelector(sel) : null;
+        if (inp) {
+          e.preventDefault();
+          inp.focus();
+          inp.select();
+          return;
+        }
+      }
+
+      if (code === "Escape" || e.key === "Escape") {
         const modal = document.getElementById("modalBackdrop");
         if (modal && modal.classList.contains("open")) {
           e.preventDefault();
@@ -3228,22 +3866,33 @@ window.App = (() => {
           cmd.classList.remove("open");
           return;
         }
+        if (activeTab === "settings") {
+          e.preventDefault();
+          if (activeSettingsSubTab) {
+            activeSettingsSubTab = null;
+            renderSettingsView();
+          } else {
+            navigateBack();
+          }
+          return;
+        }
       }
 
-      if (e.altKey && e.key === "ArrowLeft") {
+      if (e.altKey && (code === "ArrowLeft" || e.key === "ArrowLeft")) {
         e.preventDefault();
         navigateBack();
         return;
       }
-      if (e.altKey && e.key === "ArrowRight") {
+      if (e.altKey && (code === "ArrowRight" || e.key === "ArrowRight")) {
         e.preventDefault();
         navigateForward();
         return;
       }
       if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
-        const digitMatch = /^Digit([1-9])$/.exec(e.code || "") || /^([1-9])$/.exec(e.key || "");
+        const digitMatch = /^(?:Digit|Numpad)([0-9])$/.exec(code) || /^([0-9])$/.exec(e.key || "");
         if (digitMatch) {
-          const idx = parseInt(digitMatch[1], 10) - 1;
+          const dNum = parseInt(digitMatch[1], 10);
+          const idx = dNum === 0 ? 9 : dNum - 1;
           if (TAB_ORDER[idx]) {
             e.preventDefault();
             const modal = document.getElementById("modalBackdrop");
@@ -3256,7 +3905,7 @@ window.App = (() => {
           }
         }
       }
-      if (e.key === "Home" && !isEditing && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) {
+      if ((code === "Home" || e.key === "Home") && !isEditing && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) {
         e.preventDefault();
         const modal = document.getElementById("modalBackdrop");
         if (modal && modal.classList.contains("open")) closeModal();

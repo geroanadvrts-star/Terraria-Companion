@@ -77,6 +77,9 @@ fn default_state() -> Value {
         "autoDetectWorld": true,
         "windowOpacity": 1.0,
         "ambientTheme": "auto",
+        "uiStyle": "frost-glass",
+        "uiFont": "hubballi",
+        "uiFontScale": "normal",
         "bookmarks": [
             {"title": "Зенит", "lang": "ru"},
             {"title": "Терра-ботинки", "lang": "ru"},
@@ -187,7 +190,7 @@ impl StateStore {
                 }
             }
             if let Some(hk) = p.get("overlayHotkey").and_then(|v| v.as_str()) {
-                if matches!(hk, "alt_t" | "f9" | "f10" | "off") {
+                if matches!(hk, "alt_t" | "alt_q" | "f8" | "f9" | "f10" | "off") {
                     st["overlayHotkey"] = json!(hk);
                 }
             }
@@ -200,6 +203,21 @@ impl StateStore {
             if let Some(amb) = p.get("ambientTheme").and_then(|v| v.as_str()) {
                 if matches!(amb, "auto" | "neutral") {
                     st["ambientTheme"] = json!(amb);
+                }
+            }
+            if let Some(us) = p.get("uiStyle").and_then(|v| v.as_str()) {
+                if matches!(us, "frost-glass" | "pixel-terraria" | "cyber-cut" | "parchment-forge" | "minimal-soft") {
+                    st["uiStyle"] = json!(us);
+                }
+            }
+            if let Some(uf) = p.get("uiFont").and_then(|v| v.as_str()) {
+                if matches!(uf, "hubballi" | "inter" | "rubik" | "montserrat" | "jetbrains" | "pixel") {
+                    st["uiFont"] = json!(uf);
+                }
+            }
+            if let Some(sc) = p.get("uiFontScale").and_then(|v| v.as_str()) {
+                if matches!(sc, "compact" | "normal" | "large") {
+                    st["uiFontScale"] = json!(sc);
                 }
             }
             if let Some(se) = p.get("soundEnabled").and_then(|v| v.as_bool()) {

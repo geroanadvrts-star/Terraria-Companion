@@ -111,8 +111,8 @@ html, body {
   height: 100%;
   background: var(--bg-0);
   color: var(--text);
-  font-family: "Hubballi", "Comfortaa", "Segoe UI Variable", -apple-system, sans-serif;
-  font-size: 14.5px;
+  font-family: var(--ui-font, "Hubballi", "Comfortaa", "Segoe UI Variable", -apple-system, sans-serif);
+  font-size: var(--ui-font-size, 14.5px);
   line-height: 1.5;
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
@@ -6946,4 +6946,612 @@ body.eco-mode .snow-drifts {
 #proMapHoverCoords {
   color: #e2e8f0;
   font-weight: 600;
+}
+
+/* ==========================================================
+   FONT FAMILIES & TEXT SCALING (v2.7.0)
+   ========================================================== */
+html[data-font="hubballi"] { --ui-font: "Hubballi", "Comfortaa", "Segoe UI Variable", -apple-system, sans-serif; }
+html[data-font="inter"] { --ui-font: "Inter", "Segoe UI Variable", "Segoe UI", -apple-system, sans-serif; }
+html[data-font="rubik"] { --ui-font: "Rubik", "Segoe UI Variable", "Segoe UI", sans-serif; }
+html[data-font="montserrat"] { --ui-font: "Montserrat", "Segoe UI Variable", "Segoe UI", sans-serif; }
+html[data-font="jetbrains"] { --ui-font: "JetBrains Mono", "Cascadia Code", Consolas, monospace; }
+html[data-font="pixel"] { --ui-font: "Pixelify Sans", "Consolas", monospace; }
+
+html[data-font-scale="compact"] { --ui-font-size: 13.5px; }
+html[data-font-scale="normal"] { --ui-font-size: 14.5px; }
+html[data-font-scale="large"] { --ui-font-size: 16px; }
+html[data-font="pixel"] { --ui-font-size: 15.5px; }
+html[data-font="pixel"][data-font-scale="compact"] { --ui-font-size: 14.5px; }
+html[data-font="pixel"][data-font-scale="large"] { --ui-font-size: 17px; }
+html[data-font="jetbrains"] { --ui-font-size: 13.5px; }
+html[data-font="jetbrains"][data-font-scale="large"] { --ui-font-size: 15px; }
+
+/* ==========================================================
+   UI INTERFACE STYLES (5 DISTINCT FRAME & BUTTON GEOMETRIES)
+   ========================================================== */
+
+/* Non-frost styles hide winter ice overlays & snow caps by default (snow canvas stays user-toggleable) */
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .glass-card::before,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .card::before,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .glass-search-bar::before,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .glass-brand::before,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .sb-cap-left::before,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .sb-cap-right::before,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .cmd-dialog::before,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .modal-card::before,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .wiki-reader-card::before,
+html[data-ui-style]:not([data-ui-style="frost-glass"]) .top-snow-cap {
+  opacity: 0 !important;
+  pointer-events: none;
+}
+
+/* ---------- 2. CLASSIC TERRARIA RPG STYLE (pixel-terraria) ---------- */
+html[data-ui-style="pixel-terraria"] {
+  --bg-0: #0d142b;
+  --bg-1: rgba(24, 34, 74, 0.92);
+  --bg-2: rgba(34, 48, 102, 0.92);
+  --bg-3: rgba(48, 66, 134, 0.95);
+  --glass-bg: linear-gradient(180deg, #1b2756 0%, #141d42 100%);
+  --glass-btn-bg: linear-gradient(180deg, #273878 0%, #1b2859 100%);
+  --glass-btn-hover-bg: linear-gradient(180deg, #344a9a 0%, #243678 100%);
+  --glass-sub-bg: linear-gradient(180deg, #18234d 0%, #121a3b 100%);
+  --glass-sub-hover-bg: linear-gradient(180deg, #243470 0%, #1b2859 100%);
+  --glass-rim: linear-gradient(180deg, #6884db 0%, #394d96 100%);
+  --glass-rim-strong: linear-gradient(180deg, #facc15 0%, #d97706 100%);
+  --glass-rim-sm: linear-gradient(180deg, #5670c7 0%, #324485 100%);
+  --glass-rim-sm-strong: linear-gradient(180deg, #fde047 0%, #eab308 100%);
+  --glass-rim-accent: linear-gradient(180deg, #fde047 0%, #ca8a04 100%);
+  --glass-border: #4960b5;
+  --glass-border-strong: #facc15;
+  --glass-shadow: 0 4px 0 #070b1a, 0 10px 24px rgba(0, 0, 0, 0.55);
+  --glass-btn-shadow: 0 3px 0 #070b1a;
+  --border: rgba(104, 132, 219, 0.42);
+  --border-strong: rgba(250, 204, 21, 0.72);
+  --accent: #eab308;
+  --accent-bright: #fde047;
+  --accent-dim: rgba(234, 179, 8, 0.22);
+  --accent-glow: rgba(250, 204, 21, 0.45);
+  --radius: 6px;
+  --radius-sm: 4px;
+}
+html[data-ui-style="pixel-terraria"] .card,
+html[data-ui-style="pixel-terraria"] .glass-card,
+html[data-ui-style="pixel-terraria"] .modal-card,
+html[data-ui-style="pixel-terraria"] .cmd-dialog,
+html[data-ui-style="pixel-terraria"] .wiki-reader-card {
+  border-radius: 6px !important;
+  border: 2px solid #5670c7 !important;
+  background: linear-gradient(180deg, rgba(29, 42, 92, 0.94), rgba(19, 28, 64, 0.96)) !important;
+  box-shadow: inset 0 0 0 2px rgba(9, 13, 34, 0.7), 4px 4px 0 rgba(5, 8, 22, 0.78) !important;
+}
+html[data-ui-style="pixel-terraria"] .btn,
+html[data-ui-style="pixel-terraria"] .chip,
+html[data-ui-style="pixel-terraria"] .glass-search-bar,
+html[data-ui-style="pixel-terraria"] .glass-brand,
+html[data-ui-style="pixel-terraria"] .world-badge-pill,
+html[data-ui-style="pixel-terraria"] .tag {
+  border-radius: 6px !important;
+}
+html[data-ui-style="pixel-terraria"] .btn {
+  border: 2px solid #5670c7 !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 3px 0 #090e24 !important;
+}
+html[data-ui-style="pixel-terraria"] .btn:hover {
+  border-color: #fde047 !important;
+  color: #fef08a;
+}
+html[data-ui-style="pixel-terraria"] .btn:active {
+  transform: translateY(2px) !important;
+  box-shadow: 0 1px 0 #090e24 !important;
+}
+html[data-ui-style="pixel-terraria"] .btn-primary,
+html[data-ui-style="pixel-terraria"] .btn-connect {
+  background: linear-gradient(180deg, #d99b14 0%, #a16207 100%) !important;
+  border-color: #fef08a !important;
+  color: #fffbeb !important;
+}
+html[data-ui-style="pixel-terraria"] .gnav-circle,
+html[data-ui-style="pixel-terraria"] .glass-circle-btn,
+html[data-ui-style="pixel-terraria"] .icon-btn,
+html[data-ui-style="pixel-terraria"] .sprite-slot,
+html[data-ui-style="pixel-terraria"] .item-mini-slot {
+  border-radius: 6px !important;
+}
+html[data-ui-style="pixel-terraria"] .gnav-item,
+html[data-ui-style="pixel-terraria"] .sb-cap-left,
+html[data-ui-style="pixel-terraria"] .sb-cap-right,
+html[data-ui-style="pixel-terraria"] .sb-mid {
+  border-radius: 6px !important;
+}
+html[data-ui-style="pixel-terraria"] .gnav-item.active .gnav-circle {
+  border-color: #fde047 !important;
+  background: linear-gradient(180deg, #3b53ad, #26387c) !important;
+}
+html[data-ui-style="pixel-terraria"] .drop-card,
+html[data-ui-style="pixel-terraria"] .build-item-btn,
+html[data-ui-style="pixel-terraria"] .boss-row,
+html[data-ui-style="pixel-terraria"] .misc-hub-tile,
+html[data-ui-style="pixel-terraria"] .settings-hub-tile {
+  border-radius: 6px !important;
+}
+
+/* ---------- 3. CYBERPUNK / NEON CUT CORNERS (cyber-cut) ---------- */
+html[data-ui-style="cyber-cut"] {
+  --bg-0: #060811;
+  --bg-1: rgba(11, 16, 30, 0.92);
+  --bg-2: rgba(16, 23, 42, 0.92);
+  --bg-3: rgba(24, 34, 60, 0.95);
+  --glass-bg: linear-gradient(135deg, #0b1020 0%, #0f162a 60%, #151430 100%);
+  --glass-btn-bg: linear-gradient(135deg, #0f172a 0%, #16223d 100%);
+  --glass-btn-hover-bg: linear-gradient(135deg, #162340 0%, #1f325a 100%);
+  --glass-sub-bg: linear-gradient(135deg, #0c1222 0%, #121b31 100%);
+  --glass-sub-hover-bg: linear-gradient(135deg, #13203b 0%, #1a2c4f 100%);
+  --glass-rim: linear-gradient(135deg, rgba(34, 211, 238, 0.65) 0%, rgba(34, 211, 238, 0.12) 45%, rgba(217, 70, 239, 0.6) 100%);
+  --glass-rim-strong: linear-gradient(135deg, rgba(34, 211, 238, 0.95) 0%, rgba(217, 70, 239, 0.9) 100%);
+  --glass-rim-sm: linear-gradient(135deg, rgba(34, 211, 238, 0.52) 0%, rgba(217, 70, 239, 0.42) 100%);
+  --glass-rim-sm-strong: linear-gradient(135deg, rgba(34, 211, 238, 0.95) 0%, rgba(217, 70, 239, 0.88) 100%);
+  --glass-rim-accent: linear-gradient(135deg, #22d3ee 0%, #d946ef 100%);
+  --glass-border: rgba(34, 211, 238, 0.34);
+  --glass-border-strong: rgba(34, 211, 238, 0.72);
+  --glass-shadow: 0 0 22px rgba(34, 211, 238, 0.11), 0 12px 30px rgba(0, 0, 0, 0.65);
+  --glass-btn-shadow: 0 0 14px rgba(34, 211, 238, 0.16);
+  --border: rgba(34, 211, 238, 0.28);
+  --border-strong: rgba(217, 70, 239, 0.6);
+  --accent: #06b6d4;
+  --accent-bright: #22d3ee;
+  --accent-dim: rgba(6, 182, 212, 0.2);
+  --accent-glow: rgba(34, 211, 238, 0.5);
+  --radius: 2px;
+  --radius-sm: 2px;
+}
+html[data-ui-style="cyber-cut"] .card,
+html[data-ui-style="cyber-cut"] .glass-card,
+html[data-ui-style="cyber-cut"] .modal-card,
+html[data-ui-style="cyber-cut"] .cmd-dialog,
+html[data-ui-style="cyber-cut"] .wiki-reader-card {
+  border-radius: 0 !important;
+  clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
+  border: 1px solid rgba(34, 211, 238, 0.42) !important;
+  background: linear-gradient(145deg, rgba(11, 17, 34, 0.94), rgba(18, 16, 38, 0.94)) !important;
+}
+html[data-ui-style="cyber-cut"] .btn,
+html[data-ui-style="cyber-cut"] .chip,
+html[data-ui-style="cyber-cut"] .glass-search-bar,
+html[data-ui-style="cyber-cut"] .glass-brand,
+html[data-ui-style="cyber-cut"] .drop-card,
+html[data-ui-style="cyber-cut"] .build-item-btn,
+html[data-ui-style="cyber-cut"] .boss-row {
+  border-radius: 0 !important;
+  clip-path: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px);
+}
+html[data-ui-style="cyber-cut"] .btn-primary,
+html[data-ui-style="cyber-cut"] .btn-connect {
+  background: linear-gradient(135deg, #0891b2 0%, #a21caf 100%) !important;
+  box-shadow: 0 0 18px rgba(34, 211, 238, 0.35) !important;
+}
+html[data-ui-style="cyber-cut"] .gnav-circle,
+html[data-ui-style="cyber-cut"] .glass-circle-btn,
+html[data-ui-style="cyber-cut"] .icon-btn,
+html[data-ui-style="cyber-cut"] .sprite-slot,
+html[data-ui-style="cyber-cut"] .item-mini-slot {
+  border-radius: 3px !important;
+  clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px);
+}
+html[data-ui-style="cyber-cut"] .gnav-item,
+html[data-ui-style="cyber-cut"] .tag,
+html[data-ui-style="cyber-cut"] .world-badge-pill,
+html[data-ui-style="cyber-cut"] .sb-cap-left,
+html[data-ui-style="cyber-cut"] .sb-cap-right {
+  border-radius: 2px !important;
+}
+
+/* ---------- 4. PARCHMENT & FORGE (parchment-forge) ---------- */
+html[data-ui-style="parchment-forge"] {
+  --bg-0: #110d0a;
+  --bg-1: rgba(29, 22, 17, 0.92);
+  --bg-2: rgba(41, 30, 22, 0.92);
+  --bg-3: rgba(56, 41, 29, 0.95);
+  --glass-bg: linear-gradient(155deg, #1d1611 0%, #16110d 55%, #231912 100%);
+  --glass-btn-bg: linear-gradient(180deg, #2d2117 0%, #1e1610 100%);
+  --glass-btn-hover-bg: linear-gradient(180deg, #3c2b1d 0%, #2a1e15 100%);
+  --glass-sub-bg: linear-gradient(155deg, #1a140f 0%, #241b13 100%);
+  --glass-sub-hover-bg: linear-gradient(155deg, #261d15 0%, #33251a 100%);
+  --glass-rim: linear-gradient(135deg, rgba(245, 185, 66, 0.5) 0%, rgba(180, 120, 50, 0.14) 50%, rgba(251, 146, 60, 0.58) 100%);
+  --glass-rim-strong: linear-gradient(135deg, rgba(253, 224, 71, 0.78) 0%, rgba(234, 88, 12, 0.78) 100%);
+  --glass-rim-sm: linear-gradient(135deg, rgba(245, 185, 66, 0.42) 0%, rgba(234, 88, 12, 0.36) 100%);
+  --glass-rim-sm-strong: linear-gradient(135deg, rgba(253, 224, 71, 0.85) 0%, rgba(249, 115, 22, 0.78) 100%);
+  --glass-rim-accent: linear-gradient(135deg, #fbbf24 0%, #ea580c 100%);
+  --glass-border: rgba(245, 185, 66, 0.28);
+  --glass-border-strong: rgba(251, 191, 36, 0.62);
+  --glass-shadow: 0 12px 30px rgba(0, 0, 0, 0.64), inset 0 1px 0 rgba(255, 218, 148, 0.12);
+  --glass-btn-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+  --border: rgba(245, 185, 66, 0.24);
+  --border-strong: rgba(251, 191, 36, 0.52);
+  --text: #f7efe2;
+  --text-dim: #b8a58e;
+  --text-muted: #7f6d59;
+  --accent: #d97706;
+  --accent-bright: #fbbf24;
+  --accent-dim: rgba(217, 119, 6, 0.22);
+  --accent-glow: rgba(251, 191, 36, 0.45);
+  --radius: 10px;
+  --radius-sm: 8px;
+}
+html[data-ui-style="parchment-forge"] .card,
+html[data-ui-style="parchment-forge"] .glass-card,
+html[data-ui-style="parchment-forge"] .modal-card,
+html[data-ui-style="parchment-forge"] .cmd-dialog {
+  border-radius: 10px !important;
+  box-shadow: inset 0 0 0 1px rgba(245, 185, 66, 0.14), inset 0 1px 0 rgba(255, 226, 165, 0.16), 0 12px 28px rgba(0, 0, 0, 0.62) !important;
+}
+html[data-ui-style="parchment-forge"] .btn,
+html[data-ui-style="parchment-forge"] .chip,
+html[data-ui-style="parchment-forge"] .glass-search-bar,
+html[data-ui-style="parchment-forge"] .glass-brand {
+  border-radius: 10px !important;
+}
+html[data-ui-style="parchment-forge"] .btn-primary,
+html[data-ui-style="parchment-forge"] .btn-connect {
+  background: linear-gradient(180deg, #d97706 0%, #9a3412 100%) !important;
+  box-shadow: 0 6px 18px rgba(217, 119, 6, 0.35) !important;
+}
+html[data-ui-style="parchment-forge"] .gnav-circle,
+html[data-ui-style="parchment-forge"] .glass-circle-btn {
+  border-radius: 11px !important;
+}
+
+/* ---------- 5. NEO-MINIMAL FLAT (minimal-soft) ---------- */
+html[data-ui-style="minimal-soft"] {
+  --bg-0: #0c0e13;
+  --bg-1: #13161e;
+  --bg-2: #191d28;
+  --bg-3: #222736;
+  --glass-bg: linear-gradient(180deg, #141720, #141720);
+  --glass-btn-bg: linear-gradient(180deg, #1b1f2b, #1b1f2b);
+  --glass-btn-hover-bg: linear-gradient(180deg, #242a3a, #242a3a);
+  --glass-sub-bg: linear-gradient(180deg, #181c26, #181c26);
+  --glass-sub-hover-bg: linear-gradient(180deg, #212635, #212635);
+  --glass-rim: linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.09));
+  --glass-rim-strong: linear-gradient(180deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.18));
+  --glass-rim-sm: linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.09));
+  --glass-rim-sm-strong: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.2));
+  --glass-rim-accent: linear-gradient(180deg, rgba(52, 211, 153, 0.55), rgba(52, 211, 153, 0.55));
+  --glass-border: rgba(255, 255, 255, 0.09);
+  --glass-border-strong: rgba(255, 255, 255, 0.18);
+  --glass-shadow: 0 2px 10px rgba(0, 0, 0, 0.28);
+  --glass-btn-shadow: none;
+  --border: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.18);
+  --accent: #10b981;
+  --accent-bright: #34d399;
+  --radius: 14px;
+  --radius-sm: 10px;
+}
+html[data-ui-style="minimal-soft"] .btn,
+html[data-ui-style="minimal-soft"] .chip,
+html[data-ui-style="minimal-soft"] .glass-search-bar,
+html[data-ui-style="minimal-soft"] .glass-brand {
+  border-radius: 10px !important;
+  box-shadow: none !important;
+}
+html[data-ui-style="minimal-soft"] .btn-primary,
+html[data-ui-style="minimal-soft"] .btn-connect {
+  background: #10b981 !important;
+  color: #052e1e !important;
+  font-weight: 700;
+  box-shadow: none !important;
+}
+html[data-ui-style="minimal-soft"] .btn-primary:hover,
+html[data-ui-style="minimal-soft"] .btn-connect:hover {
+  background: #34d399 !important;
+}
+html[data-ui-style="minimal-soft"] .gnav-circle,
+html[data-ui-style="minimal-soft"] .glass-circle-btn {
+  border-radius: 12px !important;
+}
+
+/* ==========================================================
+   FULL-SCREEN SETTINGS HUB (BIG GRID LIKE MISC + LIVE PREVIEWS)
+   ========================================================== */
+.settings-hub-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 100%;
+}
+.settings-hub-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(220px, 1fr));
+  gap: 15px;
+}
+@media (max-width: 1020px) {
+  .settings-hub-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto;
+  }
+}
+@media (max-width: 720px) {
+  .settings-hub-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.settings-sub-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.settings-section-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.settings-panel {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.settings-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.settings-panel-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: #fff;
+}
+.settings-panel-sub {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+
+/* Live UI Style Preview Cards */
+.settings-style-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
+  gap: 12px;
+}
+.settings-style-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  text-align: left;
+  cursor: pointer;
+  color: var(--text);
+  border-radius: var(--radius);
+  background: var(--glass-sub-bg) padding-box, var(--glass-rim-sm) border-box;
+  border: 1.5px solid transparent;
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.settings-style-card:hover {
+  transform: translateY(-2px);
+}
+.settings-style-card.active {
+  border-color: var(--accent-bright) !important;
+  box-shadow: 0 0 0 2px var(--accent-dim), 0 10px 24px rgba(0, 0, 0, 0.42);
+}
+.style-mini-preview {
+  height: 78px;
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  position: relative;
+  overflow: hidden;
+}
+.style-mini-preview .smp-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.style-mini-preview .smp-bar {
+  height: 8px;
+  width: 58%;
+  opacity: 0.78;
+}
+.style-mini-preview .smp-dot {
+  width: 12px;
+  height: 12px;
+}
+.style-mini-preview .smp-btns {
+  display: flex;
+  gap: 6px;
+}
+.style-mini-preview .smp-btn {
+  height: 18px;
+  flex: 1;
+}
+/* Distinct preview visuals matching each real style */
+.smp-frost-glass {
+  background: linear-gradient(90deg, #10121a, #1d212e);
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+.smp-frost-glass .smp-bar { background: rgba(255,255,255,0.45); border-radius: 99px; }
+.smp-frost-glass .smp-dot { background: #34d399; border-radius: 50%; }
+.smp-frost-glass .smp-btn { border-radius: 999px; background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.28); }
+.smp-frost-glass .smp-btn.pri { background: linear-gradient(180deg, #1db86c, #127d47); }
+
+.smp-pixel-terraria {
+  background: linear-gradient(180deg, #1e2d66, #131c42);
+  border-radius: 4px;
+  border: 2px solid #5670c7;
+  box-shadow: inset 0 0 0 2px #090e24, 3px 3px 0 #050816;
+}
+.smp-pixel-terraria .smp-bar { background: #93c5fd; border-radius: 2px; }
+.smp-pixel-terraria .smp-dot { background: #fde047; border-radius: 3px; }
+.smp-pixel-terraria .smp-btn { border-radius: 4px; background: #26397d; border: 2px solid #5670c7; }
+.smp-pixel-terraria .smp-btn.pri { background: #ca8a04; border-color: #fef08a; }
+
+.smp-cyber-cut {
+  background: linear-gradient(135deg, #0b1024, #1b1236);
+  clip-path: polygon(11px 0, 100% 0, 100% calc(100% - 11px), calc(100% - 11px) 100%, 0 100%, 0 11px);
+  border: 1px solid #22d3ee;
+}
+.smp-cyber-cut .smp-bar { background: #22d3ee; }
+.smp-cyber-cut .smp-dot { background: #d946ef; clip-path: polygon(3px 0, 100% 0, 100% calc(100% - 3px), calc(100% - 3px) 100%, 0 100%, 0 3px); }
+.smp-cyber-cut .smp-btn { clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px); background: rgba(34,211,238,0.16); border: 1px solid rgba(34,211,238,0.5); }
+.smp-cyber-cut .smp-btn.pri { background: linear-gradient(135deg, #0891b2, #a21caf); }
+
+.smp-parchment-forge {
+  background: linear-gradient(155deg, #241a12, #17110c);
+  border-radius: 8px;
+  border: 1.5px solid rgba(245, 185, 66, 0.52);
+  box-shadow: inset 0 1px 0 rgba(255, 224, 150, 0.22);
+}
+.smp-parchment-forge .smp-bar { background: #f5b942; border-radius: 4px; }
+.smp-parchment-forge .smp-dot { background: #fb923c; border-radius: 4px; }
+.smp-parchment-forge .smp-btn { border-radius: 7px; background: #2d2117; border: 1px solid rgba(245,185,66,0.42); }
+.smp-parchment-forge .smp-btn.pri { background: linear-gradient(180deg, #d97706, #9a3412); }
+
+.smp-minimal-soft {
+  background: #141720;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+.smp-minimal-soft .smp-bar { background: rgba(255,255,255,0.28); border-radius: 6px; }
+.smp-minimal-soft .smp-dot { background: #10b981; border-radius: 50%; }
+.smp-minimal-soft .smp-btn { border-radius: 7px; background: #1f2432; border: 1px solid rgba(255,255,255,0.1); }
+.smp-minimal-soft .smp-btn.pri { background: #10b981; }
+
+/* Font Picker Cards */
+.settings-font-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+}
+.settings-font-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 13px 15px;
+  text-align: left;
+  cursor: pointer;
+  color: var(--text);
+  border-radius: var(--radius-sm);
+  background: var(--glass-sub-bg) padding-box, var(--glass-rim-sm) border-box;
+  border: 1.5px solid transparent;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+.settings-font-card:hover {
+  transform: translateY(-1px);
+}
+.settings-font-card.active {
+  border-color: var(--accent-bright) !important;
+  box-shadow: 0 0 0 2px var(--accent-dim);
+}
+.settings-font-sample {
+  font-size: 18px;
+  font-weight: 700;
+  color: #fff;
+  line-height: 1.25;
+}
+.settings-font-meta {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+/* Big Settings Action / Toggle Buttons Grid */
+.settings-big-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 12px;
+}
+.settings-big-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 92px;
+  padding: 15px 17px;
+  text-align: left;
+  cursor: pointer;
+  color: var(--text);
+  border-radius: var(--radius);
+  background: var(--glass-sub-bg) padding-box, var(--glass-rim-sm) border-box;
+  border: 1.5px solid transparent;
+  transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+.settings-big-btn:hover {
+  transform: translateY(-2px);
+  background: var(--glass-sub-hover-bg) padding-box, var(--glass-rim-sm-strong) border-box;
+}
+.settings-big-btn.active {
+  border-color: var(--accent-bright) !important;
+  box-shadow: 0 0 0 2px var(--accent-dim);
+}
+.settings-big-btn-top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.settings-big-btn-title {
+  font-size: 15.5px;
+  font-weight: 700;
+  color: #fff;
+}
+.settings-big-btn-desc {
+  font-size: 12.5px;
+  color: var(--text-dim);
+  line-height: 1.4;
+}
+
+/* Hotkeys Table & Live Layout-Proof Tester */
+.settings-kbd-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+  gap: 10px;
+}
+.settings-kbd-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 14px;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid var(--border);
+}
+.settings-kbd-pill {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid var(--border-strong);
+  color: var(--accent-bright);
+  white-space: nowrap;
+}
+.settings-key-tester {
+  padding: 16px;
+  border-radius: var(--radius-sm);
+  border: 1.5px dashed var(--border-strong);
+  background: rgba(255, 255, 255, 0.025);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.settings-key-tester:focus {
+  outline: none;
+  border-color: var(--accent-bright);
+  background: var(--accent-dim);
 }
