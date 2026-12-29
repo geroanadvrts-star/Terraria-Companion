@@ -8343,183 +8343,228 @@ html[data-ui-style="neo-brutal"] .stage-path-fill {
   background: #facc15 !important;
 }
 
-/* ---------- 7. MECHANIC BLUEPRINT / CAD DRAFTING (blueprint-cad — MILLIMETER GRID, WIREFRAME SHEETS, HATCHED BUTTONS, RULER BARS) ---------- */
-html[data-ui-style="blueprint-cad"] {
-  --bg-0: #081a33;
-  --bg-1: rgba(11, 33, 64, 0.88);
-  --bg-2: rgba(14, 42, 82, 0.88);
-  --bg-3: rgba(20, 56, 107, 0.92);
-  --glass-bg: linear-gradient(180deg, rgba(11, 34, 66, 0.78), rgba(8, 26, 51, 0.84));
-  --glass-btn-bg: linear-gradient(180deg, rgba(14, 44, 86, 0.72), rgba(10, 32, 64, 0.78));
-  --glass-btn-hover-bg: linear-gradient(180deg, rgba(24, 72, 134, 0.86), rgba(16, 52, 102, 0.9));
-  --glass-sub-bg: linear-gradient(180deg, rgba(10, 32, 62, 0.72), rgba(8, 25, 50, 0.78));
-  --glass-sub-hover-bg: linear-gradient(180deg, rgba(18, 56, 108, 0.82), rgba(12, 40, 80, 0.86));
-  --glass-rim: linear-gradient(180deg, rgba(186, 230, 253, 0.52), rgba(125, 211, 252, 0.36));
-  --glass-rim-strong: linear-gradient(180deg, #e0f2fe, #38bdf8);
-  --glass-rim-sm: linear-gradient(180deg, rgba(186, 230, 253, 0.45), rgba(125, 211, 252, 0.32));
-  --glass-rim-sm-strong: linear-gradient(180deg, #ffffff, #38bdf8);
-  --glass-rim-accent: linear-gradient(180deg, #e0f2fe, #38bdf8);
-  --glass-border: rgba(186, 230, 253, 0.46);
-  --glass-border-strong: #e0f2fe;
-  --glass-shadow: 0 8px 24px rgba(2, 10, 24, 0.42);
-  --glass-btn-shadow: none;
-  --border: rgba(186, 230, 253, 0.38);
-  --border-strong: #e0f2fe;
-  --glow-a: rgba(56, 189, 248, 0.08);
-  --glow-b: rgba(186, 230, 253, 0.05);
-  --text: #f0f9ff;
-  --text-dim: #9cd2f5;
-  --text-muted: #5d98c4;
-  --accent: #0284c7;
-  --accent-bright: #7dd3fc;
-  --accent-dim: rgba(56, 189, 248, 0.2);
-  --accent-glow: rgba(125, 211, 252, 0.45);
-  --radius: 2px;
-  --radius-sm: 2px;
-  --r-card: 2px;
-  --r-tile: 2px;
-  --r-tile-box: 2px;
-  --r-btn: 2px;
-  --r-chip: 2px;
-  --r-icon: 2px;
-  --r-nav-item: 2px;
+/* ---------- 7. CRIMSON ORIGAMI / KINTSUGI LACQUER (crimson-origami — URUSHI BLACK, FOLDED GOLD EAR, HANKO SEALS) ---------- */
+html[data-ui-style="crimson-origami"] {
+  --bg-0: #0c090b;
+  --bg-1: #171014;
+  --bg-2: #21151b;
+  --bg-3: #2e1c25;
+  --glass-bg: linear-gradient(160deg, #1b1216 0%, #110c0f 65%, #160e12 100%);
+  --glass-btn-bg: linear-gradient(180deg, #24161d 0%, #170f13 100%);
+  --glass-btn-hover-bg: linear-gradient(180deg, #331924 0%, #211118 100%);
+  --glass-sub-bg: linear-gradient(160deg, #191015 0%, #120c0f 100%);
+  --glass-sub-hover-bg: linear-gradient(160deg, #291620 0%, #1c1016 100%);
+  --glass-rim: linear-gradient(180deg, rgba(251, 191, 36, 0.34), rgba(225, 29, 72, 0.25));
+  --glass-rim-strong: linear-gradient(180deg, #fbbf24, #e11d48);
+  --glass-rim-sm: linear-gradient(180deg, rgba(251, 191, 36, 0.32), rgba(225, 29, 72, 0.28));
+  --glass-rim-sm-strong: linear-gradient(180deg, #fde047, #f43f5e);
+  --glass-rim-accent: linear-gradient(180deg, #fde047, #e11d48);
+  --glass-border: rgba(251, 191, 36, 0.26);
+  --glass-border-strong: #f43f5e;
+  --glass-shadow: 0 14px 32px rgba(4, 2, 3, 0.72);
+  --glass-btn-shadow: 0 6px 16px rgba(4, 2, 3, 0.56);
+  --border: rgba(251, 191, 36, 0.22);
+  --border-strong: #f43f5e;
+  --glow-a: rgba(225, 29, 72, 0.12);
+  --glow-b: rgba(245, 158, 11, 0.07);
+  --text: #fbf4f6;
+  --text-dim: #bfa8b1;
+  --text-muted: #826b74;
+  --accent: #e11d48;
+  --accent-bright: #fb7185;
+  --accent-dim: rgba(225, 29, 72, 0.22);
+  --accent-glow: rgba(244, 63, 94, 0.48);
+  --radius: 0px;
+  --radius-sm: 0px;
+  --r-card: 0px;
+  --r-tile: 0px;
+  --r-tile-box: 0px;
+  --r-btn: 0px;
+  --r-chip: 0px;
+  --r-icon: 0px;
+  --r-nav-item: 0px;
   --r-track: 0px;
-  --sb-radius: 2px;
-  --sb-left-bg: linear-gradient(180deg, rgba(9, 29, 58, 0.92), rgba(7, 23, 46, 0.94));
-  --sb-mid-bg: linear-gradient(180deg, rgba(9, 29, 58, 0.92), rgba(7, 23, 46, 0.94));
-  --sb-right-bg: linear-gradient(180deg, rgba(11, 35, 68, 0.94), rgba(8, 26, 52, 0.96));
-  --sb-left-rim: linear-gradient(180deg, rgba(186, 230, 253, 0.55), rgba(125, 211, 252, 0.4));
-  --sb-mid-border: rgba(186, 230, 253, 0.42);
-  --sb-right-rim: linear-gradient(180deg, rgba(224, 242, 254, 0.72), rgba(125, 211, 252, 0.5));
-  --sb-right-rim-open: linear-gradient(180deg, #ffffff, #38bdf8);
-  --gnav-circle-bg: linear-gradient(180deg, rgba(14, 44, 86, 0.7), rgba(9, 29, 58, 0.76));
-  --gnav-circle-hover-bg: linear-gradient(180deg, rgba(24, 72, 134, 0.82), rgba(15, 50, 98, 0.88));
-  --gnav-circle-active-bg: linear-gradient(180deg, #0284c7, #0369a1);
+  --sb-radius: 0px;
+  --sb-left-bg: linear-gradient(180deg, #160f13 0%, #0e090c 100%);
+  --sb-mid-bg: linear-gradient(180deg, #160f13 0%, #0e090c 100%);
+  --sb-right-bg: linear-gradient(180deg, #1a1116 0%, #100b0e 100%);
+  --sb-left-rim: linear-gradient(180deg, #e11d48 0%, #9f1239 100%);
+  --sb-mid-border: rgba(251, 191, 36, 0.24);
+  --sb-right-rim: linear-gradient(180deg, #fbbf24 0%, rgba(251, 191, 36, 0.32) 55%, #e11d48 100%);
+  --sb-right-rim-open: linear-gradient(180deg, #fde047 0%, #e11d48 100%);
+  --gnav-circle-bg: linear-gradient(180deg, #21141a 0%, #140d11 100%);
+  --gnav-circle-hover-bg: linear-gradient(180deg, #331924 0%, #211118 100%);
+  --gnav-circle-active-bg: linear-gradient(135deg, #e11d48 0%, #9f1239 100%);
 }
-/* Dual-scale Architectural Blueprint Millimeter CAD Paper */
-html[data-ui-style="blueprint-cad"] .app-frame {
+/* Subtle Japanese urushi lacquer diagonal diamond weave canvas */
+html[data-ui-style="crimson-origami"] .app-frame {
   background:
-    linear-gradient(rgba(186, 230, 253, 0.13) 1px, transparent 1px) 0 0 / 80px 80px,
-    linear-gradient(90deg, rgba(186, 230, 253, 0.13) 1px, transparent 1px) 0 0 / 80px 80px,
-    linear-gradient(rgba(186, 230, 253, 0.055) 1px, transparent 1px) 0 0 / 16px 16px,
-    linear-gradient(90deg, rgba(186, 230, 253, 0.055) 1px, transparent 1px) 0 0 / 16px 16px,
-    radial-gradient(ellipse 75% 65% at 50% 35%, #0e2c54 0%, #071830 100%) !important;
+    radial-gradient(ellipse 58% 42% at 80% 4%, rgba(225, 29, 72, 0.13), transparent 68%),
+    radial-gradient(ellipse 46% 38% at 14% 92%, rgba(245, 158, 11, 0.08), transparent 68%),
+    linear-gradient(135deg, rgba(255, 240, 245, 0.016) 25%, transparent 25%) -12px 0 / 24px 24px,
+    linear-gradient(225deg, rgba(255, 240, 245, 0.016) 25%, transparent 25%) -12px 0 / 24px 24px,
+    #0c090b !important;
 }
-html[data-ui-style="blueprint-cad"] .header-divider {
-  height: 1px;
-  background: repeating-linear-gradient(90deg, rgba(224, 242, 254, 0.65) 0 12px, transparent 12px 16px, rgba(224, 242, 254, 0.65) 16px 18px, transparent 18px 22px);
+/* Gold-leaf kintsugi top divider seam */
+html[data-ui-style="crimson-origami"] .header-divider {
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #e11d48 18%, #fbbf24 50%, #e11d48 82%, transparent);
 }
-/* Wireframe CAD Sheets: Crisp drafting hairline + outer dashed registration outline + corner crosshair ticks (+) */
-html[data-ui-style="blueprint-cad"] .card,
-html[data-ui-style="blueprint-cad"] .glass-card,
-html[data-ui-style="blueprint-cad"] .modal-card,
-html[data-ui-style="blueprint-cad"] .cmd-dialog,
-html[data-ui-style="blueprint-cad"] .wiki-reader-card,
-html[data-ui-style="blueprint-cad"] .misc-hub-tile,
-html[data-ui-style="blueprint-cad"] .settings-hub-tile {
-  border: 1px solid rgba(186, 230, 253, 0.56) !important;
-  outline: 1px dashed rgba(186, 230, 253, 0.22);
-  outline-offset: 3px;
+html[data-ui-style="crimson-origami"] .sb-cap-left {
+  border-width: 1px 0 1px 3px !important;
+}
+html[data-ui-style="crimson-origami"] .sb-shell {
+  filter: drop-shadow(0 14px 28px rgba(0, 0, 0, 0.72));
+}
+/* Origami Cards & Panels: Single folded gold-leaf top-right ear + Vermilion left seal ribbon (NO 4-sided box border!) */
+html[data-ui-style="crimson-origami"] .card,
+html[data-ui-style="crimson-origami"] .glass-card,
+html[data-ui-style="crimson-origami"] .modal-card,
+html[data-ui-style="crimson-origami"] .cmd-dialog,
+html[data-ui-style="crimson-origami"] .wiki-reader-card,
+html[data-ui-style="crimson-origami"] .misc-hub-tile,
+html[data-ui-style="crimson-origami"] .settings-hub-tile {
+  border: 0 !important;
+  border-left: 3.5px solid #e11d48 !important;
+  clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 0 100%);
   background:
-    linear-gradient(#e0f2fe, #e0f2fe) 6px 10px / 9px 1px no-repeat,
-    linear-gradient(#e0f2fe, #e0f2fe) 10px 6px / 1px 9px no-repeat,
-    linear-gradient(#e0f2fe, #e0f2fe) calc(100% - 6px) 10px / 9px 1px no-repeat,
-    linear-gradient(#e0f2fe, #e0f2fe) calc(100% - 10px) 6px / 1px 9px no-repeat,
-    rgba(9, 29, 58, 0.72) !important;
-  box-shadow: inset 0 0 0 1px rgba(186, 230, 253, 0.08), 0 8px 24px rgba(2, 10, 24, 0.35) !important;
+    linear-gradient(225deg, #fde047 0px, #d97706 15px, #451a03 16px, transparent 16.5px) top right / 24px 24px no-repeat,
+    linear-gradient(160deg, #1b1217 0%, #120c10 62%, #170f14 100%) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(251, 191, 36, 0.34),
+    inset 0 -1px 0 rgba(225, 29, 72, 0.2),
+    0 14px 32px rgba(3, 1, 2, 0.72) !important;
 }
-/* Diagonal Hatched Engineering Buttons */
-html[data-ui-style="blueprint-cad"] .btn,
-html[data-ui-style="blueprint-cad"] .chip,
-html[data-ui-style="blueprint-cad"] .glass-circle-btn,
-html[data-ui-style="blueprint-cad"] .settings-big-btn,
-html[data-ui-style="blueprint-cad"] .settings-style-card,
-html[data-ui-style="blueprint-cad"] .settings-font-card {
-  border: 1px solid rgba(186, 230, 253, 0.52) !important;
+html[data-ui-style="crimson-origami"] .misc-hub-tile:hover,
+html[data-ui-style="crimson-origami"] .settings-hub-tile:hover {
+  border-left-color: #fbbf24 !important;
   background:
-    repeating-linear-gradient(
-      -45deg,
-      rgba(186, 230, 253, 0.055) 0px,
-      rgba(186, 230, 253, 0.055) 3px,
-      transparent 3px,
-      transparent 9px
-    ),
-    rgba(11, 35, 68, 0.72) !important;
-  box-shadow: none !important;
+    linear-gradient(225deg, #fef08a 0px, #f59e0b 15px, #78350f 16px, transparent 16.5px) top right / 24px 24px no-repeat,
+    linear-gradient(160deg, #26161e 0%, #180f14 62%, #221219 100%) !important;
 }
-html[data-ui-style="blueprint-cad"] .btn:hover,
-html[data-ui-style="blueprint-cad"] .chip:hover,
-html[data-ui-style="blueprint-cad"] .glass-circle-btn:hover,
-html[data-ui-style="blueprint-cad"] .settings-big-btn:hover,
-html[data-ui-style="blueprint-cad"] .settings-style-card:hover,
-html[data-ui-style="blueprint-cad"] .settings-font-card:hover {
-  border-color: #ffffff !important;
-  background: rgba(56, 189, 248, 0.24) !important;
-  box-shadow: 0 0 14px rgba(125, 211, 252, 0.28) !important;
+/* Lacquer Origami Buttons & Controls (Single top-right nip + Crimson slash left edge + Gold glint) */
+html[data-ui-style="crimson-origami"] .btn,
+html[data-ui-style="crimson-origami"] .chip,
+html[data-ui-style="crimson-origami"] .glass-circle-btn,
+html[data-ui-style="crimson-origami"] .settings-big-btn,
+html[data-ui-style="crimson-origami"] .settings-style-card,
+html[data-ui-style="crimson-origami"] .settings-font-card,
+html[data-ui-style="crimson-origami"] .drop-card,
+html[data-ui-style="crimson-origami"] .build-item-btn,
+html[data-ui-style="crimson-origami"] .boss-row,
+html[data-ui-style="crimson-origami"] .glass-brand,
+html[data-ui-style="crimson-origami"] .toast {
+  border: 0 !important;
+  border-left: 3px solid #e11d48 !important;
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+  background:
+    linear-gradient(225deg, rgba(251, 191, 36, 0.72) 0px, rgba(180, 83, 9, 0.6) 7px, transparent 7.5px) top right / 12px 12px no-repeat,
+    linear-gradient(180deg, #22141b 0%, #160e12 100%) !important;
+  box-shadow: inset 0 1px 0 rgba(251, 191, 36, 0.22), inset 0 -1px 0 rgba(225, 29, 72, 0.16) !important;
+  transition: transform 0.18s var(--ease-spring), background 0.18s ease, border-color 0.18s ease !important;
 }
-/* Highlighted Blueprint Callout Stamps (Primary & Active) */
-html[data-ui-style="blueprint-cad"] .btn-primary,
-html[data-ui-style="blueprint-cad"] .btn-connect,
-html[data-ui-style="blueprint-cad"] .chip.active {
-  border: 1.5px solid #e0f2fe !important;
-  outline: 1px dashed rgba(224, 242, 254, 0.55);
-  outline-offset: 2px;
-  background: linear-gradient(180deg, #0284c7, #0369a1) !important;
+html[data-ui-style="crimson-origami"] .btn:hover,
+html[data-ui-style="crimson-origami"] .chip:hover,
+html[data-ui-style="crimson-origami"] .glass-circle-btn:hover,
+html[data-ui-style="crimson-origami"] .settings-big-btn:hover,
+html[data-ui-style="crimson-origami"] .settings-style-card:hover,
+html[data-ui-style="crimson-origami"] .settings-font-card:hover {
+  transform: translate3d(2px, -1.5px, 0) !important;
+  border-left-color: #fbbf24 !important;
+  background:
+    linear-gradient(225deg, #fde047 0px, #d97706 7px, transparent 7.5px) top right / 12px 12px no-repeat,
+    linear-gradient(180deg, #331924 0%, #211018 100%) !important;
+}
+/* Vermilion Hanko-Seal Primary & Active Controls */
+html[data-ui-style="crimson-origami"] .btn-primary,
+html[data-ui-style="crimson-origami"] .btn-connect,
+html[data-ui-style="crimson-origami"] .chip.active {
+  border: 0 !important;
+  border-left: 3px solid #fde047 !important;
+  background:
+    linear-gradient(225deg, #fef08a 0px, #f59e0b 7px, transparent 7.5px) top right / 12px 12px no-repeat,
+    linear-gradient(135deg, #e11d48 0%, #9f1239 100%) !important;
   color: #ffffff !important;
   font-weight: 700;
-  box-shadow: 0 0 16px rgba(56, 189, 248, 0.38) !important;
+  box-shadow: inset 0 1px 0 rgba(254, 240, 138, 0.38), 0 6px 20px rgba(225, 29, 72, 0.42) !important;
 }
-html[data-ui-style="blueprint-cad"] .settings-style-card.active,
-html[data-ui-style="blueprint-cad"] .settings-font-card.active,
-html[data-ui-style="blueprint-cad"] .settings-big-btn.active {
-  border: 1.5px solid #ffffff !important;
-  background: rgba(2, 132, 199, 0.28) !important;
-  box-shadow: inset 0 0 0 1px rgba(224, 242, 254, 0.35), 0 0 16px rgba(56, 189, 248, 0.26) !important;
+html[data-ui-style="crimson-origami"] .btn-primary:hover,
+html[data-ui-style="crimson-origami"] .btn-connect:hover {
+  background:
+    linear-gradient(225deg, #fef9c3 0px, #fbbf24 7px, transparent 7.5px) top right / 12px 12px no-repeat,
+    linear-gradient(135deg, #f43f5e 0%, #be123c 100%) !important;
 }
-html[data-ui-style="blueprint-cad"] .glass-search-bar,
-html[data-ui-style="blueprint-cad"] .glass-brand,
-html[data-ui-style="blueprint-cad"] .win-controls,
-html[data-ui-style="blueprint-cad"] .form-input,
-html[data-ui-style="blueprint-cad"] .toast {
-  border: 1px solid rgba(186, 230, 253, 0.54) !important;
-  background: rgba(8, 25, 50, 0.86) !important;
+html[data-ui-style="crimson-origami"] .settings-style-card.active,
+html[data-ui-style="crimson-origami"] .settings-font-card.active,
+html[data-ui-style="crimson-origami"] .settings-big-btn.active {
+  border-left: 4px solid #fbbf24 !important;
+  background:
+    linear-gradient(225deg, #fde047 0px, #d97706 8px, transparent 8.5px) top right / 13px 13px no-repeat,
+    linear-gradient(150deg, #361522 0%, #1d0e15 100%) !important;
+  box-shadow: inset 0 1px 0 rgba(253, 224, 71, 0.42), 0 8px 22px rgba(225, 29, 72, 0.24) !important;
+}
+/* Red Hanko Ink Stamp Badges */
+html[data-ui-style="crimson-origami"] .tag,
+html[data-ui-style="crimson-origami"] .live-game-pill {
+  border: 1px solid rgba(251, 191, 36, 0.3) !important;
+  background: rgba(26, 16, 21, 0.88) !important;
+}
+html[data-ui-style="crimson-origami"] .tag-accent,
+html[data-ui-style="crimson-origami"] .misc-hub-badge {
+  border: 1px solid #f43f5e !important;
+  background: rgba(225, 29, 72, 0.24) !important;
+  color: #ffe4e6 !important;
+  font-weight: 700;
+}
+/* Search bar, inputs & protected desktop window controls (zero clipping!) */
+html[data-ui-style="crimson-origami"] .glass-search-bar,
+html[data-ui-style="crimson-origami"] .form-input,
+html[data-ui-style="crimson-origami"] .wiki-search-input,
+html[data-ui-style="crimson-origami"] .win-controls {
+  border: 1px solid rgba(251, 191, 36, 0.34) !important;
+  border-left: 3px solid #e11d48 !important;
+  background: #140d11 !important;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5) !important;
+}
+html[data-ui-style="crimson-origami"] .win-controls {
+  flex-shrink: 0 !important;
+  overflow: visible !important;
+}
+/* Origami Sidebar Cells */
+html[data-ui-style="crimson-origami"] .gnav-circle {
+  border: 1px solid rgba(251, 191, 36, 0.28) !important;
+  clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 0 100%);
   box-shadow: none !important;
 }
-html[data-ui-style="blueprint-cad"] .gnav-circle {
-  border: 1px solid rgba(186, 230, 253, 0.48) !important;
-  box-shadow: none !important;
-}
-html[data-ui-style="blueprint-cad"] .gnav-item.active .gnav-circle {
-  border: 1.5px solid #ffffff !important;
-  background: #0284c7 !important;
+html[data-ui-style="crimson-origami"] .gnav-item.active .gnav-circle {
+  border: 1px solid #fde047 !important;
+  background: linear-gradient(135deg, #e11d48 0%, #9f1239 100%) !important;
   color: #ffffff !important;
-  box-shadow: 0 0 14px rgba(56, 189, 248, 0.45) !important;
 }
-html[data-ui-style="blueprint-cad"] .gnav-item::before {
-  border: 1px dashed rgba(186, 230, 253, 0.48) !important;
-  background: rgba(56, 189, 248, 0.14) !important;
+html[data-ui-style="crimson-origami"] .gnav-item::before {
+  border: 0 !important;
+  border-left: 3px solid #e11d48 !important;
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+  background: rgba(225, 29, 72, 0.14) !important;
 }
-html[data-ui-style="blueprint-cad"] .glass-sidebar.is-expanded .gnav-item.active::before {
-  border: 1px solid #e0f2fe !important;
-  background: rgba(2, 132, 199, 0.26) !important;
+html[data-ui-style="crimson-origami"] .glass-sidebar.is-expanded .gnav-item.active::before {
+  border-left-color: #fbbf24 !important;
+  background: linear-gradient(90deg, rgba(225, 29, 72, 0.34), rgba(245, 158, 11, 0.14)) !important;
 }
-/* Graduated Engineering Ruler Progress Bars */
-html[data-ui-style="blueprint-cad"] .craft-glass-bar,
-html[data-ui-style="blueprint-cad"] .progress-bar,
-html[data-ui-style="blueprint-cad"] .stage-path-track,
-html[data-ui-style="blueprint-cad"] .char-hp-track,
-html[data-ui-style="blueprint-cad"] .char-angler-track {
-  border: 1px solid rgba(186, 230, 253, 0.52) !important;
-  background:
-    repeating-linear-gradient(90deg, rgba(186, 230, 253, 0.28) 0 1px, transparent 1px 12px),
-    rgba(6, 20, 42, 0.78) !important;
+/* Kintsugi Crimson-to-Gold Progress Veins */
+html[data-ui-style="crimson-origami"] .craft-glass-bar,
+html[data-ui-style="crimson-origami"] .progress-bar,
+html[data-ui-style="crimson-origami"] .stage-path-track,
+html[data-ui-style="crimson-origami"] .char-hp-track,
+html[data-ui-style="crimson-origami"] .char-angler-track {
+  border: 1px solid rgba(251, 191, 36, 0.28) !important;
+  background: #0d080a !important;
 }
-html[data-ui-style="blueprint-cad"] .craft-glass-fill,
-html[data-ui-style="blueprint-cad"] .progress-fill,
-html[data-ui-style="blueprint-cad"] .stage-path-fill {
-  background:
-    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.32) 0 1px, transparent 1px 12px),
-    linear-gradient(90deg, #0284c7, #38bdf8) !important;
+html[data-ui-style="crimson-origami"] .craft-glass-fill,
+html[data-ui-style="crimson-origami"] .progress-fill,
+html[data-ui-style="crimson-origami"] .stage-path-fill {
+  background: linear-gradient(90deg, #9f1239 0%, #e11d48 56%, #fbbf24 100%) !important;
+  box-shadow: 0 0 10px rgba(251, 191, 36, 0.35) !important;
 }
 
 /* ==========================================================
@@ -8765,27 +8810,36 @@ html[data-ui-style="blueprint-cad"] .stage-path-fill {
 .smp-neo-brutal .smp-btn { border-radius: 0; background: #2c2a3d; border: 2px solid #07070b; box-shadow: 2px 2px 0 #07070b; }
 .smp-neo-brutal .smp-btn.pri { background: #facc15; box-shadow: 2px 2px 0 #ff4d8d; }
 
-.smp-blueprint-cad {
+.smp-crimson-origami {
   background:
-    linear-gradient(rgba(186, 230, 253, 0.16) 1px, transparent 1px) 0 0 / 14px 14px,
-    linear-gradient(90deg, rgba(186, 230, 253, 0.16) 1px, transparent 1px) 0 0 / 14px 14px,
-    #0a2140;
-  border-radius: 2px;
-  border: 1px solid rgba(186, 230, 253, 0.65);
-  outline: 1px dashed rgba(186, 230, 253, 0.28);
-  outline-offset: -4px;
+    linear-gradient(225deg, #fde047 0px, #d97706 11px, #451a03 12px, transparent 12.5px) top right / 18px 18px no-repeat,
+    linear-gradient(160deg, #1d1218, #100a0d);
+  border-radius: 0;
+  border: 0;
+  border-left: 3px solid #e11d48;
+  clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%);
+  box-shadow: inset 0 1px 0 rgba(251, 191, 36, 0.38);
 }
-.smp-blueprint-cad .smp-bar {
-  background: repeating-linear-gradient(90deg, rgba(255,255,255,0.45) 0 1px, transparent 1px 8px), #38bdf8;
+.smp-crimson-origami .smp-bar {
+  background: linear-gradient(90deg, #e11d48, #fbbf24);
   border-radius: 0;
 }
-.smp-blueprint-cad .smp-dot { background: #e0f2fe; border-radius: 0; }
-.smp-blueprint-cad .smp-btn {
-  border-radius: 2px;
-  background: repeating-linear-gradient(-45deg, rgba(186,230,253,0.12) 0 2px, transparent 2px 6px), rgba(14, 44, 86, 0.8);
-  border: 1px solid rgba(186, 230, 253, 0.55);
+.smp-crimson-origami .smp-dot {
+  background: #e11d48;
+  border: 1px solid #fde047;
+  border-radius: 0;
 }
-.smp-blueprint-cad .smp-btn.pri { background: #0284c7; border-color: #ffffff; }
+.smp-crimson-origami .smp-btn {
+  border-radius: 0;
+  clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 0 100%);
+  background: #22141b;
+  border: 0;
+  border-left: 2.5px solid #e11d48;
+}
+.smp-crimson-origami .smp-btn.pri {
+  background: linear-gradient(135deg, #e11d48, #9f1239);
+  border-left-color: #fde047;
+}
 
 /* Weather & Background Effects Picker Grid */
 .settings-fx-grid {

@@ -212,9 +212,10 @@ impl StateStore {
                 let normalized = match us {
                     "parchment-forge" => "retro-crt",
                     "cyber-cut" => "aether-prism",
+                    "blueprint-cad" => "crimson-origami",
                     other => other,
                 };
-                if matches!(normalized, "frost-glass" | "pixel-terraria" | "aether-prism" | "retro-crt" | "minimal-soft" | "neo-brutal" | "blueprint-cad") {
+                if matches!(normalized, "frost-glass" | "pixel-terraria" | "aether-prism" | "retro-crt" | "minimal-soft" | "neo-brutal" | "crimson-origami") {
                     st["uiStyle"] = json!(normalized);
                 }
             }
