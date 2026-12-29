@@ -85,9 +85,9 @@ window.App = (() => {
     {
       id: "aether-prism",
       name: "Живой Эфир",
-      desc: "Асимметричные грани кристалла, вращающаяся призматическая аура, морфинг углов и голографический блик",
+      desc: "Безобводочные асимметричные кристаллы со свечением туманности внутри, верхним гребнем и GPU-бликами 144 Гц",
       previewCls: "smp-aether-prism",
-      tag: "Живые анимации"
+      tag: "144 Гц GPU"
     },
     {
       id: "retro-crt",
@@ -1244,7 +1244,7 @@ window.App = (() => {
         id: "about",
         title: "Обновления и система",
         desc: "Проверка свежих релизов на GitHub, информация о сборке на Rust и быстрый сброс оформления",
-        badge: "v2.7.3-rust",
+        badge: "v2.7.4-rust",
         accent: "rose",
         spriteHtml: window.Icons.itemSprite(4956, "Zenith", 64, false),
         miniSpriteHtml: window.Icons.itemSprite(4956, "Zenith", 18, true)
@@ -1260,7 +1260,7 @@ window.App = (() => {
               <p class="page-subtitle">Стили интерфейса, шрифты, горячие клавиши на любой раскладке, окно и синхронизация</p>
             </div>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-              <span class="tag tag-accent num">v2.7.3-rust</span>
+              <span class="tag tag-accent num">v2.7.4-rust</span>
               <button type="button" class="btn btn-sm" id="btnSettingsBackHome">${window.Icons.svg("arrowLeft")} Закрыть</button>
             </div>
           </div>
@@ -1647,7 +1647,7 @@ window.App = (() => {
                 <h3 class="settings-panel-title">Terraria Companion — нативное приложение на Rust</h3>
                 <p class="settings-panel-sub">Быстрый WebView2-интерфейс, локальный кэш Вики, HD-сканер мира, парсер .wld/.plr 1.4.5+</p>
               </div>
-              <span class="tag tag-accent num" style="font-size:13px;padding:4px 12px;">v2.7.3-rust</span>
+              <span class="tag tag-accent num" style="font-size:13px;padding:4px 12px;">v2.7.4-rust</span>
             </div>
             <div class="settings-big-grid">
               <button type="button" class="settings-big-btn" id="btnSettingsCheckUpdate">

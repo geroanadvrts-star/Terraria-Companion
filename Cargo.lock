@@ -3094,7 +3094,7 @@ dependencies = [
 
 [[package]]
 name = "terraria-companion"
-version = "2.7.3"
+version = "2.7.4"
 dependencies = [
  "aes",
  "axum",

@@ -7246,109 +7246,81 @@ html[data-ui-style="pixel-terraria"] .btn-connect {
   color: #fffbeb !important;
 }
 
-/* ---------- 3. LIVING AETHER / SHIMMER PRISM (aether-prism — ASYMMETRIC CRYSTAL MORPH, ROTATING PRISM RIM, LIQUID FLOW) ---------- */
-@property --prism-angle {
-  syntax: "<angle>";
-  inherits: true;
-  initial-value: 0deg;
-}
-@keyframes aetherPrismSpin {
-  0% { --prism-angle: 0deg; }
-  100% { --prism-angle: 360deg; }
-}
-@keyframes aetherShimmerFlow {
-  0% { background-position: 0% 50%; }
-  50% { background-position: 100% 50%; }
-  100% { background-position: 0% 50%; }
-}
-@keyframes aetherStream {
-  0% { background-position: 0% 0%; }
-  100% { background-position: 200% 0%; }
-}
+/* ---------- 3. LIVING AETHER / SHIMMER CRYSTAL (aether-prism — ZERO-LAG 144HZ GPU ONLY, BORDERLESS NEBULA CREST FRAMES) ---------- */
 @keyframes aetherLevitate {
   0%, 100% { transform: translate3d(0, 0, 0); }
   50% { transform: translate3d(0, -3px, 0); }
 }
-@keyframes aetherAuraPulse {
-  0%, 100% { opacity: 0.55; transform: scale3d(1, 1, 1); }
-  50% { opacity: 0.92; transform: scale3d(1.04, 1.04, 1); }
-}
 
 html[data-ui-style="aether-prism"] {
   --bg-0: #070512;
-  --bg-1: rgba(16, 11, 34, 0.92);
-  --bg-2: rgba(24, 17, 48, 0.92);
-  --bg-3: rgba(35, 25, 68, 0.95);
-  --glass-bg: linear-gradient(145deg, rgba(18, 12, 38, 0.92) 0%, rgba(12, 10, 28, 0.94) 55%, rgba(23, 13, 44, 0.92) 100%);
-  --glass-btn-bg: linear-gradient(135deg, rgba(28, 19, 56, 0.9) 0%, rgba(18, 14, 40, 0.92) 100%);
-  --glass-btn-hover-bg: linear-gradient(135deg, rgba(44, 28, 86, 0.96) 0%, rgba(25, 36, 76, 0.96) 100%);
-  --glass-sub-bg: linear-gradient(145deg, rgba(20, 14, 42, 0.9) 0%, rgba(14, 11, 32, 0.92) 100%);
-  --glass-sub-hover-bg: linear-gradient(145deg, rgba(33, 22, 66, 0.95) 0%, rgba(20, 28, 62, 0.95) 100%);
-  --glass-rim: conic-gradient(from var(--prism-angle), rgba(192, 132, 252, 0.52), rgba(56, 189, 248, 0.44), rgba(244, 114, 182, 0.5), rgba(45, 212, 191, 0.42), rgba(192, 132, 252, 0.52));
-  --glass-rim-strong: conic-gradient(from var(--prism-angle), #c084fc, #38bdf8, #f472b6, #fde047, #2dd4bf, #c084fc);
-  --glass-rim-sm: conic-gradient(from var(--prism-angle), rgba(192, 132, 252, 0.58), rgba(56, 189, 248, 0.48), rgba(244, 114, 182, 0.55), rgba(192, 132, 252, 0.58));
-  --glass-rim-sm-strong: conic-gradient(from var(--prism-angle), #e879f9, #38bdf8, #fb7185, #fde047, #2dd4bf, #e879f9);
-  --glass-rim-accent: conic-gradient(from var(--prism-angle), #e879f9, #38bdf8, #2dd4bf, #e879f9);
-  --glass-border: rgba(192, 132, 252, 0.36);
-  --glass-border-strong: rgba(232, 121, 249, 0.8);
-  --glass-shadow: 0 12px 34px rgba(4, 2, 14, 0.72), 0 0 26px rgba(168, 85, 247, 0.14);
-  --glass-btn-shadow: 0 6px 18px rgba(4, 2, 14, 0.55), 0 0 14px rgba(168, 85, 247, 0.14);
-  --border: rgba(192, 132, 252, 0.28);
-  --border-strong: rgba(232, 121, 249, 0.68);
+  --bg-1: #110c24;
+  --bg-2: #181133;
+  --bg-3: #221847;
+  --glass-bg: linear-gradient(145deg, #130d2a 0%, #0d0a1f 55%, #160d2e 100%);
+  --glass-btn-bg: linear-gradient(135deg, #1d143d 0%, #141230 100%);
+  --glass-btn-hover-bg: linear-gradient(135deg, #2b1d59 0%, #1a244f 100%);
+  --glass-sub-bg: linear-gradient(145deg, #150f2e 0%, #0f0c24 100%);
+  --glass-sub-hover-bg: linear-gradient(145deg, #221747 0%, #171f45 100%);
+  --glass-rim: linear-gradient(180deg, transparent, transparent);
+  --glass-rim-strong: linear-gradient(180deg, transparent, transparent);
+  --glass-rim-sm: linear-gradient(180deg, transparent, transparent);
+  --glass-rim-sm-strong: linear-gradient(180deg, transparent, transparent);
+  --glass-rim-accent: linear-gradient(180deg, transparent, transparent);
+  --glass-border: transparent;
+  --glass-border-strong: transparent;
+  --glass-shadow: 0 18px 40px rgba(3, 1, 14, 0.72), 0 0 28px rgba(139, 92, 246, 0.1);
+  --glass-btn-shadow: 0 6px 18px rgba(3, 1, 14, 0.56);
+  --border: rgba(192, 132, 252, 0.14);
+  --border-strong: rgba(232, 121, 249, 0.32);
   --text: #f5f0ff;
   --text-dim: #b5a8d4;
   --text-muted: #7c6f9e;
   --accent: #a855f7;
   --accent-bright: #e879f9;
-  --accent-dim: rgba(168, 85, 247, 0.24);
-  --accent-glow: rgba(232, 121, 249, 0.55);
-  --glow-a: rgba(168, 85, 247, 0.14);
-  --glow-b: rgba(56, 189, 248, 0.11);
+  --accent-dim: rgba(168, 85, 247, 0.22);
+  --accent-glow: rgba(232, 121, 249, 0.48);
+  --glow-a: rgba(168, 85, 247, 0.13);
+  --glow-b: rgba(56, 189, 248, 0.1);
   --radius: 22px 6px 22px 6px;
   --radius-sm: 14px 4px 14px 4px;
   --r-card: 22px 6px 22px 6px;
   --r-tile: 26px 8px 26px 8px;
-  --r-tile-box: 20px 6px 20px 6px;
+  --r-tile-box: 18px 6px 18px 6px;
   --r-btn: 16px 4px 16px 4px;
   --r-chip: 12px 4px 12px 4px;
   --r-icon: 16px 5px 16px 5px;
   --r-nav-item: 16px 5px 16px 5px;
   --r-track: 99px;
   --sb-radius: 20px;
-  --sb-left-bg: linear-gradient(180deg, rgba(17, 11, 36, 0.94) 0%, rgba(11, 8, 26, 0.96) 100%);
-  --sb-mid-bg: linear-gradient(180deg, rgba(17, 11, 36, 0.94) 0%, rgba(11, 8, 26, 0.96) 100%);
-  --sb-right-bg: linear-gradient(180deg, rgba(23, 14, 48, 0.95) 0%, rgba(13, 11, 34, 0.96) 100%);
-  --sb-left-rim: linear-gradient(180deg, rgba(192, 132, 252, 0.55), rgba(56, 189, 248, 0.38), rgba(244, 114, 182, 0.5));
-  --sb-mid-border: rgba(192, 132, 252, 0.28);
-  --sb-right-rim: linear-gradient(180deg, rgba(232, 121, 249, 0.65), rgba(56, 189, 248, 0.62), rgba(45, 212, 191, 0.55));
-  --sb-right-rim-open: linear-gradient(180deg, #e879f9, #38bdf8, #fde047, #2dd4bf);
-  --gnav-circle-bg: linear-gradient(135deg, #1b1238 0%, #121533 100%);
-  --gnav-circle-hover-bg: linear-gradient(135deg, #2d1b5c 0%, #1a2856 100%);
-  --gnav-circle-active-bg: linear-gradient(135deg, #4c1d95 0%, #1d4ed8 55%, #86198f 100%);
-  animation: aetherPrismSpin 6.5s linear infinite;
-}
-/* Breathing twilight Shimmer aurora backdrop (composited GPU layer) */
-html[data-ui-style="aether-prism"] body::after {
-  content: "";
-  position: fixed;
-  inset: -8%;
-  pointer-events: none;
-  z-index: 0;
-  background:
-    radial-gradient(42% 38% at 18% 22%, rgba(168, 85, 247, 0.16), transparent 72%),
-    radial-gradient(38% 36% at 84% 26%, rgba(56, 189, 248, 0.13), transparent 72%),
-    radial-gradient(45% 40% at 55% 88%, rgba(244, 114, 182, 0.12), transparent 70%);
-  animation: aetherAuraPulse 9s ease-in-out infinite;
-  will-change: transform, opacity;
+  --sb-left-bg: linear-gradient(180deg, #130d29 0%, #0b081b 100%);
+  --sb-mid-bg: linear-gradient(180deg, #130d29 0%, #0b081b 100%);
+  --sb-right-bg: linear-gradient(180deg, #170f33 0%, #0d0a21 100%);
+  --sb-left-rim: linear-gradient(180deg, transparent, transparent);
+  --sb-mid-border: transparent;
+  --sb-right-rim: linear-gradient(180deg, transparent, transparent);
+  --sb-right-rim-open: linear-gradient(180deg, transparent, transparent);
+  --gnav-circle-bg: linear-gradient(135deg, #1c133b 0%, #121533 100%);
+  --gnav-circle-hover-bg: linear-gradient(135deg, #2d1c5e 0%, #192854 100%);
+  --gnav-circle-active-bg: linear-gradient(135deg, #7e22ce 0%, #2563eb 55%, #db2777 100%);
 }
 html[data-ui-style="aether-prism"] .header-divider {
   height: 2px;
-  background: linear-gradient(90deg, transparent, #c084fc, #38bdf8, #f472b6, #2dd4bf, transparent);
-  background-size: 200% 100%;
-  animation: aetherStream 5s linear infinite;
-  opacity: 0.72;
+  background: linear-gradient(90deg, transparent, rgba(192, 132, 252, 0.72), rgba(56, 189, 248, 0.68), rgba(244, 114, 182, 0.65), transparent);
 }
-/* Cards & Panels: Asymmetric crystal leaf + live rotating iridescent border */
+html[data-ui-style="aether-prism"] .sb-shell {
+  filter: drop-shadow(0 18px 34px rgba(3, 1, 14, 0.72));
+}
+html[data-ui-style="aether-prism"] .sb-cap-left,
+html[data-ui-style="aether-prism"] .sb-mid,
+html[data-ui-style="aether-prism"] .sb-cap-right,
+html[data-ui-style="aether-prism"] .sb-cap-right::after {
+  border-color: transparent !important;
+}
+html[data-ui-style="aether-prism"] .sb-cap-right {
+  box-shadow: inset -2px 0 0 rgba(192, 132, 252, 0.28);
+}
+/* Frames & Cards: NO 4-sided box border! Sculpted obsidian crystal with dual corner Shimmer nebula glow + luminous top crest */
 html[data-ui-style="aether-prism"] .card,
 html[data-ui-style="aether-prism"] .glass-card,
 html[data-ui-style="aether-prism"] .modal-card,
@@ -7356,49 +7328,64 @@ html[data-ui-style="aether-prism"] .cmd-dialog,
 html[data-ui-style="aether-prism"] .wiki-reader-card,
 html[data-ui-style="aether-prism"] .misc-hub-tile,
 html[data-ui-style="aether-prism"] .settings-hub-tile {
-  border: 1.5px solid transparent !important;
+  border: 0 !important;
   background:
-    linear-gradient(145deg, rgba(17, 11, 36, 0.94), rgba(11, 9, 26, 0.96) 55%, rgba(22, 12, 42, 0.94)) padding-box,
-    var(--glass-rim) border-box !important;
+    radial-gradient(280px 150px at 0% 0%, rgba(168, 85, 247, 0.22), transparent 72%),
+    radial-gradient(260px 150px at 100% 100%, rgba(56, 189, 248, 0.16), transparent 72%),
+    linear-gradient(155deg, #150e2e 0%, #0e0a20 55%, #160e2c 100%) !important;
   box-shadow:
-    0 14px 36px rgba(4, 2, 16, 0.72),
-    0 0 26px rgba(168, 85, 247, 0.14),
-    inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
-  transition: transform 0.28s var(--ease-spring), box-shadow 0.28s ease, border-radius 0.36s var(--ease-spring);
+    inset 0 2px 0 rgba(216, 180, 254, 0.36),
+    inset 3px 0 0 rgba(168, 85, 247, 0.28),
+    inset 0 -1px 0 rgba(56, 189, 248, 0.18),
+    0 16px 38px rgba(3, 1, 14, 0.72),
+    0 2px 8px rgba(3, 1, 14, 0.45) !important;
+  transition: transform 0.26s var(--ease-spring), box-shadow 0.26s ease !important;
 }
 html[data-ui-style="aether-prism"] .misc-hub-tile:hover,
 html[data-ui-style="aether-prism"] .settings-hub-tile:hover {
-  border-radius: 8px 26px 8px 26px !important;
   background:
-    linear-gradient(145deg, rgba(26, 16, 54, 0.96), rgba(15, 16, 40, 0.96) 55%, rgba(34, 16, 62, 0.95)) padding-box,
-    var(--glass-rim-strong) border-box !important;
+    radial-gradient(300px 170px at 0% 0%, rgba(192, 132, 252, 0.32), transparent 72%),
+    radial-gradient(280px 170px at 100% 100%, rgba(56, 189, 248, 0.24), transparent 72%),
+    linear-gradient(155deg, #1c123d 0%, #120e2b 55%, #1d123b 100%) !important;
   box-shadow:
-    0 20px 44px rgba(4, 2, 18, 0.78),
-    0 0 34px rgba(192, 132, 252, 0.28),
-    inset 0 1px 0 rgba(255, 255, 255, 0.2) !important;
+    inset 0 2px 0 rgba(240, 171, 252, 0.55),
+    inset 3px 0 0 rgba(56, 189, 248, 0.45),
+    0 22px 44px rgba(3, 1, 16, 0.78),
+    0 0 28px rgba(168, 85, 247, 0.24) !important;
 }
-/* Interactive Buttons, Chips, Cards: Liquid Corner-Flip Morph + Holographic Shimmer Glint Sweep on Hover! */
+/* Borderless Crystal Buttons, Chips & Tiles + Pure-GPU Diagonal Holographic Glint Sweep on Hover */
 html[data-ui-style="aether-prism"] .btn,
 html[data-ui-style="aether-prism"] .chip,
+html[data-ui-style="aether-prism"] .tag,
 html[data-ui-style="aether-prism"] .glass-circle-btn,
+html[data-ui-style="aether-prism"] .icon-btn,
 html[data-ui-style="aether-prism"] .settings-big-btn,
 html[data-ui-style="aether-prism"] .settings-style-card,
 html[data-ui-style="aether-prism"] .settings-font-card,
+html[data-ui-style="aether-prism"] .settings-kbd-row,
 html[data-ui-style="aether-prism"] .drop-card,
 html[data-ui-style="aether-prism"] .build-item-btn,
-html[data-ui-style="aether-prism"] .boss-row {
+html[data-ui-style="aether-prism"] .boss-row,
+html[data-ui-style="aether-prism"] .glass-brand,
+html[data-ui-style="aether-prism"] .win-controls,
+html[data-ui-style="aether-prism"] .toast,
+html[data-ui-style="aether-prism"] .world-badge-pill,
+html[data-ui-style="aether-prism"] .live-game-pill,
+html[data-ui-style="aether-prism"] .misc-hub-badge,
+html[data-ui-style="aether-prism"] .misc-hub-arrow,
+html[data-ui-style="aether-prism"] .sprite-slot,
+html[data-ui-style="aether-prism"] .char-shimmer-chip {
   position: relative;
   overflow: hidden;
-  border: 1.5px solid transparent !important;
+  border: 0 !important;
   background:
-    linear-gradient(135deg, rgba(28, 18, 56, 0.92), rgba(17, 14, 38, 0.94)) padding-box,
-    var(--glass-rim-sm) border-box !important;
-  box-shadow: 0 6px 18px rgba(4, 2, 16, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
-  transition:
-    border-radius 0.34s var(--ease-spring),
-    transform 0.26s var(--ease-bounce),
-    box-shadow 0.24s ease,
-    color 0.18s ease !important;
+    radial-gradient(140px 70px at 0% 0%, rgba(192, 132, 252, 0.16), transparent 72%),
+    linear-gradient(135deg, #1d143d 0%, #14122e 100%) !important;
+  box-shadow:
+    inset 0 1.5px 0 rgba(216, 180, 254, 0.3),
+    inset 0 -1px 0 rgba(56, 189, 248, 0.14),
+    0 6px 16px rgba(3, 1, 14, 0.56) !important;
+  transition: transform 0.24s var(--ease-bounce), box-shadow 0.22s ease, color 0.18s ease !important;
 }
 html[data-ui-style="aether-prism"] .btn::after,
 html[data-ui-style="aether-prism"] .chip::after,
@@ -7410,14 +7397,15 @@ html[data-ui-style="aether-prism"] .settings-font-card::after {
   inset: 0;
   background: linear-gradient(
     112deg,
-    transparent 18%,
+    transparent 20%,
     rgba(255, 255, 255, 0.18) 44%,
     rgba(232, 121, 249, 0.28) 52%,
     rgba(56, 189, 248, 0.24) 60%,
-    transparent 82%
+    transparent 80%
   );
   transform: translate3d(-135%, 0, 0) skewX(-18deg);
-  transition: transform 0.62s var(--ease-spring);
+  transition: transform 0.55s var(--ease-spring);
+  will-change: transform;
   pointer-events: none;
 }
 html[data-ui-style="aether-prism"] .btn:hover::after,
@@ -7433,88 +7421,91 @@ html[data-ui-style="aether-prism"] .glass-circle-btn:hover,
 html[data-ui-style="aether-prism"] .settings-big-btn:hover,
 html[data-ui-style="aether-prism"] .settings-style-card:hover,
 html[data-ui-style="aether-prism"] .settings-font-card:hover {
-  border-radius: 4px 16px 4px 16px !important;
-  transform: translate3d(0, -2px, 0) !important;
+  transform: translate3d(0, -2.5px, 0) !important;
   background:
-    linear-gradient(135deg, rgba(44, 26, 86, 0.96), rgba(22, 34, 74, 0.96)) padding-box,
-    var(--glass-rim-strong) border-box !important;
-  box-shadow: 0 10px 26px rgba(4, 2, 18, 0.65), 0 0 22px rgba(192, 132, 252, 0.34) !important;
+    radial-gradient(160px 80px at 0% 0%, rgba(232, 121, 249, 0.26), transparent 72%),
+    radial-gradient(160px 80px at 100% 100%, rgba(56, 189, 248, 0.22), transparent 72%),
+    linear-gradient(135deg, #2a1b57 0%, #19244d 100%) !important;
+  box-shadow:
+    inset 0 1.5px 0 rgba(240, 171, 252, 0.55),
+    0 12px 26px rgba(3, 1, 16, 0.65),
+    0 0 22px rgba(192, 132, 252, 0.28) !important;
 }
 html[data-ui-style="aether-prism"] .btn:active,
 html[data-ui-style="aether-prism"] .chip:active,
 html[data-ui-style="aether-prism"] .glass-circle-btn:active {
   transform: scale3d(0.95, 0.95, 1) !important;
 }
-/* Primary & Active Controls: Flowing Liquid Shimmer Aura */
+/* Search bar & recessed crystal wells (borderless) */
+html[data-ui-style="aether-prism"] .glass-search-bar,
+html[data-ui-style="aether-prism"] .form-input,
+html[data-ui-style="aether-prism"] .wiki-search-input,
+html[data-ui-style="aether-prism"] .settings-key-tester,
+html[data-ui-style="aether-prism"] .misc-hub-sprite-box {
+  border: 0 !important;
+  background: #0d091d !important;
+  box-shadow:
+    inset 0 2px 8px rgba(2, 1, 10, 0.65),
+    inset 0 -1px 0 rgba(192, 132, 252, 0.24) !important;
+}
+/* Primary & Active Controls: Radiant Shimmer Crystal Fill (ZERO border, high-contrast!) */
 html[data-ui-style="aether-prism"] .btn-primary,
 html[data-ui-style="aether-prism"] .btn-connect {
-  border: 1.5px solid transparent !important;
-  background:
-    linear-gradient(125deg, #9333ea 0%, #3b82f6 34%, #ec4899 68%, #06b6d4 100%) padding-box,
-    var(--glass-rim-strong) border-box !important;
-  background-size: 240% 240%, 100% 100% !important;
-  animation: aetherShimmerFlow 5.5s ease-in-out infinite !important;
+  border: 0 !important;
+  background: linear-gradient(125deg, #9333ea 0%, #3b82f6 52%, #ec4899 100%) !important;
   color: #fff !important;
   font-weight: 700;
   text-shadow: 0 1px 6px rgba(0, 0, 0, 0.35);
-  box-shadow: 0 8px 26px rgba(168, 85, 247, 0.42), 0 0 18px rgba(56, 189, 248, 0.28) !important;
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.42),
+    0 8px 24px rgba(168, 85, 247, 0.42),
+    0 0 18px rgba(56, 189, 248, 0.24) !important;
 }
 html[data-ui-style="aether-prism"] .chip.active,
 html[data-ui-style="aether-prism"] .tag-accent,
 html[data-ui-style="aether-prism"] .settings-style-card.active,
 html[data-ui-style="aether-prism"] .settings-font-card.active,
 html[data-ui-style="aether-prism"] .settings-big-btn.active {
-  border: 1.5px solid transparent !important;
+  border: 0 !important;
   background:
-    linear-gradient(135deg, #2b1454, #182052 55%, #3b124a) padding-box,
-    var(--glass-rim-strong) border-box !important;
+    radial-gradient(200px 100px at 0% 0%, rgba(232, 121, 249, 0.32), transparent 72%),
+    radial-gradient(200px 100px at 100% 100%, rgba(56, 189, 248, 0.24), transparent 72%),
+    linear-gradient(135deg, #2c1557 0%, #182052 55%, #38144a 100%) !important;
   color: #fff !important;
-  box-shadow: 0 10px 28px rgba(168, 85, 247, 0.34), 0 0 18px rgba(56, 189, 248, 0.22) !important;
+  box-shadow:
+    inset 0 2px 0 rgba(240, 171, 252, 0.65),
+    inset 3px 0 0 rgba(56, 189, 248, 0.55),
+    0 10px 26px rgba(168, 85, 247, 0.32),
+    0 0 18px rgba(56, 189, 248, 0.2) !important;
 }
-/* Search bar, brand, window controls & sidebar crystal items */
-html[data-ui-style="aether-prism"] .glass-search-bar,
-html[data-ui-style="aether-prism"] .glass-brand,
-html[data-ui-style="aether-prism"] .win-controls,
-html[data-ui-style="aether-prism"] .toast {
-  border: 1.5px solid transparent !important;
-  background:
-    linear-gradient(135deg, rgba(20, 13, 42, 0.94), rgba(13, 11, 30, 0.96)) padding-box,
-    var(--glass-rim-sm) border-box !important;
-  box-shadow: 0 8px 24px rgba(4, 2, 16, 0.62), 0 0 16px rgba(168, 85, 247, 0.16) !important;
-}
+/* Sidebar crystal icons & single GPU-composited levitating active icon */
 html[data-ui-style="aether-prism"] .gnav-circle {
-  border: 1.5px solid transparent !important;
-  background: var(--gnav-circle-bg) padding-box, var(--glass-rim-sm) border-box !important;
-  box-shadow: 0 6px 16px rgba(4, 2, 18, 0.55) !important;
-  transition: border-radius 0.34s var(--ease-spring), transform 0.26s var(--ease-bounce), box-shadow 0.24s ease !important;
+  border: 0 !important;
+  background: var(--gnav-circle-bg) !important;
+  box-shadow: inset 0 1.5px 0 rgba(216, 180, 254, 0.28), 0 6px 14px rgba(3, 1, 14, 0.56) !important;
 }
 html[data-ui-style="aether-prism"] .gnav-item:hover .gnav-circle {
-  border-radius: 5px 16px 5px 16px !important;
-  background: var(--gnav-circle-hover-bg) padding-box, var(--glass-rim-strong) border-box !important;
-  box-shadow: 0 0 20px rgba(192, 132, 252, 0.38) !important;
+  background: var(--gnav-circle-hover-bg) !important;
+  box-shadow: inset 0 1.5px 0 rgba(240, 171, 252, 0.55), 0 0 18px rgba(192, 132, 252, 0.34) !important;
 }
 html[data-ui-style="aether-prism"] .gnav-item.active .gnav-circle {
-  border: 2px solid transparent !important;
-  background:
-    linear-gradient(135deg, #7e22ce, #2563eb 52%, #db2777) padding-box,
-    var(--glass-rim-strong) border-box !important;
-  background-size: 220% 220%, 100% 100% !important;
-  animation: aetherLevitate 3.2s ease-in-out infinite, aetherShimmerFlow 5s ease-in-out infinite !important;
-  box-shadow: 0 0 24px rgba(232, 121, 249, 0.5), 0 6px 18px rgba(4, 2, 18, 0.6) !important;
+  border: 0 !important;
+  background: linear-gradient(135deg, #8b2ce0 0%, #2563eb 54%, #db2777 100%) !important;
+  animation: aetherLevitate 3.4s ease-in-out infinite !important;
+  will-change: transform;
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.48), 0 0 22px rgba(232, 121, 249, 0.48), 0 6px 16px rgba(3, 1, 16, 0.6) !important;
   color: #fff !important;
 }
 html[data-ui-style="aether-prism"] .gnav-item::before {
-  border: 1px solid transparent !important;
-  background:
-    linear-gradient(90deg, #1b1138, #141736) padding-box,
-    var(--glass-rim-sm) border-box !important;
+  border: 0 !important;
+  background: linear-gradient(90deg, #1d123d, #141736) !important;
+  box-shadow: inset 0 1px 0 rgba(216, 180, 254, 0.22), 0 6px 16px rgba(3, 1, 14, 0.48) !important;
 }
 html[data-ui-style="aether-prism"] .glass-sidebar.is-expanded .gnav-item.active::before {
-  background:
-    linear-gradient(90deg, #2d1657, #1a2154 58%, #3c144d) padding-box,
-    var(--glass-rim-strong) border-box !important;
+  background: linear-gradient(90deg, #2e1659, #192154 58%, #3c144e) !important;
+  box-shadow: inset 0 1.5px 0 rgba(240, 171, 252, 0.48), 0 8px 20px rgba(168, 85, 247, 0.26) !important;
 }
-/* Flowing Liquid Shimmer Progress Bars */
+/* Shimmer Progress Bars (uses built-in GPU translate3d shimmer sweep, zero background-position paint!) */
 html[data-ui-style="aether-prism"] .craft-glass-fill,
 html[data-ui-style="aether-prism"] .progress-fill,
 html[data-ui-style="aether-prism"] .stage-path-fill,
@@ -7522,16 +7513,11 @@ html[data-ui-style="aether-prism"] .char-angler-fill,
 html[data-ui-style="aether-prism"] .pro-dps-fill,
 html[data-ui-style="aether-prism"] .acad-stat-fill,
 html[data-ui-style="aether-prism"] .mob-mini-fill {
-  background: linear-gradient(90deg, #a855f7, #38bdf8, #f472b6, #2dd4bf, #a855f7) !important;
-  background-size: 200% 100% !important;
-  animation: aetherStream 3.6s linear infinite !important;
-  box-shadow: 0 0 12px rgba(192, 132, 252, 0.45) !important;
+  background: linear-gradient(90deg, #a855f7, #38bdf8, #f472b6) !important;
+  box-shadow: 0 0 12px rgba(192, 132, 252, 0.42) !important;
 }
-/* Pause continuous prism animations in Eco Mode or reduced motion */
-html[data-ui-style="aether-prism"]:has(body.eco-mode),
-html[data-ui-style="aether-prism"] body.eco-mode::after,
-html[data-ui-style="aether-prism"] body.eco-mode * {
-  animation-play-state: paused !important;
+html[data-ui-style="aether-prism"] body.eco-mode .gnav-item.active .gnav-circle {
+  animation: none !important;
 }
 
 /* ---------- 4. RETRO CRT PHOSPHOR TERMINAL (retro-crt — SCANLINES, CORNER BRACKETS, LED BARS, INVERTED COMMANDS) ---------- */
@@ -8131,34 +8117,32 @@ html[data-ui-style="minimal-soft"] .glass-sidebar.is-expanded .gnav-item.active:
 
 .smp-aether-prism {
   background:
-    linear-gradient(145deg, #150e2e, #0c091f 55%, #1d0e38) padding-box,
-    conic-gradient(from var(--prism-angle), #c084fc, #38bdf8, #f472b6, #fde047, #2dd4bf, #c084fc) border-box;
+    radial-gradient(90px 55px at 0% 0%, rgba(168, 85, 247, 0.34), transparent 72%),
+    radial-gradient(90px 55px at 100% 100%, rgba(56, 189, 248, 0.26), transparent 72%),
+    linear-gradient(155deg, #160e30, #0d0920);
   border-radius: 16px 5px 16px 5px;
-  border: 1.5px solid transparent;
-  animation: aetherPrismSpin 6s linear infinite;
-  box-shadow: 0 6px 18px rgba(168, 85, 247, 0.26);
+  border: 0;
+  box-shadow: inset 0 2px 0 rgba(216, 180, 254, 0.48), inset 3px 0 0 rgba(168, 85, 247, 0.36), 0 6px 16px rgba(4, 2, 16, 0.6);
 }
 .smp-aether-prism .smp-bar {
-  background: linear-gradient(90deg, #a855f7, #38bdf8, #f472b6, #a855f7);
-  background-size: 200% 100%;
-  animation: aetherStream 3.5s linear infinite;
+  background: linear-gradient(90deg, #a855f7, #38bdf8, #f472b6);
   border-radius: 99px;
 }
 .smp-aether-prism .smp-dot {
   background: linear-gradient(135deg, #e879f9, #38bdf8);
   border-radius: 6px 2px 6px 2px;
-  box-shadow: 0 0 8px rgba(232, 121, 249, 0.65);
+  box-shadow: 0 0 8px rgba(232, 121, 249, 0.6);
 }
 .smp-aether-prism .smp-btn {
   border-radius: 10px 3px 10px 3px;
-  background: rgba(168, 85, 247, 0.16);
-  border: 1px solid rgba(192, 132, 252, 0.52);
+  background: #1d143d;
+  border: 0;
+  box-shadow: inset 0 1px 0 rgba(216, 180, 254, 0.32), 0 3px 8px rgba(0, 0, 0, 0.45);
 }
 .smp-aether-prism .smp-btn.pri {
   background: linear-gradient(125deg, #9333ea, #3b82f6, #ec4899);
-  background-size: 200% 200%;
-  animation: aetherShimmerFlow 4.5s ease-in-out infinite;
-  border-color: rgba(244, 114, 182, 0.72);
+  border: 0;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 4px 12px rgba(168, 85, 247, 0.42);
 }
 
 .smp-retro-crt {
