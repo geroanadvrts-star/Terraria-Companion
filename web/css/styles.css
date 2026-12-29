@@ -198,9 +198,9 @@ button, input, select, textarea {
 
 .app-header {
   display: grid;
-  grid-template-columns: 245px 1fr 245px;
+  grid-template-columns: auto minmax(180px, 1fr) auto;
   align-items: center;
-  gap: 16px;
+  gap: 14px;
   padding: 12px 18px 10px;
   flex-shrink: 0;
   user-select: none;
@@ -298,6 +298,8 @@ button, input, select, textarea {
   justify-content: flex-end;
   align-items: center;
   gap: 10px;
+  flex-shrink: 0;
+  min-width: 0;
 }
 
 /* Custom Liquid Glass Frameless Window Controls (Desktop Mode) */
@@ -310,6 +312,7 @@ button, input, select, textarea {
   background: var(--glass-bg) padding-box, var(--glass-rim-sm) border-box;
   border: 1px solid transparent;
   box-shadow: var(--glass-btn-shadow);
+  flex-shrink: 0;
 }
 body.is-desktop .win-controls {
   display: inline-flex;
@@ -320,6 +323,7 @@ body.is-desktop .app-frame {
 .win-ctrl-btn {
   width: 36px;
   height: 36px;
+  flex-shrink: 0;
   border-radius: 50%;
   border: 1px solid transparent;
   background: transparent;
@@ -7131,32 +7135,37 @@ html[data-ui-style]:not([data-ui-style="frost-glass"]) .mob-mini-fill {
   border-radius: var(--r-track) !important;
 }
 
-/* ---------- 2. CLASSIC TERRARIA RPG STYLE (pixel-terraria) ---------- */
+/* ---------- 2. CLASSIC TERRARIA 16-BIT RPG CODEX (pixel-terraria — GOLDEN CORNER STUDS, 3D PIXEL BEVELS, HOTBAR SLOTS) ---------- */
 html[data-ui-style="pixel-terraria"] {
-  --bg-0: #0b1126;
-  --bg-1: rgba(22, 33, 74, 0.95);
-  --bg-2: rgba(31, 46, 102, 0.95);
-  --bg-3: rgba(45, 65, 138, 0.96);
-  --glass-bg: linear-gradient(180deg, #1b285c 0%, #121b40 100%);
-  --glass-btn-bg: linear-gradient(180deg, #283c85 0%, #1a275c 100%);
-  --glass-btn-hover-bg: linear-gradient(180deg, #354fa8 0%, #24377c 100%);
-  --glass-sub-bg: linear-gradient(180deg, #182350 0%, #11193b 100%);
-  --glass-sub-hover-bg: linear-gradient(180deg, #243575 0%, #192659 100%);
-  --glass-rim: linear-gradient(180deg, #6b88e0 0%, #3a4f9c 100%);
-  --glass-rim-strong: linear-gradient(180deg, #fde047 0%, #d97706 100%);
-  --glass-rim-sm: linear-gradient(180deg, #5c78d1 0%, #33478c 100%);
-  --glass-rim-sm-strong: linear-gradient(180deg, #fde047 0%, #eab308 100%);
-  --glass-rim-accent: linear-gradient(180deg, #fde047 0%, #ca8a04 100%);
-  --glass-border: #4d66bf;
+  --bg-0: #090f24;
+  --bg-1: #162354;
+  --bg-2: #1f306e;
+  --bg-3: #2c4391;
+  --glass-bg: linear-gradient(180deg, #1d2d69 0%, #131e47 100%);
+  --glass-btn-bg: linear-gradient(180deg, #2d4496 0%, #1c2c66 100%);
+  --glass-btn-hover-bg: linear-gradient(180deg, #3b58bd 0%, #263b87 100%);
+  --glass-sub-bg: linear-gradient(180deg, #192759 0%, #111a3d 100%);
+  --glass-sub-hover-bg: linear-gradient(180deg, #263a80 0%, #1a285c 100%);
+  --glass-rim: linear-gradient(180deg, #8aa6ff 0%, #4b68c9 50%, #263a82 100%);
+  --glass-rim-strong: linear-gradient(180deg, #fef08a 0%, #eab308 55%, #a16207 100%);
+  --glass-rim-sm: linear-gradient(180deg, #7c99f2 0%, #3d56b0 100%);
+  --glass-rim-sm-strong: linear-gradient(180deg, #fef08a 0%, #eab308 100%);
+  --glass-rim-accent: linear-gradient(180deg, #fef08a 0%, #ca8a04 100%);
+  --glass-border: #5572d4;
   --glass-border-strong: #facc15;
-  --glass-shadow: 3px 3px 0 #060919, 0 10px 24px rgba(0, 0, 0, 0.52);
-  --glass-btn-shadow: 0 3px 0 #070b1a;
-  --border: rgba(107, 136, 224, 0.48);
-  --border-strong: rgba(250, 204, 21, 0.78);
+  --glass-shadow: 4px 4px 0 #050816, 0 10px 24px rgba(0, 0, 0, 0.56);
+  --glass-btn-shadow: 0 3px 0 #050816;
+  --border: #4863bf;
+  --border-strong: #facc15;
+  --glow-a: rgba(96, 165, 250, 0.14);
+  --glow-b: rgba(250, 204, 21, 0.08);
+  --text: #f3f7ff;
+  --text-dim: #a5b8e8;
+  --text-muted: #6f84ba;
   --accent: #eab308;
   --accent-bright: #fde047;
-  --accent-dim: rgba(234, 179, 8, 0.22);
-  --accent-glow: rgba(250, 204, 21, 0.45);
+  --accent-dim: rgba(234, 179, 8, 0.24);
+  --accent-glow: rgba(250, 204, 21, 0.48);
   --radius: 4px;
   --radius-sm: 3px;
   --r-card: 4px;
@@ -7168,16 +7177,38 @@ html[data-ui-style="pixel-terraria"] {
   --r-nav-item: 4px;
   --r-track: 2px;
   --sb-radius: 6px;
-  --sb-left-bg: linear-gradient(180deg, #1a2759 0%, #121b40 100%);
-  --sb-mid-bg: linear-gradient(180deg, #1a2759 0%, #121b40 100%);
-  --sb-right-bg: linear-gradient(180deg, #1d2b63 0%, #131d45 100%);
-  --sb-left-rim: linear-gradient(180deg, #6885de 0%, #3d52a3 100%);
-  --sb-mid-border: #556fc7;
-  --sb-right-rim: linear-gradient(180deg, #6885de 0%, #3d52a3 100%);
-  --sb-right-rim-open: linear-gradient(180deg, #fde047 0%, #eab308 100%);
-  --gnav-circle-bg: linear-gradient(180deg, #273a80 0%, #182557 100%);
-  --gnav-circle-hover-bg: linear-gradient(180deg, #354ea8 0%, #233578 100%);
-  --gnav-circle-active-bg: linear-gradient(180deg, #3e5cc2 0%, #263982 100%);
+  --sb-left-bg: linear-gradient(180deg, #1d2d69 0%, #121c42 100%);
+  --sb-mid-bg: linear-gradient(180deg, #1d2d69 0%, #121c42 100%);
+  --sb-right-bg: linear-gradient(180deg, #213375 0%, #141f4a 100%);
+  --sb-left-rim: linear-gradient(180deg, #8aa6ff 0%, #3d56b0 100%);
+  --sb-mid-border: #637fde;
+  --sb-right-rim: linear-gradient(180deg, #8aa6ff 0%, #3d56b0 100%);
+  --sb-right-rim-open: linear-gradient(180deg, #fef08a 0%, #eab308 100%);
+  --gnav-circle-bg: linear-gradient(180deg, #2b4191 0%, #19275e 100%);
+  --gnav-circle-hover-bg: linear-gradient(180deg, #3a57bd 0%, #243885 100%);
+  --gnav-circle-active-bg: linear-gradient(180deg, #f59e0b 0%, #b45309 100%);
+}
+/* Subtle Terraria twilight pixel-tile canvas texture */
+html[data-ui-style="pixel-terraria"] .app-frame {
+  background:
+    radial-gradient(ellipse 65% 42% at 72% 0%, rgba(96, 165, 250, 0.14), transparent 68%),
+    radial-gradient(ellipse 50% 45% at 15% 95%, rgba(250, 204, 21, 0.08), transparent 68%),
+    linear-gradient(rgba(138, 166, 255, 0.03) 1px, transparent 1px) 0 0 / 16px 16px,
+    linear-gradient(90deg, rgba(138, 166, 255, 0.03) 1px, transparent 1px) 0 0 / 16px 16px,
+    #090f24 !important;
+}
+/* Classic Terraria crisp outlined text shadow on headings & numbers */
+html[data-ui-style="pixel-terraria"] .page-title,
+html[data-ui-style="pixel-terraria"] .world-banner-title,
+html[data-ui-style="pixel-terraria"] .settings-panel-title,
+html[data-ui-style="pixel-terraria"] .gnav-label,
+html[data-ui-style="pixel-terraria"] .btn,
+html[data-ui-style="pixel-terraria"] .num {
+  text-shadow: 1px 2px 0 rgba(4, 7, 20, 0.88);
+}
+html[data-ui-style="pixel-terraria"] .header-divider {
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #5a78de 12%, #facc15 50%, #5a78de 88%, transparent);
 }
 html[data-ui-style="pixel-terraria"] .sb-cap-left {
   border-width: 2px 0 2px 2px !important;
@@ -7190,27 +7221,48 @@ html[data-ui-style="pixel-terraria"] .sb-cap-right {
   border-width: 2px 2px 2px 0 !important;
 }
 html[data-ui-style="pixel-terraria"] .sb-shell {
-  filter: drop-shadow(4px 4px 0 rgba(5, 8, 22, 0.85));
+  filter: drop-shadow(4px 4px 0 rgba(4, 7, 20, 0.92));
 }
+/* Authentic Terraria Hotbar Item Slots */
 html[data-ui-style="pixel-terraria"] .gnav-circle {
-  border: 2px solid #5c78d1 !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 3px 0 #070b1a !important;
+  border: 2px solid #5e7be0 !important;
+  border-top-color: #93b0ff !important;
+  border-left-color: #7d9cf5 !important;
+  border-bottom-color: #293d87 !important;
+  box-shadow:
+    inset 0 2px 0 rgba(191, 219, 254, 0.28),
+    inset 0 -3px 0 rgba(8, 13, 36, 0.65),
+    0 3px 0 #050816 !important;
 }
 html[data-ui-style="pixel-terraria"] .gnav-item:hover .gnav-circle {
-  border-color: #93c5fd !important;
-}
-html[data-ui-style="pixel-terraria"] .gnav-item.active .gnav-circle {
   border-color: #fde047 !important;
-  box-shadow: inset 0 0 0 1px rgba(253, 224, 71, 0.35), 0 0 12px rgba(250, 204, 21, 0.32), 0 3px 0 #070b1a !important;
+  border-top-color: #fef9c3 !important;
+  color: #fef9c3 !important;
+}
+/* Selected Hotbar Golden Slot (just like active slot 1 in Terraria!) */
+html[data-ui-style="pixel-terraria"] .gnav-item.active .gnav-circle {
+  border: 2px solid #facc15 !important;
+  border-top-color: #fef9c3 !important;
+  border-bottom-color: #92400e !important;
+  background: linear-gradient(180deg, #f59e0b 0%, #c26d08 55%, #92400e 100%) !important;
+  color: #fffbeb !important;
+  box-shadow:
+    inset 0 2px 0 rgba(254, 249, 195, 0.55),
+    inset 0 -3px 0 rgba(69, 26, 3, 0.65),
+    0 0 14px rgba(250, 204, 21, 0.42),
+    0 3px 0 #050816 !important;
 }
 html[data-ui-style="pixel-terraria"] .gnav-item::before {
-  background: rgba(45, 68, 148, 0.35) !important;
-  border: 2px solid rgba(107, 136, 224, 0.45) !important;
+  background: linear-gradient(90deg, rgba(46, 70, 156, 0.42), rgba(24, 37, 87, 0.34)) !important;
+  border: 2px solid #536fd1 !important;
 }
 html[data-ui-style="pixel-terraria"] .glass-sidebar.is-expanded .gnav-item.active::before {
-  background: linear-gradient(90deg, rgba(62, 92, 194, 0.46), rgba(38, 57, 130, 0.32)) !important;
-  border-color: rgba(250, 204, 21, 0.72) !important;
+  background: linear-gradient(90deg, rgba(217, 119, 6, 0.36), rgba(43, 66, 148, 0.44)) !important;
+  border: 2px solid #facc15 !important;
+  border-top-color: #fef08a !important;
+  box-shadow: inset 0 1px 0 rgba(254, 249, 195, 0.35), 2px 2px 0 #050816 !important;
 }
+/* Master-Mode RPG Panels: 3D 16-bit Pixel Bevel + Golden Corner Studs (4px x 4px rivets in all 4 corners!) */
 html[data-ui-style="pixel-terraria"] .card,
 html[data-ui-style="pixel-terraria"] .glass-card,
 html[data-ui-style="pixel-terraria"] .modal-card,
@@ -7218,32 +7270,132 @@ html[data-ui-style="pixel-terraria"] .cmd-dialog,
 html[data-ui-style="pixel-terraria"] .wiki-reader-card,
 html[data-ui-style="pixel-terraria"] .misc-hub-tile,
 html[data-ui-style="pixel-terraria"] .settings-hub-tile {
-  border: 2px solid #5874d1 !important;
-  background: linear-gradient(180deg, rgba(28, 41, 92, 0.96), rgba(18, 27, 64, 0.98)) !important;
-  box-shadow: inset 0 0 0 2px rgba(8, 12, 32, 0.68), 4px 4px 0 rgba(5, 8, 22, 0.82) !important;
+  border: 2px solid #4e6ad1 !important;
+  border-top-color: #8eaaff !important;
+  border-left-color: #718eeb !important;
+  border-bottom-color: #25377a !important;
+  border-right-color: #2e4391 !important;
+  background:
+    linear-gradient(#fde047, #d97706) 5px 5px / 5px 5px no-repeat,
+    linear-gradient(#fde047, #d97706) calc(100% - 5px) 5px / 5px 5px no-repeat,
+    linear-gradient(#fde047, #d97706) 5px calc(100% - 5px) / 5px 5px no-repeat,
+    linear-gradient(#fde047, #d97706) calc(100% - 5px) calc(100% - 5px) / 5px 5px no-repeat,
+    linear-gradient(180deg, #1f306e 0%, #15214d 58%, #10193b 100%) !important;
+  box-shadow:
+    inset 0 2px 0 rgba(173, 204, 255, 0.24),
+    inset 0 -3px 0 rgba(6, 10, 28, 0.72),
+    inset 0 0 0 2px rgba(7, 11, 30, 0.55),
+    4px 4px 0 #040714 !important;
 }
+html[data-ui-style="pixel-terraria"] .misc-hub-tile:hover,
+html[data-ui-style="pixel-terraria"] .settings-hub-tile:hover {
+  border-color: #facc15 !important;
+  border-top-color: #fef08a !important;
+  box-shadow:
+    inset 0 2px 0 rgba(254, 249, 195, 0.34),
+    inset 0 -3px 0 rgba(6, 10, 28, 0.72),
+    0 0 18px rgba(250, 204, 21, 0.22),
+    5px 5px 0 #040714 !important;
+}
+/* Chunky 16-bit Sapphire & Treasure-Gold Arcade-Press RPG Buttons */
 html[data-ui-style="pixel-terraria"] .btn,
 html[data-ui-style="pixel-terraria"] .glass-circle-btn,
-html[data-ui-style="pixel-terraria"] .glass-search-bar,
 html[data-ui-style="pixel-terraria"] .glass-brand,
-html[data-ui-style="pixel-terraria"] .win-controls {
-  border: 2px solid #5874d1 !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 3px 0 #080c21 !important;
+html[data-ui-style="pixel-terraria"] .win-controls,
+html[data-ui-style="pixel-terraria"] .settings-big-btn,
+html[data-ui-style="pixel-terraria"] .settings-style-card,
+html[data-ui-style="pixel-terraria"] .settings-font-card {
+  background: linear-gradient(180deg, #2d4496 0%, #1d2d69 65%, #162354 100%) !important;
+  border: 2px solid #5875db !important;
+  border-top-color: #93b0ff !important;
+  border-bottom-color: #243678 !important;
+  box-shadow:
+    inset 0 2px 0 rgba(191, 219, 254, 0.3),
+    inset 0 -3px 0 rgba(7, 11, 30, 0.68),
+    0 3px 0 #040714 !important;
 }
 html[data-ui-style="pixel-terraria"] .btn:hover,
-html[data-ui-style="pixel-terraria"] .glass-circle-btn:hover {
-  border-color: #fde047 !important;
-  color: #fef08a;
+html[data-ui-style="pixel-terraria"] .glass-circle-btn:hover,
+html[data-ui-style="pixel-terraria"] .settings-big-btn:hover,
+html[data-ui-style="pixel-terraria"] .settings-style-card:hover,
+html[data-ui-style="pixel-terraria"] .settings-font-card:hover {
+  background: linear-gradient(180deg, #3a56ba 0%, #263b87 65%, #1c2c66 100%) !important;
+  border-color: #facc15 !important;
+  border-top-color: #fef08a !important;
+  color: #fef9c3 !important;
 }
-html[data-ui-style="pixel-terraria"] .btn:active {
-  transform: translateY(2px) !important;
-  box-shadow: 0 1px 0 #080c21 !important;
+html[data-ui-style="pixel-terraria"] .btn:active,
+html[data-ui-style="pixel-terraria"] .glass-circle-btn:active {
+  transform: translate3d(0, 3px, 0) !important;
+  box-shadow: inset 0 2px 0 rgba(7, 11, 30, 0.55), 0 0 0 #040714 !important;
 }
 html[data-ui-style="pixel-terraria"] .btn-primary,
 html[data-ui-style="pixel-terraria"] .btn-connect {
-  background: linear-gradient(180deg, #e5a312 0%, #a86506 100%) !important;
-  border-color: #fef08a !important;
+  background: linear-gradient(180deg, #fbbf24 0%, #d97706 54%, #92400e 100%) !important;
+  border: 2px solid #f59e0b !important;
+  border-top-color: #fef9c3 !important;
+  border-bottom-color: #451a03 !important;
   color: #fffbeb !important;
+  font-weight: 700;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 251, 235, 0.55),
+    inset 0 -3px 0 rgba(69, 26, 3, 0.62),
+    0 3px 0 #040714 !important;
+}
+html[data-ui-style="pixel-terraria"] .btn-primary:hover,
+html[data-ui-style="pixel-terraria"] .btn-connect:hover {
+  background: linear-gradient(180deg, #fde047 0%, #eab308 54%, #b45309 100%) !important;
+  color: #fff !important;
+}
+html[data-ui-style="pixel-terraria"] .chip,
+html[data-ui-style="pixel-terraria"] .tag,
+html[data-ui-style="pixel-terraria"] .misc-hub-badge {
+  background: linear-gradient(180deg, #213273, #162252) !important;
+  border: 1.5px solid #5673d6 !important;
+  box-shadow: inset 0 1px 0 rgba(191, 219, 254, 0.24), 0 2px 0 #050816 !important;
+}
+html[data-ui-style="pixel-terraria"] .chip.active,
+html[data-ui-style="pixel-terraria"] .tag-accent,
+html[data-ui-style="pixel-terraria"] .settings-style-card.active,
+html[data-ui-style="pixel-terraria"] .settings-font-card.active,
+html[data-ui-style="pixel-terraria"] .settings-big-btn.active {
+  background: linear-gradient(180deg, #3b4b9c 0%, #243173 100%) !important;
+  border: 2px solid #facc15 !important;
+  border-top-color: #fef08a !important;
+  color: #fef9c3 !important;
+  box-shadow: inset 0 2px 0 rgba(254, 249, 195, 0.35), 0 0 14px rgba(250, 204, 21, 0.24), 0 3px 0 #040714 !important;
+}
+/* Recessed Terraria Dialogue Box / Inventory Item Slots */
+html[data-ui-style="pixel-terraria"] .glass-search-bar,
+html[data-ui-style="pixel-terraria"] .form-input,
+html[data-ui-style="pixel-terraria"] .wiki-search-input,
+html[data-ui-style="pixel-terraria"] .sprite-slot,
+html[data-ui-style="pixel-terraria"] .misc-hub-sprite-box,
+html[data-ui-style="pixel-terraria"] .char-shimmer-chip {
+  background: linear-gradient(180deg, #0d1533 0%, #14204a 100%) !important;
+  border: 2px solid #3c54ab !important;
+  border-top-color: #21306b !important;
+  border-bottom-color: #6b88e6 !important;
+  box-shadow: inset 0 2px 5px rgba(3, 6, 18, 0.72), 0 2px 0 #040714 !important;
+}
+/* Terraria Boss / Life-Crystal Style Pixel Progress Bars */
+html[data-ui-style="pixel-terraria"] .craft-glass-bar,
+html[data-ui-style="pixel-terraria"] .progress-bar,
+html[data-ui-style="pixel-terraria"] .stage-path-track,
+html[data-ui-style="pixel-terraria"] .char-hp-track,
+html[data-ui-style="pixel-terraria"] .char-angler-track,
+html[data-ui-style="pixel-terraria"] .pro-dps-track,
+html[data-ui-style="pixel-terraria"] .acad-stat-track,
+html[data-ui-style="pixel-terraria"] .mob-mini-track {
+  background: #080d22 !important;
+  border: 2px solid #4964c4 !important;
+  box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.65) !important;
+}
+html[data-ui-style="pixel-terraria"] .craft-glass-fill,
+html[data-ui-style="pixel-terraria"] .progress-fill,
+html[data-ui-style="pixel-terraria"] .stage-path-fill {
+  background: linear-gradient(180deg, #4ade80 0%, #16a34a 55%, #15803d 100%) !important;
+  box-shadow: inset 0 2px 0 rgba(220, 252, 231, 0.45) !important;
 }
 
 /* ---------- 3. LIVING AETHER / SHIMMER CRYSTAL (aether-prism — ZERO-LAG 144HZ GPU ONLY, BORDERLESS NEBULA CREST FRAMES) ---------- */
@@ -7367,7 +7519,6 @@ html[data-ui-style="aether-prism"] .drop-card,
 html[data-ui-style="aether-prism"] .build-item-btn,
 html[data-ui-style="aether-prism"] .boss-row,
 html[data-ui-style="aether-prism"] .glass-brand,
-html[data-ui-style="aether-prism"] .win-controls,
 html[data-ui-style="aether-prism"] .toast,
 html[data-ui-style="aether-prism"] .world-badge-pill,
 html[data-ui-style="aether-prism"] .live-game-pill,
@@ -7447,6 +7598,13 @@ html[data-ui-style="aether-prism"] .misc-hub-sprite-box {
   box-shadow:
     inset 0 2px 8px rgba(2, 1, 10, 0.65),
     inset 0 -1px 0 rgba(192, 132, 252, 0.24) !important;
+}
+html[data-ui-style="aether-prism"] .win-controls {
+  border: 0 !important;
+  flex-shrink: 0 !important;
+  overflow: visible !important;
+  background: linear-gradient(135deg, #1d143d 0%, #14122e 100%) !important;
+  box-shadow: inset 0 1.5px 0 rgba(216, 180, 254, 0.3), 0 6px 16px rgba(3, 1, 14, 0.56) !important;
 }
 /* Primary & Active Controls: Radiant Shimmer Crystal Fill (ZERO border, high-contrast!) */
 html[data-ui-style="aether-prism"] .btn-primary,
@@ -8105,15 +8263,22 @@ html[data-ui-style="minimal-soft"] .glass-sidebar.is-expanded .gnav-item.active:
 .smp-frost-glass .smp-btn.pri { background: linear-gradient(180deg, #1db86c, #127d47); }
 
 .smp-pixel-terraria {
-  background: linear-gradient(180deg, #1e2d66, #131c42);
+  background:
+    linear-gradient(#fde047, #d97706) 4px 4px / 4px 4px no-repeat,
+    linear-gradient(#fde047, #d97706) calc(100% - 4px) 4px / 4px 4px no-repeat,
+    linear-gradient(#fde047, #d97706) 4px calc(100% - 4px) / 4px 4px no-repeat,
+    linear-gradient(#fde047, #d97706) calc(100% - 4px) calc(100% - 4px) / 4px 4px no-repeat,
+    linear-gradient(180deg, #1f306e, #111b40);
   border-radius: 4px;
-  border: 2px solid #5670c7;
-  box-shadow: inset 0 0 0 2px #090e24, 3px 3px 0 #050816;
+  border: 2px solid #4e6ad1;
+  border-top-color: #8eaaff;
+  border-bottom-color: #25377a;
+  box-shadow: inset 0 1px 0 rgba(191, 219, 254, 0.3), inset 0 -2px 0 #070b1c, 3px 3px 0 #040714;
 }
-.smp-pixel-terraria .smp-bar { background: #93c5fd; border-radius: 2px; }
-.smp-pixel-terraria .smp-dot { background: #fde047; border-radius: 3px; }
-.smp-pixel-terraria .smp-btn { border-radius: 4px; background: #26397d; border: 2px solid #5670c7; }
-.smp-pixel-terraria .smp-btn.pri { background: #ca8a04; border-color: #fef08a; }
+.smp-pixel-terraria .smp-bar { background: linear-gradient(180deg, #4ade80, #15803d); border-radius: 2px; border: 1px solid #4964c4; }
+.smp-pixel-terraria .smp-dot { background: linear-gradient(180deg, #fde047, #b45309); border-radius: 3px; border: 1px solid #fef9c3; }
+.smp-pixel-terraria .smp-btn { border-radius: 4px; background: linear-gradient(180deg, #2d4496, #19275c); border: 1.5px solid #5875db; border-top-color: #93b0ff; box-shadow: 0 2px 0 #040714; }
+.smp-pixel-terraria .smp-btn.pri { background: linear-gradient(180deg, #fbbf24, #92400e); border-color: #fef08a; }
 
 .smp-aether-prism {
   background:
