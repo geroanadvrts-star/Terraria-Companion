@@ -352,6 +352,12 @@ window.WikiModule = (() => {
         openArticle(quick.dataset.quickWiki, window.App.getLang(), { newTab: true });
         return;
       }
+      const openBtn = e.target.closest("[data-open-wiki]");
+      if (openBtn) {
+        e.preventDefault();
+        openArticle(openBtn.dataset.openWiki, openBtn.dataset.wikiLang || "ru", { newTab: true });
+        return;
+      }
       const bm = e.target.closest("[data-open-bookmark]");
       if (bm) {
         e.preventDefault();
@@ -395,6 +401,12 @@ window.WikiModule = (() => {
           if (b) b.classList.remove("btn-primary");
         }
         openArticle(quick.dataset.quickWiki, window.App.getLang(), { newTab: wantNewTab });
+        return;
+      }
+      const openBtn = e.target.closest("[data-open-wiki]");
+      if (openBtn) {
+        e.preventDefault();
+        openArticle(openBtn.dataset.openWiki, openBtn.dataset.wikiLang || "ru", { newTab: true });
         return;
       }
       const bm = e.target.closest("[data-open-bookmark]");
@@ -463,25 +475,39 @@ window.WikiModule = (() => {
         window.App.openExternal(currentArticle.url);
         return;
       }
+      const mobModeBtn = e.target.closest("[data-mob-drop-mode]");
+      if (mobModeBtn && currentArticle) {
+        const mode = mobModeBtn.dataset.mobDropMode || "all";
+        const tab = getActiveTab();
+        if (tab) tab.mobDropMode = mode;
+        const wrap = document.getElementById("wikiMobDropsMount");
+        if (wrap) {
+          const st = currentArticle.structured || {};
+          wrap.innerHTML = renderMobDropsInnerHtml(currentArticle, st.mobDrops || [], st.mobCoins || "", mode);
+          updateDropCalcDisplay(wrap);
+        }
+        return;
+      }
       const presetBtn = e.target.closest("[data-drop-preset]");
       if (presetBtn) {
-        const inp = document.getElementById("wikiDropCalcKills");
+        const bar = presetBtn.closest(".drop-calc-bar");
+        const inp = bar ? bar.querySelector("[data-drop-calc-kills]") : document.getElementById("wikiDropCalcKills");
         if (inp) {
           inp.value = presetBtn.dataset.dropPreset;
-          updateDropCalcDisplay();
+          updateDropCalcDisplay(bar || undefined);
         }
         return;
       }
     });
 
     view.addEventListener("input", (e) => {
-      if (e.target && (e.target.id === "wikiDropCalcKills" || e.target.id === "wikiDropCalcSource")) {
-        updateDropCalcDisplay();
+      if (e.target && (e.target.matches("[data-drop-calc-kills]") || e.target.matches("[data-drop-calc-source]"))) {
+        updateDropCalcDisplay(e.target.closest(".drop-calc-bar"));
       }
     });
     view.addEventListener("change", (e) => {
-      if (e.target && (e.target.id === "wikiDropCalcKills" || e.target.id === "wikiDropCalcSource")) {
-        updateDropCalcDisplay();
+      if (e.target && (e.target.matches("[data-drop-calc-kills]") || e.target.matches("[data-drop-calc-source]"))) {
+        updateDropCalcDisplay(e.target.closest(".drop-calc-bar"));
       }
     });
   }
@@ -607,6 +633,7 @@ window.WikiModule = (() => {
     } else {
       tab.title = title;
       tab.lang = useLang;
+      tab.mobDropMode = "all";
     }
     tab.reqSeq = (tab.reqSeq || 0) + 1;
     const mySeq = tab.reqSeq;
@@ -738,27 +765,229 @@ window.WikiModule = (() => {
     el.innerHTML = renderBookmarkChips(window.App.getState().bookmarks || []);
   }
 
-  function updateDropCalcDisplay() {
-    const sel = document.getElementById("wikiDropCalcSource");
-    const killsInput = document.getElementById("wikiDropCalcKills");
-    const outEl = document.getElementById("wikiDropCalcOut");
-    const metaEl = document.getElementById("wikiDropCalcMeta");
-    if (!killsInput || !outEl) return;
-    const rate = parseFloat(sel ? sel.value : (killsInput.dataset.defaultRate || "0"));
-    const n = Math.max(1, Math.min(100000, parseInt(killsInput.value, 10) || 1));
-    if (!rate || rate <= 0 || rate >= 1) {
-      outEl.textContent = "—";
-      if (metaEl) metaEl.textContent = "";
-      return;
+  function updateDropCalcDisplay(scopeEl) {
+    const root = scopeEl || document.getElementById("wikiReaderMount");
+    if (!root) return;
+    const bars = root.classList && root.classList.contains("drop-calc-bar")
+      ? [root]
+      : Array.from(root.querySelectorAll(".drop-calc-bar"));
+    bars.forEach(bar => {
+      const sel = bar.querySelector("[data-drop-calc-source]");
+      const killsInput = bar.querySelector("[data-drop-calc-kills]");
+      const outEl = bar.querySelector("[data-drop-calc-out]");
+      const metaEl = bar.querySelector("[data-drop-calc-meta]");
+      if (!killsInput || !outEl) return;
+      const rate = parseFloat(sel ? sel.value : (killsInput.dataset.defaultRate || "0"));
+      const n = Math.max(1, Math.min(100000, parseInt(killsInput.value, 10) || 1));
+      if (!rate || rate <= 0 || rate >= 1) {
+        outEl.textContent = "—";
+        if (metaEl) metaEl.textContent = "";
+        return;
+      }
+      const prob = 1 - Math.pow(1 - rate, n);
+      outEl.textContent = formatPct(prob);
+      outEl.style.color = prob >= 0.8 ? "var(--accent)" : (prob >= 0.45 ? "var(--gold)" : "#fff");
+      if (metaEl) {
+        const k50 = Math.max(1, Math.ceil(Math.log(0.5) / Math.log(1 - rate)));
+        const k90 = Math.max(1, Math.ceil(Math.log(0.1) / Math.log(1 - rate)));
+        metaEl.textContent = `50% за ${k50} • 90% за ${k90}`;
+      }
+    });
+  }
+
+  function buildDropCalcHtml(calcDrops, titleText = "Калькулятор шанса", killsLabel = "Попыток:") {
+    if (!calcDrops || !calcDrops.length) return "";
+    return `
+      <div class="drop-calc-bar">
+        <div class="drop-calc-left">
+          <span class="drop-calc-lbl">${escapeHtml(titleText)}</span>
+          ${calcDrops.length > 1 ? `
+            <select class="drop-calc-select" data-drop-calc-source>
+              ${calcDrops.map((cd, i) => `<option value="${cd.rate}" ${i === 0 ? "selected" : ""}>${escapeHtml(cd.label)}</option>`).join("")}
+            </select>
+          ` : `<span class="drop-calc-single">${escapeHtml(calcDrops[0].label)}</span>`}
+        </div>
+        <div class="drop-calc-controls">
+          <label class="drop-calc-field">
+            <span>${escapeHtml(killsLabel)}</span>
+            <input class="drop-calc-kills" data-drop-calc-kills type="number" min="1" max="100000" value="50" data-default-rate="${calcDrops[0].rate}" />
+          </label>
+          <div class="drop-calc-presets">
+            <button type="button" class="chip drop-preset-btn" data-drop-preset="10">10</button>
+            <button type="button" class="chip drop-preset-btn" data-drop-preset="50">50</button>
+            <button type="button" class="chip drop-preset-btn" data-drop-preset="100">100</button>
+            <button type="button" class="chip drop-preset-btn" data-drop-preset="250">250</button>
+          </div>
+          <div class="drop-calc-result">
+            <strong class="num" data-drop-calc-out>—</strong>
+            <span class="drop-calc-meta num" data-drop-calc-meta></span>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function prepareMobDropsForMode(mobDrops, modeFilter) {
+    if (!mobDrops || !mobDrops.length) return [];
+    if (modeFilter === "classic") {
+      return mobDrops.filter(d => !d.mode || d.mode === "classic");
     }
-    const prob = 1 - Math.pow(1 - rate, n);
-    outEl.textContent = formatPct(prob);
-    outEl.style.color = prob >= 0.8 ? "var(--accent)" : (prob >= 0.45 ? "var(--gold)" : "#fff");
-    if (metaEl) {
-      const k50 = Math.max(1, Math.ceil(Math.log(0.5) / Math.log(1 - rate)));
-      const k90 = Math.max(1, Math.ceil(Math.log(0.1) / Math.log(1 - rate)));
-      metaEl.textContent = `50% за ${k50} • 90% за ${k90}`;
+    if (modeFilter === "expert") {
+      return mobDrops.filter(d => !d.mode || d.mode === "expert");
     }
+    if (modeFilter === "master") {
+      return mobDrops.filter(d => !d.mode || d.mode === "expert" || d.mode === "master");
+    }
+
+    // "all": merge identical items that appear in both Classic and Expert (Treasure Bag)
+    const out = [];
+    const byKey = new Map();
+    for (const raw of mobDrops) {
+      const d = { ...raw };
+      const key = `${(d.title || d.name || "").toLowerCase()}||${(d.group || "").toLowerCase()}`;
+      const existing = byKey.get(key);
+      if (existing && (
+        (existing.mode === "classic" && d.mode === "expert") ||
+        (existing.mode === "expert" && d.mode === "classic")
+      )) {
+        existing.mode = "";
+        existing.inBag = false;
+        if (d.rate && existing.rate && d.rate !== existing.rate && !existing.rate.includes(d.rate)) {
+          existing.rate = `${existing.rate} / ${d.rate}`;
+        } else if (!existing.rate && d.rate) {
+          existing.rate = d.rate;
+        }
+        if (d.qty && !existing.qty) existing.qty = d.qty;
+        if (d.note && !existing.note) existing.note = d.note;
+        if (d.img && !existing.img) existing.img = d.img;
+        continue;
+      }
+      byKey.set(key, d);
+      out.push(d);
+    }
+    return out;
+  }
+
+  function renderMobDropCard(d, idx, articleLang, modeFilter) {
+    const owned = window.App && window.App.getOwnedInfo ? window.App.getOwnedInfo(d.name, d.title) : null;
+    const isOwned = Boolean(owned && owned.count > 0);
+    const modeLabel = d.mode === "master"
+      ? `<span class="tag tag-master" style="padding:1px 6px;font-size:10px;">Мастер</span>`
+      : d.mode === "expert"
+        ? `<span class="tag tag-purple" style="padding:1px 6px;font-size:10px;">Эксперт+</span>`
+        : d.mode === "classic"
+          ? `<span class="tag" style="padding:1px 6px;font-size:10px;">Классика</span>`
+          : "";
+    const bagBadge = d.inBag && modeFilter !== "classic"
+      ? `<span class="tag tag-gold" style="padding:1px 6px;font-size:10px;" title="Выпадает из мешка с сокровищами">Мешок</span>`
+      : "";
+    const cardTone = d.mode === "master"
+      ? "mob-drop-master"
+      : d.mode === "expert"
+        ? "mob-drop-expert"
+        : "";
+    const tipParts = [d.name];
+    if (d.rate) tipParts.push(`Шанс: ${d.rate}`);
+    if (d.qty) tipParts.push(`Кол-во: ${d.qty}`);
+    if (d.note) tipParts.push(d.note);
+    if (isOwned) tipParts.push(`У тебя: x${owned.count}`);
+
+    return `
+      <button class="drop-card mob-drop-card ${cardTone} ${isOwned ? "is-owned" : ""}" type="button"
+        data-open-wiki="${escapeHtml(d.title || d.name)}" data-wiki-lang="${escapeHtml(d.lang || articleLang)}"
+        title="${escapeHtml(tipParts.join(" • "))}">
+        <span class="item-mini-slot drop-slot">
+          ${d.img ? `<img class="t-sprite" src="${escapeHtml(d.img)}" alt="" ${idx >= 18 ? 'loading="lazy"' : ""} />` : ""}
+        </span>
+        <span class="drop-info">
+          <span class="drop-name-row">
+            <span class="drop-name">${escapeHtml(d.name)}</span>
+            ${isOwned ? `<span class="mob-drop-own-pill num">✓ x${owned.count}</span>` : ""}
+          </span>
+          <span class="drop-meta">
+            ${d.rate ? `<strong class="drop-rate num">${escapeHtml(d.rate)}</strong>` : ""}
+            ${d.qty ? `<span class="drop-qty num">x${escapeHtml(d.qty)}</span>` : ""}
+            ${modeLabel}
+            ${bagBadge}
+          </span>
+          ${d.note ? `<span class="drop-note">${escapeHtml(d.note)}</span>` : ""}
+        </span>
+      </button>
+    `;
+  }
+
+  function renderMobDropsInnerHtml(article, mobDrops, mobCoins, modeFilter) {
+    const hasModes = mobDrops.some(d => d.mode === "classic" || d.mode === "expert" || d.mode === "master");
+    const visible = prepareMobDropsForMode(mobDrops, modeFilter);
+
+    // Group consecutive drops by d.group while preserving Wiki order
+    const segments = [];
+    for (const d of visible) {
+      const grp = d.group || "";
+      const last = segments[segments.length - 1];
+      if (last && last.group === grp) {
+        last.items.push(d);
+      } else {
+        segments.push({ group: grp, items: [d] });
+      }
+    }
+
+    let cardIdx = 0;
+    const bodyHtml = segments.map(seg => `
+      ${seg.group ? `<div class="mob-drop-group-hdr">${escapeHtml(seg.group)}</div>` : ""}
+      <div class="drop-grid">
+        ${seg.items.map(d => renderMobDropCard(d, cardIdx++, article.lang, modeFilter)).join("")}
+      </div>
+    `).join("");
+
+    const calcDrops = [];
+    const seenCalc = new Set();
+    visible.forEach(d => {
+      const p = parseDropRate(d.rate);
+      if (p) {
+        const key = `${d.name}|${d.rate}`;
+        if (!seenCalc.has(key)) {
+          seenCalc.add(key);
+          calcDrops.push({ label: `${d.name} — ${d.rate}`, rate: p });
+        }
+      }
+    });
+    const calcHtml = buildDropCalcHtml(calcDrops, "Шанс выбить с моба", "Убийств:");
+
+    const modeTabs = [
+      { id: "all", label: "Все" },
+      { id: "classic", label: "Классика" },
+      { id: "expert", label: "Эксперт" },
+      { id: "master", label: "Мастер" }
+    ];
+
+    return `
+      <div class="wiki-obtain-head">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span class="wiki-obtain-title">Возможный дроп</span>
+          <span class="tag tag-accent num">${visible.length}</span>
+          ${mobCoins ? `
+            <span class="tag tag-gold mob-coins-pill" title="Выпадающие монеты">
+              <img class="t-sprite mob-coin-ico" src="/api/wiki/sprite?title=%D0%97%D0%BE%D0%BB%D0%BE%D1%82%D0%B0%D1%8F%20%D0%BC%D0%BE%D0%BD%D0%B5%D1%82%D0%B0" alt="" />
+              <span class="num">${escapeHtml(mobCoins)}</span>
+            </span>
+          ` : ""}
+        </div>
+        ${hasModes ? `
+          <div class="mob-drop-modes" role="tablist">
+            ${modeTabs.map(m => `
+              <button type="button" class="chip mob-mode-chip ${modeFilter === m.id ? "active" : ""}" data-mob-drop-mode="${m.id}">
+                ${m.label}
+              </button>
+            `).join("")}
+          </div>
+        ` : ""}
+      </div>
+      ${visible.length
+        ? bodyHtml
+        : `<div class="wiki-obtain-note" style="margin-top:0;border-top:none;padding-top:0;">Для выбранного режима сложности отдельных предметов нет.</div>`}
+      ${calcHtml}
+    `;
   }
 
   function annotateOwnedRecipeSlots(mount) {
@@ -795,6 +1024,8 @@ window.WikiModule = (() => {
     const blocks = st.blocks || [];
     const stats = st.stats || [];
     const drops = st.drops || [];
+    const mobDrops = st.mobDrops || [];
+    const mobCoins = st.mobCoins || "";
     const shop = st.shop || null;
     const craftObtain = st.craftObtain || null;
     const shimmerObtain = st.shimmerObtain || [];
@@ -988,32 +1219,12 @@ window.WikiModule = (() => {
         calcDrops.push({ label, rate: p });
       }
     });
-    const dropCalcHtml = calcDrops.length ? `
-      <div class="drop-calc-bar">
-        <div class="drop-calc-left">
-          <span class="drop-calc-lbl">Калькулятор шанса</span>
-          ${calcDrops.length > 1 ? `
-            <select id="wikiDropCalcSource" class="drop-calc-select">
-              ${calcDrops.map((cd, i) => `<option value="${cd.rate}" ${i === 0 ? "selected" : ""}>${escapeHtml(cd.label)}</option>`).join("")}
-            </select>
-          ` : `<span class="drop-calc-single">${escapeHtml(calcDrops[0].label)}</span>`}
-        </div>
-        <div class="drop-calc-controls">
-          <label class="drop-calc-field">
-            <span>Попыток:</span>
-            <input id="wikiDropCalcKills" class="drop-calc-kills" type="number" min="1" max="100000" value="50" data-default-rate="${calcDrops[0].rate}" />
-          </label>
-          <div class="drop-calc-presets">
-            <button type="button" class="chip drop-preset-btn" data-drop-preset="10">10</button>
-            <button type="button" class="chip drop-preset-btn" data-drop-preset="50">50</button>
-            <button type="button" class="chip drop-preset-btn" data-drop-preset="100">100</button>
-            <button type="button" class="chip drop-preset-btn" data-drop-preset="250">250</button>
-          </div>
-          <div class="drop-calc-result">
-            <strong id="wikiDropCalcOut" class="num">—</strong>
-            <span id="wikiDropCalcMeta" class="drop-calc-meta num"></span>
-          </div>
-        </div>
+    const dropCalcHtml = buildDropCalcHtml(calcDrops, "Калькулятор шанса", "Попыток:");
+
+    const mobModeFilter = (activeTab && activeTab.mobDropMode) || "all";
+    const mobDropsHtml = (mobDrops.length || mobCoins) ? `
+      <div class="glass-card wiki-obtain-card wiki-mobdrops-card" id="wikiMobDropsMount">
+        ${renderMobDropsInnerHtml(article, mobDrops, mobCoins, mobModeFilter)}
       </div>
     ` : "";
 
@@ -1054,8 +1265,8 @@ window.WikiModule = (() => {
           </div>
         ` : "");
 
-    mount.innerHTML = `<div class="wiki-custom-stack">${heroHtml}${obtainHtml}${sectionsHtml}</div>`;
-    if (calcDrops.length) updateDropCalcDisplay();
+    mount.innerHTML = `<div class="wiki-custom-stack">${heroHtml}${mobDropsHtml}${obtainHtml}${sectionsHtml}</div>`;
+    updateDropCalcDisplay(mount);
     annotateOwnedRecipeSlots(mount);
   }
 

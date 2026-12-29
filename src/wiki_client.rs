@@ -360,7 +360,7 @@ impl WikiClient {
         {
             let conn = self.db.lock().unwrap();
             let keys: Vec<String> = conn
-                .prepare("SELECT cache_key FROM cache WHERE cache_key LIKE 'article:v11:%' LIMIT 400")
+                .prepare("SELECT cache_key FROM cache WHERE cache_key LIKE 'article:v12:%' LIMIT 400")
                 .ok()
                 .and_then(|mut stmt| {
                     stmt.query_map([], |r| r.get::<_, String>(0))
@@ -880,7 +880,7 @@ impl WikiClient {
         if clean_title.is_empty() {
             return Err("Пустое название статьи".to_string());
         }
-        let cache_key = format!("article:v11:{}:{}", lang, clean_title.to_lowercase());
+        let cache_key = format!("article:v12:{}:{}", lang, clean_title.to_lowercase());
         if !refresh {
             if let Some(mut cached) = self.cache_get(&cache_key, ARTICLE_TTL_SECONDS) {
                 cached["cached"] = json!(true);
@@ -1060,7 +1060,7 @@ impl WikiClient {
         });
 
         self.cache_set(cache_key, &result);
-        let resolved_key = format!("article:v11:{}:{}", lang, display_title.to_lowercase());
+        let resolved_key = format!("article:v12:{}:{}", lang, display_title.to_lowercase());
         if resolved_key != cache_key {
             self.cache_set(&resolved_key, &result);
         }
@@ -1654,11 +1654,15 @@ fn sanitize_wiki_html(raw_html: &str, lang: &str, page_title: &str) -> (String, 
 
     let mut main_ib = None;
     let mut drop_ibs = Vec::new();
+    let mut npc_ibs = Vec::new();
     for ib in root_el.select(&sel(".infobox")) {
         if has_class(ib, "drop") || has_class(ib, "drops") {
             drop_ibs.push(ib);
-        } else if main_ib.is_none() {
-            main_ib = Some(ib);
+        } else {
+            npc_ibs.push(ib);
+            if main_ib.is_none() {
+                main_ib = Some(ib);
+            }
         }
     }
 
@@ -1794,6 +1798,8 @@ fn sanitize_wiki_html(raw_html: &str, lang: &str, page_title: &str) -> (String, 
             }
         }
     }
+
+    let (mob_drops, mob_coins) = extract_mob_drops(&npc_ibs, lang);
 
     // 2. Single-pass clean render split by H2 sections
     let mut ctx = RenderCtx::default();
@@ -1985,6 +1991,8 @@ fn sanitize_wiki_html(raw_html: &str, lang: &str, page_title: &str) -> (String, 
         "tooltip": tooltip_text,
         "stats": stats,
         "drops": drops.into_iter().take(24).collect::<Vec<_>>(),
+        "mobDrops": mob_drops.into_iter().take(72).collect::<Vec<_>>(),
+        "mobCoins": mob_coins,
         "buyPrice": buy_price,
         "shop": shop_info,
         "craftObtain": craft_obtain,
@@ -1996,6 +2004,329 @@ fn sanitize_wiki_html(raw_html: &str, lang: &str, page_title: &str) -> (String, 
     });
 
     (full_clean_html, sections_toc, structured)
+}
+
+fn elem_text_filtered(el: ElementRef<'_>, skip_classes: &[&str], skip_tags: &[&str]) -> String {
+    let root_id = el.id();
+    let mut out = String::new();
+    for desc in el.descendants() {
+        if let Node::Text(t) = desc.value() {
+            let mut blocked = false;
+            for anc in desc.ancestors() {
+                if anc.id() == root_id {
+                    break;
+                }
+                if let Some(ae) = ElementRef::wrap(anc) {
+                    let tag = ae.value().name();
+                    if skip_tags.contains(&tag) || skip_classes.iter().any(|c| has_class(ae, c)) {
+                        blocked = true;
+                        break;
+                    }
+                }
+            }
+            if !blocked {
+                out.push_str(t);
+            }
+        }
+    }
+    collapse_ws(&out)
+}
+
+fn extract_mode_text_clean(el: ElementRef<'_>, lang: &str) -> String {
+    let mut parts = Vec::new();
+    let mode_sel = sel(".m-normal, .m-expert, .m-expert-master, .m-master");
+    for sp in el.select(&mode_sel) {
+        let mut t = elem_text_filtered(sp, &["reference", "eico"], &["sup", "s"]);
+        if lang == "ru" {
+            t = rename_crimtane(&t);
+        }
+        if !t.is_empty() && !parts.contains(&t) {
+            parts.push(t);
+        }
+    }
+    if parts.is_empty() {
+        let mut raw = elem_text_filtered(el, &["reference", "eico"], &["sup", "s"]);
+        if lang == "ru" {
+            raw = rename_crimtane(&raw);
+        }
+        if !raw.is_empty() {
+            parts.push(raw);
+        }
+    }
+    parts.join(" / ")
+}
+
+fn extract_mob_drops(npc_ibs: &[ElementRef<'_>], lang: &str) -> (Vec<Value>, Option<String>) {
+    let mut mob_drops: Vec<Value> = Vec::new();
+    let mut seen: HashSet<(String, String, bool, String)> = HashSet::new();
+    let mut coins_parts: Vec<String> = Vec::new();
+    let mut bag_coins: Option<String> = None;
+
+    let sec_sel = sel(".section.drops");
+    let money_td_sel = sel("table.drops.money td");
+    let mode_sel = sel(".m-normal, .m-expert, .m-expert-master, .m-master");
+    let ul_sel = sel("ul.drops.items");
+    let span_i_sel = sel("span.i");
+    let img_sel = sel("img");
+    let a_sel = sel("a");
+    let note_sel = sel(".note, .note-text");
+    let dd_sel = sel("dl dd");
+    let coin_sel = sel(".coin");
+
+    for ib in npc_ibs {
+        for sec in ib.select(&sec_sel) {
+            // 1. Coins from table.drops.money
+            if coins_parts.is_empty() {
+                if let Some(mtd) = sec.select(&money_td_sel).next() {
+                    let mut m_parts = Vec::new();
+                    for sp in mtd.select(&mode_sel) {
+                        let t = elem_text_filtered(sp, &["reference", "eico"], &["sup", "s"]);
+                        if !t.is_empty() && !m_parts.contains(&t) {
+                            m_parts.push(t);
+                        }
+                    }
+                    if m_parts.is_empty() {
+                        let raw = elem_text_filtered(mtd, &["reference", "eico"], &["sup", "s"]);
+                        if !raw.is_empty() {
+                            m_parts.push(raw);
+                        }
+                    }
+                    coins_parts = m_parts;
+                }
+            }
+
+            // 2. Dropped items from ul.drops.items
+            for ul in sec.select(&ul_sel) {
+                let mut cur_group = String::new();
+                let mut in_bag = false;
+
+                for child in ul.children() {
+                    let Some(li) = ElementRef::wrap(child) else { continue };
+                    if li.value().name() != "li" {
+                        continue;
+                    }
+                    if has_class(li, "lootstart") {
+                        in_bag = true;
+                        continue;
+                    }
+                    if has_class(li, "lootend") {
+                        in_bag = false;
+                        cur_group.clear();
+                        continue;
+                    }
+                    if has_class(li, "groupend") {
+                        cur_group.clear();
+                        continue;
+                    }
+                    if has_class(li, "groupstart") || has_class(li, "caption") {
+                        let mut g = elem_text_filtered(li, &["reference", "eico"], &["sup", "s"]);
+                        if lang == "ru" {
+                            g = rename_crimtane(&g);
+                        }
+                        cur_group = g;
+                        continue;
+                    }
+
+                    let divs: Vec<ElementRef<'_>> = li
+                        .children()
+                        .filter_map(ElementRef::wrap)
+                        .filter(|e| e.value().name() == "div")
+                        .collect();
+                    if divs.is_empty() {
+                        continue;
+                    }
+
+                    let mode_tag = if has_class(li, "m-master") {
+                        "master"
+                    } else if has_class(li, "m-expert-master") || has_class(li, "m-expert") {
+                        "expert"
+                    } else if has_class(li, "m-normal") {
+                        "classic"
+                    } else {
+                        ""
+                    };
+                    let item_in_bag = in_bag || has_class(li, "loot");
+
+                    let rate_val = divs
+                        .get(1)
+                        .map(|rd| extract_mode_text_clean(*rd, lang))
+                        .unwrap_or_default();
+
+                    let d0 = divs[0];
+                    if let Some(sp) = d0.select(&span_i_sel).next() {
+                        let img_src = sp.select(&img_sel).next().map(rewrite_img_src).unwrap_or_default();
+                        let mut name = elem_text_filtered(
+                            sp,
+                            &["note", "note-text", "eico", "reference"],
+                            &["sup", "s"],
+                        )
+                        .replace("« ", "«")
+                        .replace(" »", "»");
+                        if lang == "ru" {
+                            name = rename_crimtane(&name);
+                        }
+
+                        let sp_id = sp.id();
+                        let link = sp
+                            .select(&a_sel)
+                            .find(|a| {
+                                let in_note = a.ancestors().any(|anc| {
+                                    if anc.id() == sp_id {
+                                        return false;
+                                    }
+                                    ElementRef::wrap(anc)
+                                        .map(|e| has_class(e, "note") || has_class(e, "note-text") || has_class(e, "eico"))
+                                        .unwrap_or(false)
+                                });
+                                !in_note && !elem_text(*a).is_empty()
+                            })
+                            .or_else(|| sp.select(&a_sel).next());
+
+                        let (wiki_title, wiki_lang) = link
+                            .and_then(|a| a.value().attr("href"))
+                            .and_then(|h| resolve_internal_link(h, lang))
+                            .unwrap_or_else(|| (name.clone(), lang.to_string()));
+
+                        // Extract quantity from siblings after span.i inside d0 (e.g. <span class="nowrap">(20–50)</span> or <span class="am">5–10</span>)
+                        let mut qty_raw = String::new();
+                        let mut passed_sp = false;
+                        for ch in d0.children() {
+                            if ch.id() == sp_id {
+                                passed_sp = true;
+                                continue;
+                            }
+                            if !passed_sp {
+                                continue;
+                            }
+                            match ch.value() {
+                                Node::Text(t) => {
+                                    qty_raw.push_str(t);
+                                }
+                                Node::Element(_) => {
+                                    if let Some(ce) = ElementRef::wrap(ch) {
+                                        let tag = ce.value().name();
+                                        if matches!(tag, "dl" | "sup" | "br" | "div")
+                                            || has_class(ce, "note")
+                                            || has_class(ce, "note-text")
+                                            || has_class(ce, "eico")
+                                            || has_class(ce, "reference")
+                                        {
+                                            continue;
+                                        }
+                                        if has_class(ce, "nowrap") || has_class(ce, "am") || tag == "span" {
+                                            qty_raw.push_str(&elem_text_filtered(ce, &["reference", "eico"], &["sup", "s"]));
+                                        }
+                                    }
+                                }
+                                _ => {}
+                            }
+                        }
+                        let qty_clean = collapse_ws(&qty_raw);
+                        let qty_trimmed = qty_clean
+                            .trim_start_matches('(')
+                            .trim_end_matches(')')
+                            .trim()
+                            .trim_start_matches(['x', '×', 'X'])
+                            .trim()
+                            .to_string();
+                        let qty_val = if qty_trimmed.chars().any(|c| c.is_ascii_digit()) && qty_trimmed.len() <= 24 {
+                            qty_trimmed
+                        } else {
+                            String::new()
+                        };
+
+                        // Extract bonus sub-drops (<dl><dd>) & short note (.note / .note-text)
+                        let mut note_parts: Vec<String> = Vec::new();
+                        for dd in d0.select(&dd_sel) {
+                            let mut t = elem_text_filtered(dd, &["reference", "eico"], &["sup", "s"]);
+                            if lang == "ru" {
+                                t = rename_crimtane(&t);
+                            }
+                            if !t.is_empty() && !note_parts.contains(&t) {
+                                note_parts.push(t);
+                            }
+                        }
+                        for nt in d0.select(&note_sel) {
+                            let mut t = elem_text_filtered(nt, &["reference", "eico"], &["sup", "s"]);
+                            if lang == "ru" {
+                                t = rename_crimtane(&t);
+                            }
+                            let t = t.trim_start_matches('(').trim_end_matches(')').trim().to_string();
+                            if !t.is_empty() && !note_parts.contains(&t) {
+                                note_parts.push(t);
+                            }
+                        }
+                        let note_joined: String = note_parts.join(" • ").chars().take(120).collect();
+
+                        if !name.is_empty() {
+                            let key = (
+                                wiki_title.to_lowercase(),
+                                mode_tag.to_string(),
+                                item_in_bag,
+                                rate_val.clone(),
+                            );
+                            if seen.insert(key) {
+                                mob_drops.push(json!({
+                                    "name": name,
+                                    "title": wiki_title,
+                                    "lang": wiki_lang,
+                                    "img": img_src,
+                                    "qty": qty_val,
+                                    "rate": rate_val,
+                                    "mode": mode_tag,
+                                    "inBag": item_in_bag,
+                                    "group": cur_group,
+                                    "note": note_joined,
+                                }));
+                            }
+                        }
+                    } else {
+                        // Non-span.i row: usually Coins inside Treasure Bag (e.g. "Монеты (37 зол. 50 сереб.)")
+                        let raw_txt = elem_text_filtered(d0, &["reference", "eico"], &["sup", "s"]);
+                        let low = raw_txt.to_lowercase();
+                        if low.contains("монет") || low.contains("coin") {
+                            let coin_txt = d0
+                                .select(&coin_sel)
+                                .next()
+                                .map(|c| elem_text_filtered(c, &["reference"], &["sup"]))
+                                .unwrap_or_else(|| {
+                                    raw_txt
+                                        .split('(')
+                                        .nth(1)
+                                        .map(|s| s.trim_end_matches(')').trim().to_string())
+                                        .unwrap_or_default()
+                                });
+                            if !coin_txt.is_empty() {
+                                if item_in_bag {
+                                    if bag_coins.is_none() {
+                                        bag_coins = Some(coin_txt);
+                                    }
+                                } else if !coins_parts.contains(&coin_txt) {
+                                    coins_parts.push(coin_txt);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Build clean mobCoins string
+    if bag_coins.is_some() {
+        coins_parts.retain(|p| {
+            let l = p.to_lowercase();
+            !l.contains("мешка с сокровищами") && !l.contains("treasure bag")
+        });
+    }
+    let mob_coins = match (coins_parts.is_empty(), bag_coins) {
+        (false, Some(bc)) => Some(format!("{} • Мешок: {}", coins_parts.join(" / "), bc)),
+        (true, Some(bc)) => Some(format!("Мешок: {}", bc)),
+        (false, None) => Some(coins_parts.join(" / ")),
+        (true, None) => None,
+    };
+
+    (mob_drops, mob_coins)
 }
 
 fn extract_shop_info(lead_html: &str, lead_low: &str, buy_price: Option<&str>, lang: &str) -> Option<Value> {
