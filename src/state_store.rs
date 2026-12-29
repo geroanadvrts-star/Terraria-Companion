@@ -80,6 +80,9 @@ fn default_state() -> Value {
         "uiStyle": "frost-glass",
         "uiFont": "hubballi",
         "uiFontScale": "normal",
+        "bgEffect": "snow",
+        "cursorTrail": false,
+        "clickBurst": true,
         "bookmarks": [
             {"title": "Зенит", "lang": "ru"},
             {"title": "Терра-ботинки", "lang": "ru"},
@@ -211,9 +214,20 @@ impl StateStore {
                     "cyber-cut" => "aether-prism",
                     other => other,
                 };
-                if matches!(normalized, "frost-glass" | "pixel-terraria" | "aether-prism" | "retro-crt" | "minimal-soft") {
+                if matches!(normalized, "frost-glass" | "pixel-terraria" | "aether-prism" | "retro-crt" | "minimal-soft" | "neo-brutal" | "blueprint-cad") {
                     st["uiStyle"] = json!(normalized);
                 }
+            }
+            if let Some(bge) = p.get("bgEffect").and_then(|v| v.as_str()) {
+                if matches!(bge, "snow" | "fireflies" | "embers" | "stars" | "sakura" | "shimmer" | "off") {
+                    st["bgEffect"] = json!(bge);
+                }
+            }
+            if let Some(ct) = p.get("cursorTrail").and_then(|v| v.as_bool()) {
+                st["cursorTrail"] = json!(ct);
+            }
+            if let Some(cb) = p.get("clickBurst").and_then(|v| v.as_bool()) {
+                st["clickBurst"] = json!(cb);
             }
             if let Some(uf) = p.get("uiFont").and_then(|v| v.as_str()) {
                 if matches!(uf, "hubballi" | "inter" | "rubik" | "montserrat" | "jetbrains" | "pixel") {

@@ -2839,12 +2839,24 @@ body.is-desktop .win-resize-grip {
   height: 100%;
   filter: drop-shadow(0 -3px 10px rgba(225, 240, 255, 0.24));
 }
-body.snow-off .snow-canvas {
+body.canvas-off .snow-canvas {
   opacity: 0;
 }
-body.snow-off .snow-drifts {
+body.snow-off .snow-drifts,
+html[data-bg-effect]:not([data-bg-effect="snow"]) .snow-drifts {
   opacity: 0;
   transform: translate3d(0, 100%, 0);
+}
+html[data-bg-effect="embers"] body:not(.eco-mode) .app-frame::after {
+  content: "";
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 74px;
+  pointer-events: none;
+  z-index: 24;
+  background: linear-gradient(0deg, rgba(234, 88, 12, 0.24) 0%, rgba(249, 115, 22, 0.08) 48%, transparent 100%);
 }
 
 /* 9. Winter Frost Effect (Crystalline Ice Corners + Snow Cap on Glass Frames) */
@@ -8128,6 +8140,388 @@ html[data-ui-style="minimal-soft"] .glass-sidebar.is-expanded .gnav-item.active:
   box-shadow: 0 6px 18px rgba(16, 185, 129, 0.16), 0 2px 6px rgba(0, 0, 0, 0.35) !important;
 }
 
+/* ---------- 6. NEO-BRUTALISM / POP POSTER (neo-brutal — HALFTONE DOTS, SOLID OFFSET SHADOWS, SLAM CLICK) ---------- */
+html[data-ui-style="neo-brutal"] {
+  --bg-0: #13121a;
+  --bg-1: #1e1c28;
+  --bg-2: #272536;
+  --bg-3: #333047;
+  --glass-bg: linear-gradient(180deg, #1f1e2b, #1f1e2b);
+  --glass-btn-bg: linear-gradient(180deg, #292738, #292738);
+  --glass-btn-hover-bg: linear-gradient(180deg, #35324a, #35324a);
+  --glass-sub-bg: linear-gradient(180deg, #1c1b26, #1c1b26);
+  --glass-sub-hover-bg: linear-gradient(180deg, #282638, #282638);
+  --glass-rim: linear-gradient(180deg, #07070b, #07070b);
+  --glass-rim-strong: linear-gradient(180deg, #facc15, #facc15);
+  --glass-rim-sm: linear-gradient(180deg, #07070b, #07070b);
+  --glass-rim-sm-strong: linear-gradient(180deg, #facc15, #facc15);
+  --glass-rim-accent: linear-gradient(180deg, #facc15, #facc15);
+  --glass-border: #07070b;
+  --glass-border-strong: #facc15;
+  --glass-shadow: 5px 5px 0 #07070b;
+  --glass-btn-shadow: 4px 4px 0 #07070b;
+  --border: #07070b;
+  --border-strong: #facc15;
+  --glow-a: transparent;
+  --glow-b: transparent;
+  --text: #fafaf9;
+  --text-dim: #bab6ce;
+  --text-muted: #847f9c;
+  --accent: #facc15;
+  --accent-bright: #fde047;
+  --accent-dim: rgba(250, 204, 21, 0.22);
+  --accent-glow: rgba(250, 204, 21, 0.45);
+  --radius: 2px;
+  --radius-sm: 2px;
+  --r-card: 2px;
+  --r-tile: 2px;
+  --r-tile-box: 2px;
+  --r-btn: 0px;
+  --r-chip: 0px;
+  --r-icon: 0px;
+  --r-nav-item: 0px;
+  --r-track: 0px;
+  --sb-radius: 2px;
+  --sb-left-bg: linear-gradient(180deg, #1b1a26, #1b1a26);
+  --sb-mid-bg: linear-gradient(180deg, #1b1a26, #1b1a26);
+  --sb-right-bg: linear-gradient(180deg, #1b1a26, #1b1a26);
+  --sb-left-rim: linear-gradient(180deg, #07070b, #07070b);
+  --sb-mid-border: #07070b;
+  --sb-right-rim: linear-gradient(180deg, #facc15, #facc15);
+  --sb-right-rim-open: linear-gradient(180deg, #ff4d8d, #facc15);
+  --gnav-circle-bg: linear-gradient(180deg, #282638, #282638);
+  --gnav-circle-hover-bg: linear-gradient(180deg, #383552, #383552);
+  --gnav-circle-active-bg: linear-gradient(180deg, #facc15, #facc15);
+}
+/* Halftone graphic-novel dot grid canvas */
+html[data-ui-style="neo-brutal"] .app-frame {
+  background:
+    radial-gradient(rgba(250, 204, 21, 0.085) 1.25px, transparent 1.25px) 0 0 / 16px 16px,
+    #13121a !important;
+}
+html[data-ui-style="neo-brutal"] .header-divider {
+  height: 3px;
+  background: #07070b;
+  box-shadow: 0 2px 0 #facc15;
+}
+html[data-ui-style="neo-brutal"] .sb-cap-left {
+  border-width: 2.5px 0 2.5px 2.5px !important;
+}
+html[data-ui-style="neo-brutal"] .sb-mid {
+  border-top-width: 2.5px !important;
+  border-bottom-width: 2.5px !important;
+}
+html[data-ui-style="neo-brutal"] .sb-cap-right {
+  border-width: 2.5px 2.5px 2.5px 0 !important;
+}
+html[data-ui-style="neo-brutal"] .sb-shell {
+  filter: drop-shadow(5px 5px 0 #07070b);
+}
+/* Poster Cards: Thick ink outline + bold acid-yellow top bar + solid ZERO-blur offset shadow */
+html[data-ui-style="neo-brutal"] .card,
+html[data-ui-style="neo-brutal"] .glass-card,
+html[data-ui-style="neo-brutal"] .modal-card,
+html[data-ui-style="neo-brutal"] .cmd-dialog,
+html[data-ui-style="neo-brutal"] .wiki-reader-card,
+html[data-ui-style="neo-brutal"] .misc-hub-tile,
+html[data-ui-style="neo-brutal"] .settings-hub-tile {
+  background: #1f1e2b !important;
+  border: 2.5px solid #07070b !important;
+  border-top: 5px solid #facc15 !important;
+  box-shadow: 6px 6px 0 #07070b !important;
+}
+html[data-ui-style="neo-brutal"] .misc-hub-tile:hover,
+html[data-ui-style="neo-brutal"] .settings-hub-tile:hover {
+  transform: translate3d(-2px, -2px, 0) !important;
+  border-top-color: #ff4d8d !important;
+  box-shadow: 8px 8px 0 #facc15 !important;
+}
+/* Chunky Graphic Buttons with Physical Slam-Into-Shadow Click! */
+html[data-ui-style="neo-brutal"] .btn,
+html[data-ui-style="neo-brutal"] .chip,
+html[data-ui-style="neo-brutal"] .glass-circle-btn,
+html[data-ui-style="neo-brutal"] .glass-search-bar,
+html[data-ui-style="neo-brutal"] .glass-brand,
+html[data-ui-style="neo-brutal"] .win-controls,
+html[data-ui-style="neo-brutal"] .settings-big-btn,
+html[data-ui-style="neo-brutal"] .settings-style-card,
+html[data-ui-style="neo-brutal"] .settings-font-card,
+html[data-ui-style="neo-brutal"] .toast {
+  background: #272536 !important;
+  border: 2.5px solid #07070b !important;
+  box-shadow: 4px 4px 0 #07070b !important;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.12s ease !important;
+}
+html[data-ui-style="neo-brutal"] .btn:hover,
+html[data-ui-style="neo-brutal"] .chip:hover,
+html[data-ui-style="neo-brutal"] .glass-circle-btn:hover,
+html[data-ui-style="neo-brutal"] .settings-big-btn:hover,
+html[data-ui-style="neo-brutal"] .settings-style-card:hover,
+html[data-ui-style="neo-brutal"] .settings-font-card:hover {
+  transform: translate3d(-2px, -2px, 0) !important;
+  background: #333047 !important;
+  box-shadow: 6px 6px 0 #facc15 !important;
+}
+html[data-ui-style="neo-brutal"] .btn:active,
+html[data-ui-style="neo-brutal"] .chip:active,
+html[data-ui-style="neo-brutal"] .glass-circle-btn:active,
+html[data-ui-style="neo-brutal"] .settings-big-btn:active {
+  transform: translate3d(4px, 4px, 0) !important;
+  box-shadow: 0 0 0 #07070b !important;
+}
+/* High-Contrast Acid-Yellow Primary Buttons + Hot-Coral Offset Pop Shadow */
+html[data-ui-style="neo-brutal"] .btn-primary,
+html[data-ui-style="neo-brutal"] .btn-connect,
+html[data-ui-style="neo-brutal"] .chip.active {
+  background: #facc15 !important;
+  border: 2.5px solid #07070b !important;
+  color: #09090d !important;
+  font-weight: 800;
+  box-shadow: 4px 4px 0 #ff4d8d !important;
+}
+html[data-ui-style="neo-brutal"] .btn-primary *,
+html[data-ui-style="neo-brutal"] .btn-connect *,
+html[data-ui-style="neo-brutal"] .chip.active *,
+html[data-ui-style="neo-brutal"] .gnav-item.active .gnav-circle * {
+  color: #09090d !important;
+}
+html[data-ui-style="neo-brutal"] .btn-primary:hover,
+html[data-ui-style="neo-brutal"] .btn-connect:hover {
+  background: #fde047 !important;
+  box-shadow: 6px 6px 0 #38bdf8 !important;
+}
+html[data-ui-style="neo-brutal"] .settings-style-card.active,
+html[data-ui-style="neo-brutal"] .settings-font-card.active,
+html[data-ui-style="neo-brutal"] .settings-big-btn.active {
+  background: #2b2740 !important;
+  border: 2.5px solid #facc15 !important;
+  box-shadow: 5px 5px 0 #facc15 !important;
+}
+/* Tilted Sticker Badges & Brutalist Sidebar Slots */
+html[data-ui-style="neo-brutal"] .tag-accent,
+html[data-ui-style="neo-brutal"] .misc-hub-badge {
+  background: #ff4d8d !important;
+  border: 2px solid #07070b !important;
+  color: #fff !important;
+  font-weight: 800;
+  box-shadow: 2px 2px 0 #07070b !important;
+  transform: rotate(-1.5deg);
+}
+html[data-ui-style="neo-brutal"] .tag {
+  border: 2px solid #07070b !important;
+  box-shadow: 2px 2px 0 #07070b !important;
+}
+html[data-ui-style="neo-brutal"] .gnav-circle {
+  border: 2.5px solid #07070b !important;
+  box-shadow: 3px 3px 0 #07070b !important;
+}
+html[data-ui-style="neo-brutal"] .gnav-item.active .gnav-circle {
+  background: #facc15 !important;
+  color: #09090d !important;
+  box-shadow: 4px 4px 0 #ff4d8d !important;
+}
+html[data-ui-style="neo-brutal"] .gnav-item::before {
+  background: #262436 !important;
+  border: 2px solid #07070b !important;
+}
+html[data-ui-style="neo-brutal"] .glass-sidebar.is-expanded .gnav-item.active::before {
+  background: #2f2b45 !important;
+  border: 2.5px solid #facc15 !important;
+  box-shadow: 4px 4px 0 #07070b !important;
+}
+html[data-ui-style="neo-brutal"] .craft-glass-bar,
+html[data-ui-style="neo-brutal"] .progress-bar,
+html[data-ui-style="neo-brutal"] .stage-path-track,
+html[data-ui-style="neo-brutal"] .char-hp-track,
+html[data-ui-style="neo-brutal"] .char-angler-track {
+  border: 2px solid #07070b !important;
+  background: #12111a !important;
+}
+html[data-ui-style="neo-brutal"] .craft-glass-fill,
+html[data-ui-style="neo-brutal"] .progress-fill,
+html[data-ui-style="neo-brutal"] .stage-path-fill {
+  background: #facc15 !important;
+}
+
+/* ---------- 7. MECHANIC BLUEPRINT / CAD DRAFTING (blueprint-cad — MILLIMETER GRID, WIREFRAME SHEETS, HATCHED BUTTONS, RULER BARS) ---------- */
+html[data-ui-style="blueprint-cad"] {
+  --bg-0: #081a33;
+  --bg-1: rgba(11, 33, 64, 0.88);
+  --bg-2: rgba(14, 42, 82, 0.88);
+  --bg-3: rgba(20, 56, 107, 0.92);
+  --glass-bg: linear-gradient(180deg, rgba(11, 34, 66, 0.78), rgba(8, 26, 51, 0.84));
+  --glass-btn-bg: linear-gradient(180deg, rgba(14, 44, 86, 0.72), rgba(10, 32, 64, 0.78));
+  --glass-btn-hover-bg: linear-gradient(180deg, rgba(24, 72, 134, 0.86), rgba(16, 52, 102, 0.9));
+  --glass-sub-bg: linear-gradient(180deg, rgba(10, 32, 62, 0.72), rgba(8, 25, 50, 0.78));
+  --glass-sub-hover-bg: linear-gradient(180deg, rgba(18, 56, 108, 0.82), rgba(12, 40, 80, 0.86));
+  --glass-rim: linear-gradient(180deg, rgba(186, 230, 253, 0.52), rgba(125, 211, 252, 0.36));
+  --glass-rim-strong: linear-gradient(180deg, #e0f2fe, #38bdf8);
+  --glass-rim-sm: linear-gradient(180deg, rgba(186, 230, 253, 0.45), rgba(125, 211, 252, 0.32));
+  --glass-rim-sm-strong: linear-gradient(180deg, #ffffff, #38bdf8);
+  --glass-rim-accent: linear-gradient(180deg, #e0f2fe, #38bdf8);
+  --glass-border: rgba(186, 230, 253, 0.46);
+  --glass-border-strong: #e0f2fe;
+  --glass-shadow: 0 8px 24px rgba(2, 10, 24, 0.42);
+  --glass-btn-shadow: none;
+  --border: rgba(186, 230, 253, 0.38);
+  --border-strong: #e0f2fe;
+  --glow-a: rgba(56, 189, 248, 0.08);
+  --glow-b: rgba(186, 230, 253, 0.05);
+  --text: #f0f9ff;
+  --text-dim: #9cd2f5;
+  --text-muted: #5d98c4;
+  --accent: #0284c7;
+  --accent-bright: #7dd3fc;
+  --accent-dim: rgba(56, 189, 248, 0.2);
+  --accent-glow: rgba(125, 211, 252, 0.45);
+  --radius: 2px;
+  --radius-sm: 2px;
+  --r-card: 2px;
+  --r-tile: 2px;
+  --r-tile-box: 2px;
+  --r-btn: 2px;
+  --r-chip: 2px;
+  --r-icon: 2px;
+  --r-nav-item: 2px;
+  --r-track: 0px;
+  --sb-radius: 2px;
+  --sb-left-bg: linear-gradient(180deg, rgba(9, 29, 58, 0.92), rgba(7, 23, 46, 0.94));
+  --sb-mid-bg: linear-gradient(180deg, rgba(9, 29, 58, 0.92), rgba(7, 23, 46, 0.94));
+  --sb-right-bg: linear-gradient(180deg, rgba(11, 35, 68, 0.94), rgba(8, 26, 52, 0.96));
+  --sb-left-rim: linear-gradient(180deg, rgba(186, 230, 253, 0.55), rgba(125, 211, 252, 0.4));
+  --sb-mid-border: rgba(186, 230, 253, 0.42);
+  --sb-right-rim: linear-gradient(180deg, rgba(224, 242, 254, 0.72), rgba(125, 211, 252, 0.5));
+  --sb-right-rim-open: linear-gradient(180deg, #ffffff, #38bdf8);
+  --gnav-circle-bg: linear-gradient(180deg, rgba(14, 44, 86, 0.7), rgba(9, 29, 58, 0.76));
+  --gnav-circle-hover-bg: linear-gradient(180deg, rgba(24, 72, 134, 0.82), rgba(15, 50, 98, 0.88));
+  --gnav-circle-active-bg: linear-gradient(180deg, #0284c7, #0369a1);
+}
+/* Dual-scale Architectural Blueprint Millimeter CAD Paper */
+html[data-ui-style="blueprint-cad"] .app-frame {
+  background:
+    linear-gradient(rgba(186, 230, 253, 0.13) 1px, transparent 1px) 0 0 / 80px 80px,
+    linear-gradient(90deg, rgba(186, 230, 253, 0.13) 1px, transparent 1px) 0 0 / 80px 80px,
+    linear-gradient(rgba(186, 230, 253, 0.055) 1px, transparent 1px) 0 0 / 16px 16px,
+    linear-gradient(90deg, rgba(186, 230, 253, 0.055) 1px, transparent 1px) 0 0 / 16px 16px,
+    radial-gradient(ellipse 75% 65% at 50% 35%, #0e2c54 0%, #071830 100%) !important;
+}
+html[data-ui-style="blueprint-cad"] .header-divider {
+  height: 1px;
+  background: repeating-linear-gradient(90deg, rgba(224, 242, 254, 0.65) 0 12px, transparent 12px 16px, rgba(224, 242, 254, 0.65) 16px 18px, transparent 18px 22px);
+}
+/* Wireframe CAD Sheets: Crisp drafting hairline + outer dashed registration outline + corner crosshair ticks (+) */
+html[data-ui-style="blueprint-cad"] .card,
+html[data-ui-style="blueprint-cad"] .glass-card,
+html[data-ui-style="blueprint-cad"] .modal-card,
+html[data-ui-style="blueprint-cad"] .cmd-dialog,
+html[data-ui-style="blueprint-cad"] .wiki-reader-card,
+html[data-ui-style="blueprint-cad"] .misc-hub-tile,
+html[data-ui-style="blueprint-cad"] .settings-hub-tile {
+  border: 1px solid rgba(186, 230, 253, 0.56) !important;
+  outline: 1px dashed rgba(186, 230, 253, 0.22);
+  outline-offset: 3px;
+  background:
+    linear-gradient(#e0f2fe, #e0f2fe) 6px 10px / 9px 1px no-repeat,
+    linear-gradient(#e0f2fe, #e0f2fe) 10px 6px / 1px 9px no-repeat,
+    linear-gradient(#e0f2fe, #e0f2fe) calc(100% - 6px) 10px / 9px 1px no-repeat,
+    linear-gradient(#e0f2fe, #e0f2fe) calc(100% - 10px) 6px / 1px 9px no-repeat,
+    rgba(9, 29, 58, 0.72) !important;
+  box-shadow: inset 0 0 0 1px rgba(186, 230, 253, 0.08), 0 8px 24px rgba(2, 10, 24, 0.35) !important;
+}
+/* Diagonal Hatched Engineering Buttons */
+html[data-ui-style="blueprint-cad"] .btn,
+html[data-ui-style="blueprint-cad"] .chip,
+html[data-ui-style="blueprint-cad"] .glass-circle-btn,
+html[data-ui-style="blueprint-cad"] .settings-big-btn,
+html[data-ui-style="blueprint-cad"] .settings-style-card,
+html[data-ui-style="blueprint-cad"] .settings-font-card {
+  border: 1px solid rgba(186, 230, 253, 0.52) !important;
+  background:
+    repeating-linear-gradient(
+      -45deg,
+      rgba(186, 230, 253, 0.055) 0px,
+      rgba(186, 230, 253, 0.055) 3px,
+      transparent 3px,
+      transparent 9px
+    ),
+    rgba(11, 35, 68, 0.72) !important;
+  box-shadow: none !important;
+}
+html[data-ui-style="blueprint-cad"] .btn:hover,
+html[data-ui-style="blueprint-cad"] .chip:hover,
+html[data-ui-style="blueprint-cad"] .glass-circle-btn:hover,
+html[data-ui-style="blueprint-cad"] .settings-big-btn:hover,
+html[data-ui-style="blueprint-cad"] .settings-style-card:hover,
+html[data-ui-style="blueprint-cad"] .settings-font-card:hover {
+  border-color: #ffffff !important;
+  background: rgba(56, 189, 248, 0.24) !important;
+  box-shadow: 0 0 14px rgba(125, 211, 252, 0.28) !important;
+}
+/* Highlighted Blueprint Callout Stamps (Primary & Active) */
+html[data-ui-style="blueprint-cad"] .btn-primary,
+html[data-ui-style="blueprint-cad"] .btn-connect,
+html[data-ui-style="blueprint-cad"] .chip.active {
+  border: 1.5px solid #e0f2fe !important;
+  outline: 1px dashed rgba(224, 242, 254, 0.55);
+  outline-offset: 2px;
+  background: linear-gradient(180deg, #0284c7, #0369a1) !important;
+  color: #ffffff !important;
+  font-weight: 700;
+  box-shadow: 0 0 16px rgba(56, 189, 248, 0.38) !important;
+}
+html[data-ui-style="blueprint-cad"] .settings-style-card.active,
+html[data-ui-style="blueprint-cad"] .settings-font-card.active,
+html[data-ui-style="blueprint-cad"] .settings-big-btn.active {
+  border: 1.5px solid #ffffff !important;
+  background: rgba(2, 132, 199, 0.28) !important;
+  box-shadow: inset 0 0 0 1px rgba(224, 242, 254, 0.35), 0 0 16px rgba(56, 189, 248, 0.26) !important;
+}
+html[data-ui-style="blueprint-cad"] .glass-search-bar,
+html[data-ui-style="blueprint-cad"] .glass-brand,
+html[data-ui-style="blueprint-cad"] .win-controls,
+html[data-ui-style="blueprint-cad"] .form-input,
+html[data-ui-style="blueprint-cad"] .toast {
+  border: 1px solid rgba(186, 230, 253, 0.54) !important;
+  background: rgba(8, 25, 50, 0.86) !important;
+  box-shadow: none !important;
+}
+html[data-ui-style="blueprint-cad"] .gnav-circle {
+  border: 1px solid rgba(186, 230, 253, 0.48) !important;
+  box-shadow: none !important;
+}
+html[data-ui-style="blueprint-cad"] .gnav-item.active .gnav-circle {
+  border: 1.5px solid #ffffff !important;
+  background: #0284c7 !important;
+  color: #ffffff !important;
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.45) !important;
+}
+html[data-ui-style="blueprint-cad"] .gnav-item::before {
+  border: 1px dashed rgba(186, 230, 253, 0.48) !important;
+  background: rgba(56, 189, 248, 0.14) !important;
+}
+html[data-ui-style="blueprint-cad"] .glass-sidebar.is-expanded .gnav-item.active::before {
+  border: 1px solid #e0f2fe !important;
+  background: rgba(2, 132, 199, 0.26) !important;
+}
+/* Graduated Engineering Ruler Progress Bars */
+html[data-ui-style="blueprint-cad"] .craft-glass-bar,
+html[data-ui-style="blueprint-cad"] .progress-bar,
+html[data-ui-style="blueprint-cad"] .stage-path-track,
+html[data-ui-style="blueprint-cad"] .char-hp-track,
+html[data-ui-style="blueprint-cad"] .char-angler-track {
+  border: 1px solid rgba(186, 230, 253, 0.52) !important;
+  background:
+    repeating-linear-gradient(90deg, rgba(186, 230, 253, 0.28) 0 1px, transparent 1px 12px),
+    rgba(6, 20, 42, 0.78) !important;
+}
+html[data-ui-style="blueprint-cad"] .craft-glass-fill,
+html[data-ui-style="blueprint-cad"] .progress-fill,
+html[data-ui-style="blueprint-cad"] .stage-path-fill {
+  background:
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.32) 0 1px, transparent 1px 12px),
+    linear-gradient(90deg, #0284c7, #38bdf8) !important;
+}
+
 /* ==========================================================
    FULL-SCREEN SETTINGS HUB (BIG GRID LIKE MISC + LIVE PREVIEWS)
    ========================================================== */
@@ -8358,6 +8752,58 @@ html[data-ui-style="minimal-soft"] .glass-sidebar.is-expanded .gnav-item.active:
 .smp-minimal-soft .smp-dot { background: #10b981; border-radius: 4px; box-shadow: 0 2px 8px rgba(16, 185, 129, 0.45); }
 .smp-minimal-soft .smp-btn { border-radius: 7px; background: #1f2432; border: 0; box-shadow: 0 4px 10px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.05); }
 .smp-minimal-soft .smp-btn.pri { background: #10b981; box-shadow: 0 4px 12px rgba(16, 185, 129, 0.42); }
+
+.smp-neo-brutal {
+  background: radial-gradient(rgba(250, 204, 21, 0.14) 1px, transparent 1px) 0 0 / 10px 10px, #1f1e2b;
+  border-radius: 2px;
+  border: 2px solid #07070b;
+  border-top: 4px solid #facc15;
+  box-shadow: 4px 4px 0 #07070b;
+}
+.smp-neo-brutal .smp-bar { background: #facc15; border-radius: 0; }
+.smp-neo-brutal .smp-dot { background: #ff4d8d; border-radius: 0; border: 1.5px solid #07070b; }
+.smp-neo-brutal .smp-btn { border-radius: 0; background: #2c2a3d; border: 2px solid #07070b; box-shadow: 2px 2px 0 #07070b; }
+.smp-neo-brutal .smp-btn.pri { background: #facc15; box-shadow: 2px 2px 0 #ff4d8d; }
+
+.smp-blueprint-cad {
+  background:
+    linear-gradient(rgba(186, 230, 253, 0.16) 1px, transparent 1px) 0 0 / 14px 14px,
+    linear-gradient(90deg, rgba(186, 230, 253, 0.16) 1px, transparent 1px) 0 0 / 14px 14px,
+    #0a2140;
+  border-radius: 2px;
+  border: 1px solid rgba(186, 230, 253, 0.65);
+  outline: 1px dashed rgba(186, 230, 253, 0.28);
+  outline-offset: -4px;
+}
+.smp-blueprint-cad .smp-bar {
+  background: repeating-linear-gradient(90deg, rgba(255,255,255,0.45) 0 1px, transparent 1px 8px), #38bdf8;
+  border-radius: 0;
+}
+.smp-blueprint-cad .smp-dot { background: #e0f2fe; border-radius: 0; }
+.smp-blueprint-cad .smp-btn {
+  border-radius: 2px;
+  background: repeating-linear-gradient(-45deg, rgba(186,230,253,0.12) 0 2px, transparent 2px 6px), rgba(14, 44, 86, 0.8);
+  border: 1px solid rgba(186, 230, 253, 0.55);
+}
+.smp-blueprint-cad .smp-btn.pri { background: #0284c7; border-color: #ffffff; }
+
+/* Weather & Background Effects Picker Grid */
+.settings-fx-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 10px;
+}
+.settings-fx-btn {
+  min-height: 76px !important;
+  padding: 12px 14px !important;
+  gap: 5px !important;
+}
+.settings-fx-btn .settings-big-btn-title {
+  font-size: 14.5px;
+}
+.settings-fx-btn .settings-big-btn-desc {
+  font-size: 11.5px;
+}
 
 /* Font Picker Cards */
 .settings-font-grid {

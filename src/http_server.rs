@@ -1578,7 +1578,7 @@ async fn api_misc_items(Query(params): Query<HashMap<String, String>>) -> Respon
     Json(json!({ "items": out })).into_response()
 }
 
-const APP_VERSION: &str = "2.7.5";
+const APP_VERSION: &str = "2.8.0";
 
 fn parse_semver_tuple(raw: &str) -> (u32, u32, u32) {
     let cleaned = raw

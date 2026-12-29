@@ -58,6 +58,9 @@ window.App = (() => {
   }
 
   let snowEnabled = true;
+  let bgEffect = "snow";
+  let cursorTrail = false;
+  let clickBurst = true;
   let ecoMode = false;
   let uiStyle = "frost-glass";
   let uiFont = "hubballi";
@@ -102,7 +105,31 @@ window.App = (() => {
       desc: "Ни одной обводки — объём кнопок, карточек и полей строится исключительно мягкими тенями",
       previewCls: "smp-minimal-soft",
       tag: "Только тени"
+    },
+    {
+      id: "neo-brutal",
+      name: "Нео-Брутализм",
+      desc: "Точковая сетка комикса, жёсткие смещённые цветные тени, наклонные стикеры и физический клик «в тень»",
+      previewCls: "smp-neo-brutal",
+      tag: "Постер-арт"
+    },
+    {
+      id: "blueprint-cad",
+      name: "Чертёж Механика",
+      desc: "Прусско-синяя миллиметровка, проволочные CAD-рамки с пунктиром, штриховка кнопок и шкалы-линейки",
+      previewCls: "smp-blueprint-cad",
+      tag: "CAD-чертёж"
     }
+  ];
+
+  const BG_EFFECTS = [
+    { id: "snow", icon: "❄️", name: "Снег и сугробы", desc: "Мягкий снегопад на ветру и рельефные сугробы" },
+    { id: "fireflies", icon: "✨", name: "Светлячки", desc: "Пульсирующие огоньки Леса и Джунглей" },
+    { id: "embers", icon: "🔥", name: "Искры Преисподней", desc: "Взлетающие угольки и нижнее зарево горна" },
+    { id: "stars", icon: "🌠", name: "Звездопад", desc: "Ночное небо и падающие звёзды Terraria" },
+    { id: "sakura", icon: "🌸", name: "Лепестки Сакуры", desc: "Кружащие розовые лепестки на ветру" },
+    { id: "shimmer", icon: "🫧", name: "Пузырьки Эфира", desc: "Радужные пузырьки и искры Мерцания" },
+    { id: "off", icon: "🚫", name: "Без частиц", desc: "Чистый статичный фон (0% GPU)" }
   ];
 
   const UI_FONTS = [
@@ -142,19 +169,54 @@ window.App = (() => {
     }
   }
 
+  function syncCanvasAndDrifts() {
+    const snowActive = bgEffect === "snow" && !ecoMode;
+    const anyCanvasActive = (bgEffect !== "off" || cursorTrail) && !ecoMode;
+    snowEnabled = bgEffect === "snow";
+    document.documentElement.setAttribute("data-bg-effect", bgEffect);
+    document.body.classList.toggle("snow-off", !snowActive);
+    document.body.classList.toggle("canvas-off", !anyCanvasActive);
+    if (snowController) {
+      snowController.setConfig({ mode: bgEffect, cursorTrail, enabled: anyCanvasActive });
+    }
+  }
+
+  function setBgEffect(mode, persistLocal = true) {
+    const valid = BG_EFFECTS.some(x => x.id === mode) ? mode : "snow";
+    bgEffect = valid;
+    if (persistLocal) {
+      try {
+        localStorage.setItem("tc_bg_effect", valid);
+        localStorage.setItem("tc_snow", valid === "snow" ? "1" : "0");
+      } catch (_) {}
+    }
+    syncCanvasAndDrifts();
+  }
+
+  function setCursorTrail(on, persistLocal = true) {
+    cursorTrail = !!on;
+    if (persistLocal) {
+      try { localStorage.setItem("tc_cursor_trail", cursorTrail ? "1" : "0"); } catch (_) {}
+    }
+    syncCanvasAndDrifts();
+  }
+
+  function setClickBurst(on, persistLocal = true) {
+    clickBurst = !!on;
+    if (persistLocal) {
+      try { localStorage.setItem("tc_click_burst", clickBurst ? "1" : "0"); } catch (_) {}
+    }
+  }
+
   function setSnowEnabled(on) {
-    snowEnabled = !!on;
-    document.body.classList.toggle("snow-off", !snowEnabled || ecoMode);
-    try { localStorage.setItem("tc_snow", snowEnabled ? "1" : "0"); } catch (_) {}
-    if (snowController) snowController.setEnabled(snowEnabled && !ecoMode);
+    setBgEffect(on ? "snow" : "off", true);
   }
 
   function setEcoMode(on) {
     ecoMode = !!on;
     document.body.classList.toggle("eco-mode", ecoMode);
-    document.body.classList.toggle("snow-off", !snowEnabled || ecoMode);
     try { localStorage.setItem("tc_eco", ecoMode ? "1" : "0"); } catch (_) {}
-    if (snowController) snowController.setEnabled(snowEnabled && !ecoMode);
+    syncCanvasAndDrifts();
   }
 
   function applyAmbientTheme() {
@@ -1244,7 +1306,7 @@ window.App = (() => {
         id: "about",
         title: "Обновления и система",
         desc: "Проверка свежих релизов на GitHub, информация о сборке на Rust и быстрый сброс оформления",
-        badge: "v2.7.5-rust",
+        badge: "v2.8.0-rust",
         accent: "rose",
         spriteHtml: window.Icons.itemSprite(4956, "Zenith", 64, false),
         miniSpriteHtml: window.Icons.itemSprite(4956, "Zenith", 18, true)
@@ -1260,7 +1322,7 @@ window.App = (() => {
               <p class="page-subtitle">Стили интерфейса, шрифты, горячие клавиши на любой раскладке, окно и синхронизация</p>
             </div>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-              <span class="tag tag-accent num">v2.7.5-rust</span>
+              <span class="tag tag-accent num">v2.8.0-rust</span>
               <button type="button" class="btn btn-sm" id="btnSettingsBackHome">${window.Icons.svg("arrowLeft")} Закрыть</button>
             </div>
           </div>
@@ -1370,24 +1432,44 @@ window.App = (() => {
             <div class="settings-panel-head">
               <div>
                 <h3 class="settings-panel-title">Эффекты и атмосфера фона</h3>
-                <p class="settings-panel-sub">Снег можно включать или выключать поверх любого стиля</p>
+                <p class="settings-panel-sub">Единый лёгкий 144 Гц движок частиц с авто-паузой в фоне — сочетается с любым стилем</p>
               </div>
+              <span class="tag tag-accent">${esc((BG_EFFECTS.find(x => x.id === bgEffect) || BG_EFFECTS[0]).name)}</span>
             </div>
-            <div class="settings-big-grid">
-              <button type="button" class="settings-big-btn ${snowEnabled ? "active" : ""}" id="btnSettingsSnowToggle">
-                <div class="settings-big-btn-top">
-                  <span class="settings-big-btn-title">❄️ Падающий снег и сугробы</span>
-                  <span class="tag ${snowEnabled ? "tag-accent" : ""}">${snowEnabled ? "ВКЛ" : "ВЫКЛ"}</span>
-                </div>
-                <span class="settings-big-btn-desc">Лёгкий снегопад с авто-паузой в фоне и белыми сугробами внизу окна</span>
-              </button>
-
+            <div class="settings-fx-grid">
+              ${BG_EFFECTS.map(fx => `
+                <button type="button" class="settings-big-btn settings-fx-btn ${bgEffect === fx.id ? "active" : ""}" data-set-bg-effect="${fx.id}">
+                  <div class="settings-big-btn-top">
+                    <span class="settings-big-btn-title">${fx.icon} ${esc(fx.name)}</span>
+                    ${bgEffect === fx.id ? `<span class="tag tag-accent" style="font-size:10px;padding:1px 6px;">✓</span>` : ""}
+                  </div>
+                  <span class="settings-big-btn-desc">${esc(fx.desc)}</span>
+                </button>
+              `).join("")}
+            </div>
+            <div class="settings-big-grid" style="margin-top:4px;">
               <button type="button" class="settings-big-btn ${(s.ambientTheme || "auto") !== "neutral" ? "active" : ""}" id="btnSettingsAmbientToggle">
                 <div class="settings-big-btn-top">
                   <span class="settings-big-btn-title">🌌 Подсветка фона по этапу мира</span>
                   <span class="tag ${(s.ambientTheme || "auto") !== "neutral" ? "tag-accent" : ""}">${(s.ambientTheme || "auto") !== "neutral" ? "АВТО" : "НЕЙТРАЛЬНАЯ"}</span>
                 </div>
                 <span class="settings-big-btn-desc">Меняет оттенок свечения под Искажение, Багрянец, Хардмод или Лунный финал</span>
+              </button>
+
+              <button type="button" class="settings-big-btn ${cursorTrail ? "active" : ""}" id="btnSettingsCursorTrail">
+                <div class="settings-big-btn-top">
+                  <span class="settings-big-btn-title">🪄 Звёздный след за курсором</span>
+                  <span class="tag ${cursorTrail ? "tag-accent" : ""}">${cursorTrail ? "ВКЛ" : "ВЫКЛ"}</span>
+                </div>
+                <span class="settings-big-btn-desc">Мягкие тающие искры за мышью на canvas (цвет подстраивается под выбранный стиль)</span>
+              </button>
+
+              <button type="button" class="settings-big-btn ${clickBurst ? "active" : ""}" id="btnSettingsClickBurst">
+                <div class="settings-big-btn-top">
+                  <span class="settings-big-btn-title">💥 Искры и рябь при кликах</span>
+                  <span class="tag ${clickBurst ? "tag-accent" : ""}">${clickBurst ? "ВКЛ" : "ВЫКЛ"}</span>
+                </div>
+                <span class="settings-big-btn-desc">Праздничный взрыв искр при отметке боссов/крафтов и волна ряби на кнопках</span>
               </button>
             </div>
           </div>
@@ -1647,7 +1729,7 @@ window.App = (() => {
                 <h3 class="settings-panel-title">Terraria Companion — нативное приложение на Rust</h3>
                 <p class="settings-panel-sub">Быстрый WebView2-интерфейс, локальный кэш Вики, HD-сканер мира, парсер .wld/.plr 1.4.5+</p>
               </div>
-              <span class="tag tag-accent num" style="font-size:13px;padding:4px 12px;">v2.7.5-rust</span>
+              <span class="tag tag-accent num" style="font-size:13px;padding:4px 12px;">v2.8.0-rust</span>
             </div>
             <div class="settings-big-grid">
               <button type="button" class="settings-big-btn" id="btnSettingsCheckUpdate">
@@ -1727,14 +1809,16 @@ window.App = (() => {
         renderSettingsView();
       });
     });
-    const snowTog = el.querySelector("#btnSettingsSnowToggle");
-    if (snowTog) {
-      snowTog.addEventListener("click", () => {
-        setSnowEnabled(!snowEnabled);
+    el.querySelectorAll("[data-set-bg-effect]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const next = btn.dataset.setBgEffect;
+        setBgEffect(next);
+        await saveStatePatch({ bgEffect: next });
         renderSettingsView();
-        toast(snowEnabled ? "Снег и сугробы включены" : "Снег выключен");
+        const found = BG_EFFECTS.find(x => x.id === next);
+        toast(`Атмосфера фона: ${found ? found.name : next}`);
       });
-    }
+    });
     const ambTog = el.querySelector("#btnSettingsAmbientToggle");
     if (ambTog) {
       ambTog.addEventListener("click", async () => {
@@ -1743,6 +1827,26 @@ window.App = (() => {
         applyAmbientTheme();
         renderSettingsView();
         toast(next === "auto" ? "Подсветка фона подстраивается под этап мира" : "Включена нейтральная атмосфера фона");
+      });
+    }
+    const trailTog = el.querySelector("#btnSettingsCursorTrail");
+    if (trailTog) {
+      trailTog.addEventListener("click", async () => {
+        const next = !cursorTrail;
+        setCursorTrail(next);
+        await saveStatePatch({ cursorTrail: next });
+        renderSettingsView();
+        toast(next ? "Звёздный след за курсором включён" : "След за курсором выключен");
+      });
+    }
+    const burstTog = el.querySelector("#btnSettingsClickBurst");
+    if (burstTog) {
+      burstTog.addEventListener("click", async () => {
+        const next = !clickBurst;
+        setClickBurst(next);
+        await saveStatePatch({ clickBurst: next });
+        renderSettingsView();
+        toast(next ? "Искры и рябь при кликах включены" : "Искры при кликах выключены");
       });
     }
 
@@ -1914,8 +2018,18 @@ window.App = (() => {
         applyUiStyle("frost-glass");
         applyUiFont("hubballi");
         applyUiFontScale("normal");
-        setSnowEnabled(true);
-        await saveStatePatch({ uiStyle: "frost-glass", uiFont: "hubballi", uiFontScale: "normal", ambientTheme: "auto" });
+        setBgEffect("snow");
+        setCursorTrail(false);
+        setClickBurst(true);
+        await saveStatePatch({
+          uiStyle: "frost-glass",
+          uiFont: "hubballi",
+          uiFontScale: "normal",
+          ambientTheme: "auto",
+          bgEffect: "snow",
+          cursorTrail: false,
+          clickBurst: true
+        });
         applyAmbientTheme();
         renderSettingsView();
         toast("Оформление сброшено к стандартному «Замороженному стеклу»");
@@ -3263,7 +3377,7 @@ window.App = (() => {
 
     // Bold GPU click ripple wave + celebration sparkles on key actions
     document.addEventListener("pointerdown", (e) => {
-      if (e.button !== 0) return;
+      if (e.button !== 0 || !clickBurst || ecoMode) return;
       const target = e.target;
       if (target && target.closest && target.closest(SPARKLE_SEL)) {
         spawnSparkles(e.clientX, e.clientY);
@@ -3285,28 +3399,28 @@ window.App = (() => {
     }, { passive: true });
   }
 
-  /* ==================== 144HZ SNOWFALL ENGINE ==================== */
+  /* ==================== 144HZ UNIFIED AMBIENT PARTICLE & CURSOR TRAIL ENGINE ==================== */
   function setupSnowfall() {
     const canvas = document.getElementById("snowCanvas");
     if (!canvas) return null;
     const ctx = canvas.getContext("2d", { alpha: true });
     if (!ctx) return null;
 
-    // Pre-render soft radial + crisp crystal flake stamps once -> fast GPU drawImage at 144Hz!
-    const makeStamp = (size, coreAlpha, crystal = false) => {
+    // Pre-rendered offscreen stamps (created once -> ultra-fast DPR=1 drawImage at 144Hz!)
+    const makeGlowStamp = (size, c0, c1, crystal = false) => {
       const c = document.createElement("canvas");
       c.width = size;
       c.height = size;
       const g = c.getContext("2d");
       const r = size * 0.5;
       const grad = g.createRadialGradient(r, r, 0, r, r, r);
-      grad.addColorStop(0, `rgba(255, 255, 255, ${coreAlpha})`);
-      grad.addColorStop(0.42, `rgba(232, 242, 255, ${coreAlpha * 0.55})`);
-      grad.addColorStop(1, "rgba(220, 236, 255, 0)");
+      grad.addColorStop(0, c0);
+      grad.addColorStop(0.45, c1);
+      grad.addColorStop(1, "rgba(0,0,0,0)");
       g.fillStyle = grad;
       g.fillRect(0, 0, size, size);
       if (crystal) {
-        g.strokeStyle = `rgba(255, 255, 255, ${Math.min(0.9, coreAlpha * 1.15)})`;
+        g.strokeStyle = c0;
         g.lineWidth = 1.1;
         g.lineCap = "round";
         for (let k = 0; k < 3; k++) {
@@ -3321,16 +3435,103 @@ window.App = (() => {
       }
       return c;
     };
-    const stamps = [
-      makeStamp(10, 0.36, false),
-      makeStamp(14, 0.52, false),
-      makeStamp(20, 0.68, false),
-      makeStamp(22, 0.76, true)
-    ];
 
-    let w = 0, h = 0, dpr = 1;
-    const COUNT = 60;
-    const flakes = [];
+    const makePetalStamp = (size, c0, c1) => {
+      const c = document.createElement("canvas");
+      c.width = size;
+      c.height = size;
+      const g = c.getContext("2d");
+      const r = size * 0.5;
+      g.translate(r, r);
+      g.rotate(0.45);
+      const grad = g.createLinearGradient(-r * 0.7, -r * 0.4, r * 0.7, r * 0.5);
+      grad.addColorStop(0, c0);
+      grad.addColorStop(1, c1);
+      g.fillStyle = grad;
+      g.beginPath();
+      g.ellipse(0, 0, r * 0.72, r * 0.42, 0, 0, Math.PI * 2);
+      g.fill();
+      return c;
+    };
+
+    const makeBubbleStamp = (size, strokeCol, glowCol) => {
+      const c = document.createElement("canvas");
+      c.width = size;
+      c.height = size;
+      const g = c.getContext("2d");
+      const r = size * 0.5;
+      const grad = g.createRadialGradient(r * 0.75, r * 0.75, 1, r, r, r * 0.9);
+      grad.addColorStop(0, "rgba(255,255,255,0.65)");
+      grad.addColorStop(0.35, glowCol);
+      grad.addColorStop(1, "rgba(0,0,0,0)");
+      g.fillStyle = grad;
+      g.beginPath();
+      g.arc(r, r, r * 0.82, 0, Math.PI * 2);
+      g.fill();
+      g.strokeStyle = strokeCol;
+      g.lineWidth = 1.25;
+      g.beginPath();
+      g.arc(r, r, r * 0.74, 0, Math.PI * 2);
+      g.stroke();
+      return c;
+    };
+
+    const STAMPS = {
+      snow: [
+        makeGlowStamp(10, "rgba(255,255,255,0.38)", "rgba(232,242,255,0.2)", false),
+        makeGlowStamp(14, "rgba(255,255,255,0.54)", "rgba(232,242,255,0.28)", false),
+        makeGlowStamp(20, "rgba(255,255,255,0.7)", "rgba(232,242,255,0.36)", false),
+        makeGlowStamp(22, "rgba(255,255,255,0.8)", "rgba(232,242,255,0.42)", true)
+      ],
+      fireflies: [
+        makeGlowStamp(18, "rgba(254,240,138,0.92)", "rgba(234,179,8,0.36)", false),
+        makeGlowStamp(22, "rgba(167,243,208,0.9)", "rgba(52,211,153,0.35)", false),
+        makeGlowStamp(16, "rgba(217,249,157,0.88)", "rgba(132,204,22,0.32)", false)
+      ],
+      embers: [
+        makeGlowStamp(14, "rgba(254,240,138,0.95)", "rgba(249,115,22,0.48)", false),
+        makeGlowStamp(18, "rgba(251,146,60,0.92)", "rgba(234,88,12,0.4)", false),
+        makeGlowStamp(12, "rgba(252,165,165,0.88)", "rgba(220,38,38,0.38)", false)
+      ],
+      stars: [
+        makeGlowStamp(14, "rgba(255,255,255,0.86)", "rgba(186,230,253,0.32)", true),
+        makeGlowStamp(12, "rgba(254,249,195,0.82)", "rgba(250,204,21,0.28)", false),
+        makeGlowStamp(16, "rgba(224,242,254,0.88)", "rgba(56,189,248,0.3)", true)
+      ],
+      sakura: [
+        makePetalStamp(16, "rgba(255,205,224,0.92)", "rgba(244,114,182,0.7)"),
+        makePetalStamp(20, "rgba(255,228,238,0.9)", "rgba(251,146,190,0.68)"),
+        makePetalStamp(14, "rgba(252,165,205,0.85)", "rgba(236,72,153,0.62)")
+      ],
+      shimmer: [
+        makeBubbleStamp(22, "rgba(232,121,249,0.72)", "rgba(192,132,252,0.22)"),
+        makeBubbleStamp(20, "rgba(56,189,248,0.72)", "rgba(56,189,248,0.2)"),
+        makeBubbleStamp(18, "rgba(244,114,182,0.68)", "rgba(244,114,182,0.2)"),
+        makeGlowStamp(14, "rgba(245,208,254,0.92)", "rgba(168,85,247,0.34)", true)
+      ],
+      trail: {
+        "frost-glass": makeGlowStamp(14, "rgba(240,249,255,0.92)", "rgba(147,197,253,0.38)", true),
+        "pixel-terraria": makeGlowStamp(14, "rgba(254,240,138,0.95)", "rgba(234,179,8,0.42)", false),
+        "aether-prism": makeGlowStamp(16, "rgba(245,208,254,0.95)", "rgba(168,85,247,0.44)", true),
+        "retro-crt": makeGlowStamp(14, "rgba(134,255,176,0.95)", "rgba(34,197,94,0.42)", false),
+        "minimal-soft": makeGlowStamp(14, "rgba(167,243,208,0.9)", "rgba(16,185,129,0.36)", false),
+        "neo-brutal": makeGlowStamp(14, "rgba(254,240,138,0.95)", "rgba(255,77,141,0.45)", false),
+        "blueprint-cad": makeGlowStamp(14, "rgba(224,242,254,0.95)", "rgba(56,189,248,0.42)", true)
+      }
+    };
+
+    let w = 0, h = 0;
+    const COUNT = 56;
+    const particles = [];
+    const TRAIL_MAX = 44;
+    const trail = Array.from({ length: TRAIL_MAX }, () => ({ x: 0, y: 0, vx: 0, vy: 0, life: 0, maxLife: 0.45, size: 10 }));
+    let trailHead = 0;
+    let lastTrailTs = 0;
+    const shootingStars = [];
+    let nextMeteorAt = 1.8;
+
+    let mode = "snow";
+    let trailOn = false;
     let enabledFlag = true;
     let running = false;
     let rafId = 0;
@@ -3338,48 +3539,117 @@ window.App = (() => {
     let clock = 0;
     let windTarget = 0;
     let windCurrent = 0;
+    let mouseX = -9999;
+    let mouseY = -9999;
     let lastMouseX = null;
 
     document.addEventListener("pointermove", (e) => {
+      mouseX = e.clientX;
+      mouseY = e.clientY;
       if (!running) return;
       if (lastMouseX !== null) {
         const dx = e.clientX - lastMouseX;
         windTarget = Math.max(-75, Math.min(75, windTarget + dx * 0.45));
       }
       lastMouseX = e.clientX;
+      if (trailOn) {
+        const now = performance.now();
+        if (now - lastTrailTs >= 18) {
+          lastTrailTs = now;
+          const tp = trail[trailHead];
+          trailHead = (trailHead + 1) % TRAIL_MAX;
+          tp.x = e.clientX + (Math.random() - 0.5) * 6;
+          tp.y = e.clientY + (Math.random() - 0.5) * 6;
+          tp.vx = (Math.random() - 0.5) * 28;
+          tp.vy = -12 - Math.random() * 24;
+          tp.maxLife = 0.36 + Math.random() * 0.24;
+          tp.life = tp.maxLife;
+          tp.size = 7 + Math.random() * 7;
+        }
+      }
     }, { passive: true });
 
-    const resetFlake = (f, randomY) => {
-      const layer = f.layer;
-      f.x = Math.random() * (w + 40) - 20;
-      f.y = randomY ? Math.random() * h : -14 - Math.random() * 40;
-      const isCrystal = layer === 2 && Math.random() > 0.55;
-      f.size = layer === 0 ? 4.5 + Math.random() * 2.5 : (layer === 1 ? 7.5 + Math.random() * 3.5 : (isCrystal ? 12 + Math.random() * 4 : 10 + Math.random() * 4.5));
-      f.vy = layer === 0 ? 20 + Math.random() * 14 : (layer === 1 ? 32 + Math.random() * 20 : 46 + Math.random() * 24);
-      f.vx = (layer === 0 ? 5 : (layer === 1 ? 9 : 14)) + Math.random() * 7;
-      f.amp = layer === 0 ? 9 + Math.random() * 8 : (layer === 1 ? 16 + Math.random() * 12 : 24 + Math.random() * 16);
-      f.freq = 0.5 + Math.random() * 0.8;
-      f.phase = Math.random() * Math.PI * 2;
-      f.windFactor = layer === 0 ? 0.35 : (layer === 1 ? 0.75 : 1.25);
-      f.stamp = isCrystal ? stamps[3] : stamps[layer];
+    const resetParticle = (p, randomPos) => {
+      const layer = p.layer;
+      p.phase = Math.random() * Math.PI * 2;
+      p.freq = 0.5 + Math.random() * 1.1;
+      p.rot = Math.random() * Math.PI * 2;
+      p.vrot = (Math.random() - 0.5) * 1.8;
+
+      if (mode === "fireflies") {
+        p.x = Math.random() * w;
+        p.y = Math.random() * h;
+        p.vx = (Math.random() - 0.5) * 22;
+        p.vy = (Math.random() - 0.5) * 18;
+        p.amp = 14 + Math.random() * 18;
+        p.size = 8 + Math.random() * 10;
+        p.stamp = STAMPS.fireflies[layer % STAMPS.fireflies.length];
+      } else if (mode === "embers") {
+        p.x = Math.random() * (w + 30) - 15;
+        p.y = randomPos ? Math.random() * h : h + 12 + Math.random() * 50;
+        p.vx = (Math.random() - 0.5) * 16;
+        p.vy = -(28 + layer * 18 + Math.random() * 26);
+        p.amp = 14 + Math.random() * 18;
+        p.size = 5 + Math.random() * 9;
+        p.stamp = STAMPS.embers[layer % STAMPS.embers.length];
+      } else if (mode === "stars") {
+        p.x = Math.random() * w;
+        p.y = Math.random() * h * 0.85;
+        p.vx = 0;
+        p.vy = 0;
+        p.amp = 0;
+        p.size = 5 + Math.random() * 9;
+        p.stamp = STAMPS.stars[layer % STAMPS.stars.length];
+      } else if (mode === "sakura") {
+        p.x = Math.random() * (w + 60) - 30;
+        p.y = randomPos ? Math.random() * h : -18 - Math.random() * 40;
+        p.vx = 10 + Math.random() * 14;
+        p.vy = 18 + layer * 12 + Math.random() * 14;
+        p.amp = 18 + Math.random() * 22;
+        p.size = 10 + Math.random() * 8;
+        p.windFactor = 0.5 + layer * 0.4;
+        p.stamp = STAMPS.sakura[layer % STAMPS.sakura.length];
+      } else if (mode === "shimmer") {
+        p.x = Math.random() * w;
+        p.y = randomPos ? Math.random() * h : h + 16 + Math.random() * 45;
+        p.vx = (Math.random() - 0.5) * 10;
+        p.vy = -(16 + layer * 10 + Math.random() * 16);
+        p.amp = 12 + Math.random() * 16;
+        p.size = layer === 2 && Math.random() > 0.5 ? 10 + Math.random() * 5 : 10 + Math.random() * 12;
+        p.stamp = STAMPS.shimmer[Math.floor(Math.random() * STAMPS.shimmer.length)];
+      } else {
+        // snow
+        p.x = Math.random() * (w + 40) - 20;
+        p.y = randomPos ? Math.random() * h : -14 - Math.random() * 40;
+        const isCrystal = layer === 2 && Math.random() > 0.55;
+        p.size = layer === 0 ? 4.5 + Math.random() * 2.5 : (layer === 1 ? 7.5 + Math.random() * 3.5 : (isCrystal ? 12 + Math.random() * 4 : 10 + Math.random() * 4.5));
+        p.vy = layer === 0 ? 20 + Math.random() * 14 : (layer === 1 ? 32 + Math.random() * 20 : 46 + Math.random() * 24);
+        p.vx = (layer === 0 ? 5 : (layer === 1 ? 9 : 14)) + Math.random() * 7;
+        p.amp = layer === 0 ? 9 + Math.random() * 8 : (layer === 1 ? 16 + Math.random() * 12 : 24 + Math.random() * 16);
+        p.windFactor = layer === 0 ? 0.35 : (layer === 1 ? 0.75 : 1.25);
+        p.stamp = isCrystal ? STAMPS.snow[3] : STAMPS.snow[layer];
+      }
+    };
+
+    const reseedAll = () => {
+      if (!particles.length) {
+        for (let i = 0; i < COUNT; i++) {
+          const layer = i < 24 ? 0 : (i < 42 ? 1 : 2);
+          particles.push({ layer });
+        }
+      }
+      for (let i = 0; i < particles.length; i++) resetParticle(particles[i], true);
+      shootingStars.length = 0;
+      nextMeteorAt = clock + 1.2;
     };
 
     const resize = () => {
-      // Soft radial snow renders identically at DPR=1.0 while cutting GPU fill-rate by 2.25x!
-      dpr = 1;
       w = window.innerWidth;
       h = window.innerHeight;
-      canvas.width = Math.round(w * dpr);
-      canvas.height = Math.round(h * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      if (!flakes.length) {
-        for (let i = 0; i < COUNT; i++) {
-          const layer = i < 28 ? 0 : (i < 48 ? 1 : 2);
-          const f = { layer };
-          resetFlake(f, true);
-          flakes.push(f);
-        }
-      }
+      canvas.width = Math.round(w);
+      canvas.height = Math.round(h);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      if (!particles.length) reseedAll();
     };
 
     const pauseRaf = () => {
@@ -3407,26 +3677,138 @@ window.App = (() => {
       lastTs = ts;
       clock += dt;
 
-      // Smoothly decay mouse breeze toward calm
       windCurrent += (windTarget - windCurrent) * Math.min(1, dt * 6);
       windTarget *= Math.pow(0.18, dt);
 
       ctx.clearRect(0, 0, w, h);
-      const bottomLimit = h - 8;
-      for (let i = 0; i < flakes.length; i++) {
-        const f = flakes[i];
-        f.y += f.vy * dt;
-        f.x += (f.vx + windCurrent * f.windFactor + Math.sin(clock * f.freq + f.phase) * f.amp) * dt;
-        if (f.y > bottomLimit) {
-          resetFlake(f, false);
-        } else if (f.x > w + 24) {
-          f.x = -20;
-        } else if (f.x < -24) {
-          f.x = w + 20;
+
+      if (mode !== "off") {
+        const activeCount = mode === "fireflies" ? 36 : (mode === "stars" ? 42 : COUNT);
+        for (let i = 0; i < activeCount; i++) {
+          const p = particles[i];
+          if (mode === "fireflies") {
+            p.x += (p.vx + Math.sin(clock * p.freq + p.phase) * p.amp) * dt;
+            p.y += (p.vy + Math.cos(clock * p.freq * 0.8 + p.phase) * (p.amp * 0.7)) * dt;
+            const dx = p.x - mouseX;
+            const dy = p.y - mouseY;
+            const distSq = dx * dx + dy * dy;
+            if (distSq < 9000 && distSq > 4) {
+              const push = (1 - Math.sqrt(distSq) / 95) * 90 * dt;
+              p.x += (dx / Math.sqrt(distSq)) * push;
+              p.y += (dy / Math.sqrt(distSq)) * push;
+            }
+            if (p.x < -20) p.x = w + 18;
+            else if (p.x > w + 20) p.x = -18;
+            if (p.y < -20) p.y = h + 18;
+            else if (p.y > h + 20) p.y = -18;
+            ctx.globalAlpha = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(clock * (1.8 + p.freq) + p.phase));
+            const half = p.size * 0.5;
+            ctx.drawImage(p.stamp, p.x - half, p.y - half, p.size, p.size);
+          } else if (mode === "embers" || mode === "shimmer") {
+            p.y += p.vy * dt;
+            p.x += (p.vx + windCurrent * 0.35 + Math.sin(clock * p.freq + p.phase) * p.amp) * dt;
+            if (p.y < -24) resetParticle(p, false);
+            else if (p.x > w + 24) p.x = -20;
+            else if (p.x < -24) p.x = w + 20;
+            const fadeTop = Math.min(1, p.y / (h * 0.32));
+            ctx.globalAlpha = mode === "embers"
+              ? fadeTop * (0.55 + 0.45 * Math.sin(clock * 6 + p.phase))
+              : fadeTop * 0.82;
+            const half = p.size * 0.5;
+            ctx.drawImage(p.stamp, p.x - half, p.y - half, p.size, p.size);
+          } else if (mode === "stars") {
+            ctx.globalAlpha = 0.22 + 0.78 * (0.5 + 0.5 * Math.sin(clock * (1.4 + p.freq) + p.phase));
+            const half = p.size * 0.5;
+            ctx.drawImage(p.stamp, p.x - half, p.y - half, p.size, p.size);
+          } else if (mode === "sakura") {
+            p.y += p.vy * dt;
+            p.x += (p.vx + windCurrent * (p.windFactor || 0.7) + Math.sin(clock * p.freq + p.phase) * p.amp) * dt;
+            p.rot += p.vrot * dt;
+            if (p.y > h + 20) resetParticle(p, false);
+            else if (p.x > w + 30) p.x = -24;
+            else if (p.x < -30) p.x = w + 24;
+            ctx.save();
+            ctx.globalAlpha = 0.78;
+            ctx.translate(p.x, p.y);
+            ctx.rotate(p.rot);
+            const half = p.size * 0.5;
+            ctx.drawImage(p.stamp, -half, -half, p.size, p.size);
+            ctx.restore();
+          } else {
+            // snow
+            p.y += p.vy * dt;
+            p.x += (p.vx + windCurrent * (p.windFactor || 0.7) + Math.sin(clock * p.freq + p.phase) * p.amp) * dt;
+            if (p.y > h - 8) resetParticle(p, false);
+            else if (p.x > w + 24) p.x = -20;
+            else if (p.x < -24) p.x = w + 20;
+            ctx.globalAlpha = 1;
+            const half = p.size * 0.5;
+            ctx.drawImage(p.stamp, p.x - half, p.y - half, p.size, p.size);
+          }
         }
-        const half = f.size * 0.5;
-        ctx.drawImage(f.stamp, f.x - half, f.y - half, f.size, f.size);
+        ctx.globalAlpha = 1;
+
+        // Periodic Terraria Falling Stars in "stars" mode!
+        if (mode === "stars") {
+          if (clock >= nextMeteorAt && shootingStars.length < 2) {
+            nextMeteorAt = clock + 2.4 + Math.random() * 3.8;
+            shootingStars.push({
+              x: w * (0.25 + Math.random() * 0.7),
+              y: -20,
+              vx: -(360 + Math.random() * 220),
+              vy: 240 + Math.random() * 140,
+              life: 0,
+              maxLife: 1.15 + Math.random() * 0.45
+            });
+          }
+          for (let i = shootingStars.length - 1; i >= 0; i--) {
+            const s = shootingStars[i];
+            s.life += dt;
+            s.x += s.vx * dt;
+            s.y += s.vy * dt;
+            if (s.life >= s.maxLife || s.y > h + 60 || s.x < -120) {
+              shootingStars.splice(i, 1);
+              continue;
+            }
+            const al = Math.sin((s.life / s.maxLife) * Math.PI);
+            const tx = s.x - s.vx * 0.16;
+            const ty = s.y - s.vy * 0.16;
+            const grad = ctx.createLinearGradient(s.x, s.y, tx, ty);
+            grad.addColorStop(0, `rgba(254,249,195,${al})`);
+            grad.addColorStop(0.4, `rgba(125,211,252,${al * 0.65})`);
+            grad.addColorStop(1, "rgba(125,211,252,0)");
+            ctx.strokeStyle = grad;
+            ctx.lineWidth = 2.4;
+            ctx.lineCap = "round";
+            ctx.beginPath();
+            ctx.moveTo(s.x, s.y);
+            ctx.lineTo(tx, ty);
+            ctx.stroke();
+            ctx.globalAlpha = al;
+            ctx.drawImage(STAMPS.stars[0], s.x - 9, s.y - 9, 18, 18);
+            ctx.globalAlpha = 1;
+          }
+        }
       }
+
+      // Zero-allocation interactive cursor trail drawn on the same canvas
+      if (trailOn) {
+        const tStamp = STAMPS.trail[uiStyle] || STAMPS.trail["frost-glass"];
+        for (let i = 0; i < TRAIL_MAX; i++) {
+          const tp = trail[i];
+          if (tp.life <= 0) continue;
+          tp.life -= dt;
+          if (tp.life <= 0) continue;
+          tp.x += tp.vx * dt;
+          tp.y += tp.vy * dt;
+          const k = tp.life / tp.maxLife;
+          const sz = tp.size * (0.4 + 0.6 * k);
+          ctx.globalAlpha = k * 0.9;
+          ctx.drawImage(tStamp, tp.x - sz * 0.5, tp.y - sz * 0.5, sz, sz);
+        }
+        ctx.globalAlpha = 1;
+      }
+
       rafId = requestAnimationFrame(tick);
     };
 
@@ -3570,7 +3952,15 @@ window.App = (() => {
     window.addEventListener("resize", resize, { passive: true });
     return {
       setEnabled(on) { if (on) start(); else stop(); },
-      getCount: () => flakes.length
+      setConfig(cfg) {
+        const nextMode = (cfg && cfg.mode) || "snow";
+        const modeChanged = nextMode !== mode;
+        mode = nextMode;
+        trailOn = !!(cfg && cfg.cursorTrail);
+        if (modeChanged && w > 0) reseedAll();
+        if (cfg && cfg.enabled) start(); else stop();
+      },
+      getCount: () => particles.length
     };
   }
 
@@ -3721,14 +4111,24 @@ window.App = (() => {
     setupSidebar144Hz();
     setupLiquidMotion();
     snowController = setupSnowfall();
-    let savedSnow = true;
-    let savedEco = !!getState().ecoMode;
+    let savedBg = stInit.bgEffect || "";
+    let savedTrail = typeof stInit.cursorTrail === "boolean" ? stInit.cursorTrail : false;
+    let savedBurst = typeof stInit.clickBurst === "boolean" ? stInit.clickBurst : true;
+    let savedEco = !!stInit.ecoMode;
     try {
-      savedSnow = localStorage.getItem("tc_snow") !== "0";
+      if (!savedBg) {
+        const lsFx = localStorage.getItem("tc_bg_effect");
+        if (lsFx) savedBg = lsFx;
+        else savedBg = localStorage.getItem("tc_snow") === "0" ? "off" : "snow";
+      }
+      if (localStorage.getItem("tc_cursor_trail") === "1") savedTrail = true;
+      if (localStorage.getItem("tc_click_burst") === "0") savedBurst = false;
       if (localStorage.getItem("tc_eco") === "1") savedEco = true;
     } catch (_) {}
     setEcoMode(savedEco);
-    setSnowEnabled(savedSnow);
+    setClickBurst(savedBurst, false);
+    setCursorTrail(savedTrail, false);
+    setBgEffect(savedBg || "snow", false);
     startCoopSync();
 
     document.getElementById("brandLogo").addEventListener("click", () => switchTab("home"));
