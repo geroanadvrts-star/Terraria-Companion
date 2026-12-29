@@ -740,13 +740,18 @@ window.App = (() => {
     const done = (world.defeatedBosses || []).length;
     const badge = document.getElementById("badgeBosses");
     if (badge) badge.textContent = `${done}/${total}`;
+    const achBadge = document.getElementById("badgeAchievements");
+    if (achBadge && window.SmartSuite && window.SmartSuite.getAchievementsSummary) {
+      const aSum = window.SmartSuite.getAchievementsSummary();
+      achBadge.textContent = `${aSum.done}/${aSum.total}`;
+    }
     applyAmbientTheme();
     if (hudMode && window.ViewsModule && window.ViewsModule.renderHudOverlay) {
       window.ViewsModule.renderHudOverlay();
     }
   }
 
-  const TAB_ORDER = ["home", "bosses", "builds", "inventory", "wiki", "crafts", "npcs", "guides", "misc"];
+  const TAB_ORDER = ["home", "bosses", "builds", "inventory", "wiki", "crafts", "npcs", "guides", "achievements", "misc"];
   const dirtyTabs = new Set();
   let tabLeaveTimer = 0;
   let navHistory = ["home"];
@@ -773,6 +778,7 @@ window.App = (() => {
 
     if (tabId === "home") window.ViewsModule.renderHome();
     else if (tabId === "inventory") window.ViewsModule.renderInventory();
+    else if (tabId === "achievements" && window.ViewsModule.renderAchievements) window.ViewsModule.renderAchievements();
     else if (tabId === "misc" && window.ViewsModule.renderMisc) window.ViewsModule.renderMisc();
     else if (dirtyTabs.has(tabId)) {
       dirtyTabs.delete(tabId);
@@ -933,7 +939,7 @@ window.App = (() => {
       <div class="form-field">
         <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
           <span>Версия приложения и обновления (GitHub)</span>
-          <span class="tag tag-accent num">v2.6.0-rust</span>
+          <span class="tag tag-accent num">v2.6.1-rust</span>
         </label>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
           <button class="btn btn-sm" id="btnSettingsCheckUpdate">🚀 Проверить обновления</button>
@@ -2033,10 +2039,10 @@ window.App = (() => {
       },
       {
         title: "Трекер всех ачивок Terraria (включая 22 новых 1.4.5!)",
-        sub: "Авто-отметка из .wld/.plr + прогресс, фильтры и подсказки «Как получить»",
+        sub: "Отдельный раздел: авто-отметка из .wld/.plr + пошаговый гайд на каждую ачивку",
         tag: "Ачивки",
-        icoHtml: window.Icons.titleSprite("Зенит", 22, true),
-        run: () => { window.ViewsModule.openGuideSubTab("achievements"); switchTab("guides"); }
+        icoHtml: window.Icons.svg("trophy"),
+        run: () => switchTab("achievements")
       }
     ];
 
@@ -2259,7 +2265,7 @@ window.App = (() => {
           if (playerChanged && window.ViewsModule.invalidatePlayerCache) window.ViewsModule.invalidatePlayerCache();
 
           // Mark inactive tabs dirty so they render lazily when visited, and render ONLY the active tab now
-          for (const tid of ["bosses", "builds", "crafts", "npcs", "guides"]) {
+          for (const tid of ["bosses", "builds", "crafts", "npcs", "guides", "achievements"]) {
             if (tid !== activeTab) dirtyTabs.add(tid);
           }
           if (activeTab === "home") window.ViewsModule.renderHome();
@@ -2267,6 +2273,7 @@ window.App = (() => {
           else if (activeTab === "builds") window.ViewsModule.renderBuilds();
           else if (activeTab === "crafts") window.ViewsModule.renderCrafts();
           else if (activeTab === "guides") window.ViewsModule.renderGuides();
+          else if (activeTab === "achievements" && window.ViewsModule.renderAchievements) window.ViewsModule.renderAchievements();
           else if (activeTab === "npcs") window.ViewsModule.renderNpcs();
           else if (activeTab === "inventory") window.ViewsModule.renderInventory();
           else if (activeTab === "misc" && window.ViewsModule.refreshMiscLive) window.ViewsModule.refreshMiscLive();

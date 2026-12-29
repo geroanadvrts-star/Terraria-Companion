@@ -1207,11 +1207,13 @@ window.SmartSuite = (() => {
   }
 
   /* =========================================================
-     5. COMPLETE ACHIEVEMENTS TRACKER (ALL 1.4.5+ ACHIEVEMENTS)
+     5. DEDICATED ACHIEVEMENTS SECTION + STEP-BY-STEP GUIDES
      ========================================================= */
   let achFilter = "all"; // "all" | "1.4.5" | "slayer" | "collector" | "explorer" | "challenger"
+  let achDiffFilter = "all"; // "all" | "easy" | "medium" | "hard"
   let achSearch = "";
   let achOnlyMissing = false;
+  let selectedAchId = "book_worm";
 
   function evalAutoAchievement(ach, ctx) {
     const a = ach.auto;
@@ -1276,6 +1278,7 @@ window.SmartSuite = (() => {
     const world = window.App.getActiveWorld();
     const ownSum = window.App.getOwnedSummary ? window.App.getOwnedSummary() : null;
     return {
+      world,
       manualSet: new Set(s.completedAchievements || []),
       defeated: new Set(world.defeatedBosses || []),
       events: new Set(world.defeatedEvents || []),
@@ -1293,11 +1296,16 @@ window.SmartSuite = (() => {
     let autoCount = 0;
     let new145Done = 0;
     let new145Total = 0;
+    const byCat = { slayer: [0, 0], collector: [0, 0], explorer: [0, 0], challenger: [0, 0] };
     for (const a of list) {
       const isAuto = evalAutoAchievement(a, ctx);
       const isDone = isAuto || ctx.manualSet.has(a.id);
       if (isAuto) autoCount++;
       if (isDone) done++;
+      if (byCat[a.cat]) {
+        byCat[a.cat][1]++;
+        if (isDone) byCat[a.cat][0]++;
+      }
       if (a.ver === "1.4.5") {
         new145Total++;
         if (isDone) new145Done++;
@@ -1309,8 +1317,35 @@ window.SmartSuite = (() => {
       pct: list.length ? Math.round((done / list.length) * 100) : 0,
       autoCount,
       new145Done,
-      new145Total
+      new145Total,
+      byCat
     };
+  }
+
+  function resolveAchGuide(ach, world) {
+    const diff = (world && world.difficulty) || "expert";
+    const diffLabels = { classic: "Классика", expert: "Эксперт", master: "Мастер" };
+    let steps = Array.isArray(ach.steps) && ach.steps.length ? [...ach.steps] : [];
+    let bossObj = null;
+
+    if (ach.bossId && window.TERRARIA_BOSSES) {
+      bossObj = window.TERRARIA_BOSSES.find(b => b.id === ach.bossId) || null;
+    }
+    if (!steps.length && bossObj) {
+      steps = [
+        `Подготовка: собери актуальную сборку этапа «${bossObj.stageLabel}» (HP босса на «${diffLabels[diff]}»: ${bossObj.hp[diff]}).`,
+        `Как призвать: ${bossObj.summon}`,
+        `Условия боя: ${bossObj.condition}`,
+        `Тактика и арена: ${bossObj.tips}`
+      ];
+    } else if (!steps.length && ach.how) {
+      steps = [ach.how];
+    }
+
+    const items = Array.isArray(ach.items) ? ach.items : [];
+    const tip = ach.tip || (bossObj ? `Ключевой лут с босса: ${(bossObj.loot || []).slice(0, 3).join(", ")}.` : ach.how || "");
+    const tool = ach.tool || (bossObj ? { label: "📐 Схема арены под босса", tab: "guides", sub: "arenas", bossId: bossObj.id } : null);
+    return { steps, items, tip, tool, bossObj };
   }
 
   function renderAchievements(mount) {
@@ -1326,6 +1361,12 @@ window.SmartSuite = (() => {
       explorer: "Исследователь",
       challenger: "Испытания"
     };
+    const diffMeta = {
+      easy: { label: "Лёгкая", cls: "tag-accent" },
+      medium: { label: "Средняя", cls: "tag-blue" },
+      hard: { label: "Сложная", cls: "tag-gold" },
+      grind: { label: "Долгая / Хардкор", cls: "tag-hp" }
+    };
 
     const enriched = list.map(a => {
       const isAuto = evalAutoAchievement(a, ctx);
@@ -1336,24 +1377,42 @@ window.SmartSuite = (() => {
     const filtered = enriched.filter(a => {
       if (achFilter === "1.4.5" && a.ver !== "1.4.5") return false;
       if (achFilter !== "all" && achFilter !== "1.4.5" && a.cat !== achFilter) return false;
+      if (achDiffFilter === "easy" && a.diff !== "easy") return false;
+      if (achDiffFilter === "medium" && a.diff !== "medium") return false;
+      if (achDiffFilter === "hard" && a.diff !== "hard" && a.diff !== "grind") return false;
       if (achOnlyMissing && a.isDone) return false;
       if (q) {
-        const hay = `${a.ru} ${a.en} ${a.desc} ${a.how}`.toLowerCase();
+        const hay = `${a.ru} ${a.en} ${a.desc} ${a.how || ""} ${a.tip || ""} ${(a.steps || []).join(" ")}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
 
+    let current = filtered.find(a => a.id === selectedAchId) || filtered[0] || enriched[0];
+    if (current) selectedAchId = current.id;
+    const guide = current ? resolveAchGuide(current, ctx.world) : null;
+    const curDm = current ? (diffMeta[current.diff] || diffMeta.easy) : diffMeta.easy;
+
     mount.innerHTML = `
-      <div class="glass-card ach-hero">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:10px;">
-          <div>
-            <h3 style="margin:0;font-size:20px;color:#fff;">🏆 Трекер всех достижений Terraria 1.4.5+</h3>
-            <div style="font-size:12.5px;color:var(--text-dim);margin-top:3px;">
-              Выполнено: <strong class="num" style="color:var(--accent);">${sum.done} / ${sum.total} (${sum.pct}%)</strong>
-              • Авто из .wld/.plr: <strong class="num" style="color:#fff;">${sum.autoCount}</strong>
-              • ✨ Новые 1.4.5: <strong class="num" style="color:#c084fc;">${sum.new145Done} / ${sum.new145Total}</strong>
-            </div>
+      <div class="page-header">
+        <div>
+          <h2 class="page-title">Достижения Terraria 1.4.5+</h2>
+          <p class="page-subtitle">Все ${sum.total} ачивок (включая 22 новых 1.4.5) • авто-отметка из .wld/.plr и подробный пошаговый гайд на каждую</p>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <span class="tag tag-accent num" style="font-size:13px;padding:4px 11px;">${sum.done} / ${sum.total} (${sum.pct}%)</span>
+          <span class="tag tag-purple num" style="font-size:12.5px;padding:4px 10px;">✨ 1.4.5: ${sum.new145Done}/${sum.new145Total}</span>
+        </div>
+      </div>
+
+      <div class="glass-card ach-hero" style="margin-bottom:14px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px;">
+          <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--text-dim);">
+            <span>Авто из .wld/.plr: <strong class="num" style="color:var(--accent);">${sum.autoCount}</strong></span>
+            <span>Убийца: <strong class="num" style="color:#fff;">${sum.byCat.slayer[0]}/${sum.byCat.slayer[1]}</strong></span>
+            <span>Коллекционер: <strong class="num" style="color:#fff;">${sum.byCat.collector[0]}/${sum.byCat.collector[1]}</strong></span>
+            <span>Исследователь: <strong class="num" style="color:#fff;">${sum.byCat.explorer[0]}/${sum.byCat.explorer[1]}</strong></span>
+            <span>Испытания: <strong class="num" style="color:#fff;">${sum.byCat.challenger[0]}/${sum.byCat.challenger[1]}</strong></span>
           </div>
           <div style="display:flex;gap:7px;flex-wrap:wrap;">
             <button type="button" class="chip ${achOnlyMissing ? "active" : ""}" id="btnAchOnlyMissing" style="margin:0;">Только невыполненные</button>
@@ -1362,46 +1421,133 @@ window.SmartSuite = (() => {
         <div class="progress-bar" style="height:8px;"><div class="progress-fill" style="width:${sum.pct}%"></div></div>
       </div>
 
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:12px 0;">
+      <div class="ach-toolbar">
         <div class="chip-row" style="margin:0;">
           <button type="button" class="chip ${achFilter === "all" ? "active" : ""}" data-ach-f="all">Все (${sum.total})</button>
-          <button type="button" class="chip ${achFilter === "1.4.5" ? "active" : ""}" data-ach-f="1.4.5" style="border-color:rgba(192,132,252,0.5);">✨ Новые 1.4.5 (${sum.new145Total})</button>
+          <button type="button" class="chip ${achFilter === "1.4.5" ? "active" : ""}" data-ach-f="1.4.5" style="border-color:rgba(192,132,252,0.55);">✨ Новые 1.4.5 (${sum.new145Total})</button>
           <button type="button" class="chip ${achFilter === "slayer" ? "active" : ""}" data-ach-f="slayer">⚔️ Убийца</button>
           <button type="button" class="chip ${achFilter === "collector" ? "active" : ""}" data-ach-f="collector">🏆 Коллекционер</button>
           <button type="button" class="chip ${achFilter === "explorer" ? "active" : ""}" data-ach-f="explorer">🧭 Исследователь</button>
           <button type="button" class="chip ${achFilter === "challenger" ? "active" : ""}" data-ach-f="challenger">⚡ Испытания</button>
         </div>
-        <input id="achSearchInp" class="form-input" style="max-width:300px;" placeholder="Поиск ачивки (RU / EN)..." value="${esc(achSearch)}" />
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <select id="achDiffSel" class="form-input" style="width:170px;padding:6px 10px;font-size:12.5px;">
+            <option value="all" ${achDiffFilter === "all" ? "selected" : ""}>Любая сложность</option>
+            <option value="easy" ${achDiffFilter === "easy" ? "selected" : ""}>Лёгкие (быстрые)</option>
+            <option value="medium" ${achDiffFilter === "medium" ? "selected" : ""}>Средние</option>
+            <option value="hard" ${achDiffFilter === "hard" ? "selected" : ""}>Сложные и долгие</option>
+          </select>
+          <input id="achSearchInp" class="form-input" style="width:260px;padding:6px 11px;font-size:13px;" placeholder="Поиск ачивки или гайда..." value="${esc(achSearch)}" />
+        </div>
       </div>
 
-      <div class="ach-grid">
-        ${filtered.length ? filtered.map(a => `
-          <article class="card ach-card ${a.isDone ? "is-done" : ""} ${a.ver === "1.4.5" ? "is-145" : ""}">
-            <div class="ach-card-top">
-              <button type="button" class="ach-check ${a.isDone ? "checked" : ""}" data-ach-toggle="${esc(a.id)}" title="${a.isAuto ? "Засчитано автоматически из .wld/.plr (клик — отметить вручную)" : "Отметить выполненным"}">
-                ${a.isDone ? window.Icons.svg("check") : ""}
-              </button>
-              <div class="item-mini-slot" style="width:36px;height:36px;">${window.Icons.titleSprite(a.wiki, 28, true)}</div>
-              <div style="min-width:0;flex:1;">
-                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                  <strong class="ach-title">${esc(a.ru)}</strong>
-                  ${a.ver === "1.4.5" ? `<span class="tag tag-purple" style="font-size:10px;padding:1px 6px;">✨ 1.4.5</span>` : ""}
-                  ${a.isAuto ? `<span class="tag tag-accent" style="font-size:10px;padding:1px 6px;">Авто ✓</span>` : ""}
+      <div class="ach-master-detail">
+        <!-- Left: Scrollable Achievements List -->
+        <div class="ach-list-col" id="achListCol">
+          ${filtered.length ? filtered.map(a => {
+            const dm = diffMeta[a.diff] || diffMeta.easy;
+            const isSel = current && a.id === current.id;
+            return `
+              <div class="ach-row ${isSel ? "selected" : ""} ${a.isDone ? "is-done" : ""} ${a.ver === "1.4.5" ? "is-145" : ""}" data-ach-select="${esc(a.id)}">
+                <button type="button" class="ach-check ${a.isDone ? "checked" : ""}" data-ach-toggle="${esc(a.id)}" title="${a.isAuto ? "Авто из .wld/.plr (клик — вручную)" : "Отметить выполненным"}">
+                  ${a.isDone ? window.Icons.svg("check") : ""}
+                </button>
+                <div class="item-mini-slot" style="width:34px;height:34px;">${window.Icons.titleSprite(a.wiki, 26, true)}</div>
+                <div style="min-width:0;flex:1;">
+                  <div class="ach-row-title">
+                    <span>${esc(a.ru)}</span>
+                    ${a.ver === "1.4.5" ? `<span class="tag tag-purple" style="font-size:9.5px;padding:1px 5px;">1.4.5</span>` : ""}
+                    ${a.isAuto ? `<span class="tag tag-accent" style="font-size:9.5px;padding:1px 5px;">Авто</span>` : ""}
+                  </div>
+                  <div class="ach-row-sub">${esc(a.en)} • ${esc(a.stage || catLabels[a.cat])}</div>
                 </div>
-                <div class="ach-en">${esc(a.en)} • ${esc(catLabels[a.cat] || a.cat)}</div>
+                <span class="tag ${dm.cls}" style="font-size:10px;padding:1px 6px;flex-shrink:0;">${esc(dm.label)}</span>
               </div>
-              <button type="button" class="btn btn-sm btn-wiki" data-open-wiki="${esc(a.wiki)}" style="padding:4px 8px;font-size:11px;">Вики</button>
+            `;
+          }).join("") : `<div class="card" style="text-align:center;color:var(--text-dim);padding:26px;">По этому фильтру ачивок не найдено</div>`}
+        </div>
+
+        <!-- Right: Detailed Step-by-Step Guide Panel -->
+        <div class="card ach-guide-panel">
+          ${current && guide ? `
+            <div class="ach-guide-head">
+              <div style="display:flex;align-items:center;gap:14px;min-width:0;flex:1;">
+                <div class="sprite-slot lg">${window.Icons.titleSprite(current.wiki, 42, false)}</div>
+                <div style="min-width:0;">
+                  <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
+                    <h3 style="margin:0;font-size:21px;color:#fff;">${esc(current.ru)}</h3>
+                    ${current.ver === "1.4.5" ? `<span class="tag tag-purple">✨ Новое в 1.4.5</span>` : ""}
+                  </div>
+                  <div style="font-size:12.5px;color:var(--text-dim);margin-top:2px;">${esc(current.en)}</div>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:7px;">
+                    <span class="tag ${curDm.cls}">${esc(curDm.label)}</span>
+                    <span class="tag">${esc(catLabels[current.cat] || current.cat)}</span>
+                    ${current.stage ? `<span class="tag tag-blue">Этап: ${esc(current.stage)}</span>` : ""}
+                    ${current.time ? `<span class="tag num">⏱ ${esc(current.time)}</span>` : ""}
+                  </div>
+                </div>
+              </div>
             </div>
-            <div class="ach-desc">${esc(a.desc)}</div>
-            <div class="ach-how"><strong>Как получить:</strong> ${esc(a.how)}</div>
-          </article>
-        `).join("") : `<div class="card" style="grid-column:1/-1;text-align:center;color:var(--text-dim);padding:26px;">По этому фильтру достижений не найдено</div>`}
+
+            <div class="ach-guide-actions">
+              <button type="button" class="btn btn-sm ${current.isDone ? "" : "btn-primary"}" data-ach-toggle="${esc(current.id)}">
+                ${window.Icons.svg("check")} ${current.isDone ? (current.isAuto ? "Выполнено (Авто .wld/.plr)" : "Выполнено (снять)") : "Отметить выполненным"}
+              </button>
+              <button type="button" class="btn btn-sm btn-wiki" data-open-wiki="${esc(current.wiki)}">${window.Icons.svg("book")} Открыть Вики</button>
+              ${current.seed ? `<button type="button" class="btn btn-sm" id="btnAchCopySeed" data-seed="${esc(current.seed)}">📋 Сид: <code>${esc(current.seed)}</code></button>` : ""}
+              ${guide.tool ? `<button type="button" class="btn btn-sm" id="btnAchOpenTool">${esc(guide.tool.label)}</button>` : ""}
+              ${guide.bossObj ? `<button type="button" class="btn btn-sm" id="btnAchOpenBoss">📈 Карточка босса</button>` : ""}
+            </div>
+
+            <div class="ach-guide-desc-box">
+              <div class="acad-prog-label" style="margin-bottom:4px;">Условие получения</div>
+              <div style="font-size:14px;color:#fff;line-height:1.45;">${esc(current.desc)}</div>
+            </div>
+
+            <div class="ach-guide-steps-box">
+              <div class="acad-prog-label" style="margin-bottom:8px;">📖 Пошаговый гайд — как получить</div>
+              <ol class="ach-steps-ol">
+                ${guide.steps.map(st => `<li>${esc(st)}</li>`).join("")}
+              </ol>
+            </div>
+
+            ${guide.items.length ? `
+              <div>
+                <div class="acad-prog-label" style="margin-bottom:7px;">Что понадобится (клик → Вики • ✓ = уже есть в .plr)</div>
+                <div class="acad-acc-row">
+                  ${guide.items.map(it => {
+                    const own = window.App && window.App.getOwnedInfo ? window.App.getOwnedInfo(it) : null;
+                    const has = !!(own && own.count > 0);
+                    return `
+                      <button type="button" class="acad-mini-chip ${has ? "is-owned" : ""}" data-open-wiki="${esc(it)}">
+                        ${window.Icons.titleSprite(it, 18, true)}
+                        <span>${esc(it)}</span>
+                        ${has ? `<span class="acad-own-dot">✓${own.count > 1 ? ` x${own.count}` : ""}</span>` : ""}
+                      </button>
+                    `;
+                  }).join("")}
+                </div>
+              </div>
+            ` : ""}
+
+            ${guide.tip ? `
+              <div class="acad-sub-tip" style="margin-top:4px;">
+                <strong>💡 Лайфхак / Как получить быстрее:</strong> ${esc(guide.tip)}
+              </div>
+            ` : ""}
+          ` : `<div style="color:var(--text-dim);">Выберите достижение слева, чтобы открыть подробный гайд.</div>`}
+        </div>
       </div>
     `;
 
+    // Wire filters & selection
     mount.querySelectorAll("[data-ach-f]").forEach(btn => {
       btn.addEventListener("click", () => { achFilter = btn.dataset.achF; renderAchievements(mount); });
     });
+    const diffSel = mount.querySelector("#achDiffSel");
+    if (diffSel) {
+      diffSel.addEventListener("change", () => { achDiffFilter = diffSel.value; renderAchievements(mount); });
+    }
     const missBtn = mount.querySelector("#btnAchOnlyMissing");
     if (missBtn) {
       missBtn.addEventListener("click", () => { achOnlyMissing = !achOnlyMissing; renderAchievements(mount); });
@@ -1416,8 +1562,16 @@ window.SmartSuite = (() => {
         if (nxt) { nxt.focus(); nxt.setSelectionRange(pos, pos); }
       });
     }
+    mount.querySelectorAll("[data-ach-select]").forEach(row => {
+      row.addEventListener("click", (e) => {
+        if (e.target.closest("[data-ach-toggle]")) return;
+        selectedAchId = row.dataset.achSelect;
+        renderAchievements(mount);
+      });
+    });
     mount.querySelectorAll("[data-ach-toggle]").forEach(btn => {
-      btn.addEventListener("click", async () => {
+      btn.addEventListener("click", async (e) => {
+        e.stopPropagation();
         const aid = btn.dataset.achToggle;
         const set = new Set((window.App.getState().completedAchievements) || []);
         if (set.has(aid)) set.delete(aid);
@@ -1426,6 +1580,38 @@ window.SmartSuite = (() => {
         renderAchievements(mount);
       });
     });
+    const seedBtn = mount.querySelector("#btnAchCopySeed");
+    if (seedBtn) {
+      seedBtn.addEventListener("click", () => {
+        const sc = seedBtn.dataset.seed;
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(sc).catch(() => {});
+        window.App.toast(`Сид «${sc}» скопирован в буфер обмена!`);
+      });
+    }
+    const toolBtn = mount.querySelector("#btnAchOpenTool");
+    if (toolBtn && guide && guide.tool) {
+      toolBtn.addEventListener("click", () => {
+        const t = guide.tool;
+        if (t.tab === "guides" && t.sub) {
+          if (t.bossId && window.ProTools && window.ProTools.openArenaForBoss) window.ProTools.openArenaForBoss(t.bossId);
+          window.ViewsModule.openGuideSubTab(t.sub);
+        } else if (t.tab === "crafts" && t.sub) {
+          window.ViewsModule.selectCraft(t.sub);
+        } else if (t.tab === "npcs" && t.sub) {
+          window.ViewsModule.openNpcSubTab(t.sub);
+        } else if (t.tab === "misc" && t.sub) {
+          window.ViewsModule.openMiscSubTab(t.sub);
+        }
+        window.App.switchTab(t.tab);
+      });
+    }
+    const bossBtn = mount.querySelector("#btnAchOpenBoss");
+    if (bossBtn && guide && guide.bossObj) {
+      bossBtn.addEventListener("click", () => {
+        window.ViewsModule.selectBoss(guide.bossObj.id);
+        window.App.switchTab("bosses");
+      });
+    }
   }
 
   return {

@@ -2642,8 +2642,6 @@ window.ViewsModule = (() => {
       bodyHtml = `<div id="acadSeedsMount"></div>`;
     } else if (activeGuideSubTab === "farms") {
       bodyHtml = `<div id="acadFarmsMount"></div>`;
-    } else if (activeGuideSubTab === "achievements") {
-      bodyHtml = `<div id="smartAchMount"></div>`;
     } else {
       bodyHtml = `
         <div class="guide-grid">
@@ -2671,7 +2669,6 @@ window.ViewsModule = (() => {
       </div>
       <div class="chip-row">
         <button class="chip ${activeGuideSubTab === "potions" ? "active" : ""}" data-guide-tab="potions">Зелья и таймеры</button>
-        <button class="chip ${activeGuideSubTab === "achievements" ? "active" : ""}" data-guide-tab="achievements">🏆 Ачивки (1.4.5)</button>
         <button class="chip ${activeGuideSubTab === "reforge" ? "active" : ""}" data-guide-tab="reforge">Перековка</button>
         <button class="chip ${activeGuideSubTab === "dps" ? "active" : ""}" data-guide-tab="dps">Калькулятор DPS</button>
         <button class="chip ${activeGuideSubTab === "arenas" ? "active" : ""}" data-guide-tab="arenas">Арены</button>
@@ -2694,7 +2691,6 @@ window.ViewsModule = (() => {
     if (activeGuideSubTab === "mobility" && window.ClassAcademy) window.ClassAcademy.renderMobility(el.querySelector("#acadMobilityMount"));
     if (activeGuideSubTab === "seeds" && window.ClassAcademy) window.ClassAcademy.renderSecretSeeds(el.querySelector("#acadSeedsMount"));
     if (activeGuideSubTab === "farms" && window.ClassAcademy) window.ClassAcademy.renderAfkFarms(el.querySelector("#acadFarmsMount"));
-    if (activeGuideSubTab === "achievements" && window.SmartSuite) window.SmartSuite.renderAchievements(el.querySelector("#smartAchMount"));
 
     el.querySelectorAll("[data-guide-tab]").forEach(btn => {
       btn.addEventListener("click", () => { activeGuideSubTab = btn.dataset.guideTab; renderGuides(); });
@@ -3720,6 +3716,13 @@ window.ViewsModule = (() => {
     activeBuildStage = detectStageFromWorld();
   }
 
+  function renderAchievements() {
+    const el = document.getElementById("view-achievements");
+    if (el && window.SmartSuite && window.SmartSuite.renderAchievements) {
+      window.SmartSuite.renderAchievements(el);
+    }
+  }
+
   function renderAll() {
     ensureInventoryTooltip();
     renderHome();
@@ -3729,6 +3732,7 @@ window.ViewsModule = (() => {
     renderBuilds();
     renderNpcs();
     renderGuides();
+    renderAchievements();
     renderMisc(false);
     if (window.App.isHudMode && window.App.isHudMode()) renderHudOverlay();
   }
@@ -3742,6 +3746,7 @@ window.ViewsModule = (() => {
     renderBuilds,
     renderNpcs,
     renderGuides,
+    renderAchievements,
     renderMisc,
     renderHudOverlay,
     invalidatePlayerCache,
