@@ -8343,37 +8343,37 @@ html[data-ui-style="neo-brutal"] .stage-path-fill {
   background: #facc15 !important;
 }
 
-/* ---------- 7. CRIMSON ORIGAMI / KINTSUGI LACQUER (crimson-origami — URUSHI BLACK, FOLDED GOLD EAR, HANKO SEALS) ---------- */
+/* ---------- 7. CRIMSON ORIGAMI (crimson-origami — ZERO-YELLOW JAPANESE SUMI-E, WASHI FOLD, TORII & MOMIJI) ---------- */
 html[data-ui-style="crimson-origami"] {
-  --bg-0: #0c090b;
-  --bg-1: #171014;
-  --bg-2: #21151b;
-  --bg-3: #2e1c25;
-  --glass-bg: linear-gradient(160deg, #1b1216 0%, #110c0f 65%, #160e12 100%);
-  --glass-btn-bg: linear-gradient(180deg, #24161d 0%, #170f13 100%);
-  --glass-btn-hover-bg: linear-gradient(180deg, #331924 0%, #211118 100%);
-  --glass-sub-bg: linear-gradient(160deg, #191015 0%, #120c0f 100%);
-  --glass-sub-hover-bg: linear-gradient(160deg, #291620 0%, #1c1016 100%);
-  --glass-rim: linear-gradient(180deg, rgba(251, 191, 36, 0.34), rgba(225, 29, 72, 0.25));
-  --glass-rim-strong: linear-gradient(180deg, #fbbf24, #e11d48);
-  --glass-rim-sm: linear-gradient(180deg, rgba(251, 191, 36, 0.32), rgba(225, 29, 72, 0.28));
-  --glass-rim-sm-strong: linear-gradient(180deg, #fde047, #f43f5e);
-  --glass-rim-accent: linear-gradient(180deg, #fde047, #e11d48);
-  --glass-border: rgba(251, 191, 36, 0.26);
+  --bg-0: #0b080a;
+  --bg-1: #140d11;
+  --bg-2: #1d1218;
+  --bg-3: #2a1821;
+  --glass-bg: linear-gradient(160deg, rgba(26, 17, 22, 0.94) 0%, rgba(16, 10, 14, 0.96) 65%, rgba(22, 14, 18, 0.95) 100%);
+  --glass-btn-bg: linear-gradient(180deg, #22141b 0%, #150d11 100%);
+  --glass-btn-hover-bg: linear-gradient(180deg, #321823 0%, #201017 100%);
+  --glass-sub-bg: linear-gradient(160deg, #191015 0%, #110b0e 100%);
+  --glass-sub-hover-bg: linear-gradient(160deg, #291520 0%, #1c1016 100%);
+  --glass-rim: linear-gradient(180deg, rgba(255, 241, 242, 0.24), rgba(220, 38, 38, 0.28));
+  --glass-rim-strong: linear-gradient(180deg, #fff1f2, #dc2626);
+  --glass-rim-sm: linear-gradient(180deg, rgba(255, 241, 242, 0.22), rgba(220, 38, 38, 0.28));
+  --glass-rim-sm-strong: linear-gradient(180deg, #ffe4e6, #e11d48);
+  --glass-rim-accent: linear-gradient(180deg, #fda4af, #dc2626);
+  --glass-border: rgba(255, 241, 242, 0.18);
   --glass-border-strong: #f43f5e;
-  --glass-shadow: 0 14px 32px rgba(4, 2, 3, 0.72);
-  --glass-btn-shadow: 0 6px 16px rgba(4, 2, 3, 0.56);
-  --border: rgba(251, 191, 36, 0.22);
+  --glass-shadow: 0 14px 32px rgba(2, 1, 2, 0.76);
+  --glass-btn-shadow: 0 6px 16px rgba(2, 1, 2, 0.58);
+  --border: rgba(255, 241, 242, 0.16);
   --border-strong: #f43f5e;
-  --glow-a: rgba(225, 29, 72, 0.12);
-  --glow-b: rgba(245, 158, 11, 0.07);
-  --text: #fbf4f6;
-  --text-dim: #bfa8b1;
-  --text-muted: #826b74;
-  --accent: #e11d48;
-  --accent-bright: #fb7185;
-  --accent-dim: rgba(225, 29, 72, 0.22);
-  --accent-glow: rgba(244, 63, 94, 0.48);
+  --glow-a: rgba(220, 38, 38, 0.14);
+  --glow-b: rgba(253, 164, 175, 0.08);
+  --text: #fff1f2;
+  --text-dim: #c3aab2;
+  --text-muted: #866d76;
+  --accent: #dc2626;
+  --accent-bright: #fda4af;
+  --accent-dim: rgba(220, 38, 38, 0.22);
+  --accent-glow: rgba(225, 29, 72, 0.48);
   --radius: 0px;
   --radius-sm: 0px;
   --r-card: 0px;
@@ -8385,38 +8385,41 @@ html[data-ui-style="crimson-origami"] {
   --r-nav-item: 0px;
   --r-track: 0px;
   --sb-radius: 0px;
-  --sb-left-bg: linear-gradient(180deg, #160f13 0%, #0e090c 100%);
-  --sb-mid-bg: linear-gradient(180deg, #160f13 0%, #0e090c 100%);
-  --sb-right-bg: linear-gradient(180deg, #1a1116 0%, #100b0e 100%);
-  --sb-left-rim: linear-gradient(180deg, #e11d48 0%, #9f1239 100%);
-  --sb-mid-border: rgba(251, 191, 36, 0.24);
-  --sb-right-rim: linear-gradient(180deg, #fbbf24 0%, rgba(251, 191, 36, 0.32) 55%, #e11d48 100%);
-  --sb-right-rim-open: linear-gradient(180deg, #fde047 0%, #e11d48 100%);
-  --gnav-circle-bg: linear-gradient(180deg, #21141a 0%, #140d11 100%);
-  --gnav-circle-hover-bg: linear-gradient(180deg, #331924 0%, #211118 100%);
-  --gnav-circle-active-bg: linear-gradient(135deg, #e11d48 0%, #9f1239 100%);
+  --sb-left-bg: linear-gradient(180deg, #160e12 0%, #0d080b 100%);
+  --sb-mid-bg: linear-gradient(180deg, #160e12 0%, #0d080b 100%);
+  --sb-right-bg: linear-gradient(180deg, #1a1015 0%, #0f0a0d 100%);
+  --sb-left-rim: linear-gradient(180deg, #dc2626 0%, #991b1b 100%);
+  --sb-mid-border: rgba(255, 241, 242, 0.16);
+  --sb-right-rim: linear-gradient(180deg, rgba(255, 241, 242, 0.28) 0%, rgba(253, 164, 175, 0.18) 55%, #dc2626 100%);
+  --sb-right-rim-open: linear-gradient(180deg, #ffe4e6 0%, #dc2626 100%);
+  --gnav-circle-bg: linear-gradient(180deg, #211319 0%, #140c10 100%);
+  --gnav-circle-hover-bg: linear-gradient(180deg, #321823 0%, #201017 100%);
+  --gnav-circle-active-bg: linear-gradient(135deg, #dc2626 0%, #991b1b 100%);
 }
-/* Subtle Japanese urushi lacquer diagonal diamond weave canvas */
+/* Sumi-e Ink Canvas + Shoji Lattice + Crimson Rising Moon + Static Momiji & Sakura Branch Silhouette (0% idle CPU) */
 html[data-ui-style="crimson-origami"] .app-frame {
   background:
-    radial-gradient(ellipse 58% 42% at 80% 4%, rgba(225, 29, 72, 0.13), transparent 68%),
-    radial-gradient(ellipse 46% 38% at 14% 92%, rgba(245, 158, 11, 0.08), transparent 68%),
-    linear-gradient(135deg, rgba(255, 240, 245, 0.016) 25%, transparent 25%) -12px 0 / 24px 24px,
-    linear-gradient(225deg, rgba(255, 240, 245, 0.016) 25%, transparent 25%) -12px 0 / 24px 24px,
-    #0c090b !important;
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 440 290' fill='none'%3E%3Cpath d='M445 20 C385 45,340 82,265 98 C218 108,175 135,130 165' stroke='%23dc2626' stroke-width='3.2' stroke-linecap='round' opacity='0.34'/%3E%3Cpath d='M350 62 C320 35,285 24,248 26' stroke='%23dc2626' stroke-width='2' stroke-linecap='round' opacity='0.28'/%3E%3Cpath d='M295 88 C280 124,252 152,215 178' stroke='%23be123c' stroke-width='2' stroke-linecap='round' opacity='0.26'/%3E%3Cpath d='M225 112 C205 90,180 80,152 78' stroke='%23be123c' stroke-width='1.6' stroke-linecap='round' opacity='0.24'/%3E%3Cg fill='%23fda4af' opacity='0.32'%3E%3Ccircle cx='248' cy='26' r='6'/%3E%3Ccircle cx='256' cy='20' r='4'/%3E%3Ccircle cx='240' cy='20' r='4'/%3E%3Ccircle cx='152' cy='78' r='5.5'/%3E%3Ccircle cx='160' cy='72' r='3.5'/%3E%3Ccircle cx='145' cy='84' r='3.5'/%3E%3Ccircle cx='130' cy='165' r='6'/%3E%3Ccircle cx='122' cy='158' r='4'/%3E%3Ccircle cx='215' cy='178' r='5'/%3E%3Ccircle cx='224' cy='172' r='3.5'/%3E%3C/g%3E%3Cg fill='%23e11d48' opacity='0.36'%3E%3Cpath transform='translate(305 55) scale(0.95) rotate(-15)' d='M0-14 L3-5 L13-8 L7 0 L15 6 L5 6 L6 14 L0 8 L-6 14 L-5 6 L-15 6 L-7 0 L-13-8 L-3-5 Z'/%3E%3Cpath transform='translate(375 48) scale(1.15) rotate(22)' d='M0-14 L3-5 L13-8 L7 0 L15 6 L5 6 L6 14 L0 8 L-6 14 L-5 6 L-15 6 L-7 0 L-13-8 L-3-5 Z'/%3E%3Cpath transform='translate(268 118) scale(0.85) rotate(36)' d='M0-14 L3-5 L13-8 L7 0 L15 6 L5 6 L6 14 L0 8 L-6 14 L-5 6 L-15 6 L-7 0 L-13-8 L-3-5 Z'/%3E%3Cpath transform='translate(185 130) scale(0.8) rotate(-28)' d='M0-14 L3-5 L13-8 L7 0 L15 6 L5 6 L6 14 L0 8 L-6 14 L-5 6 L-15 6 L-7 0 L-13-8 L-3-5 Z'/%3E%3C/g%3E%3C/svg%3E") top right / 440px 290px no-repeat,
+    radial-gradient(circle 155px at 87% 18%, rgba(220, 38, 38, 0.2) 0%, rgba(220, 38, 38, 0.14) 54%, transparent 56%),
+    radial-gradient(circle 340px at 87% 18%, rgba(220, 38, 38, 0.14), transparent 72%),
+    radial-gradient(circle 280px at 14% 90%, rgba(253, 164, 175, 0.08), transparent 70%),
+    linear-gradient(rgba(255, 241, 242, 0.024) 1px, transparent 1px) 0 0 / 48px 48px,
+    linear-gradient(90deg, rgba(255, 241, 242, 0.024) 1px, transparent 1px) 0 0 / 48px 48px,
+    linear-gradient(rgba(255, 241, 242, 0.011) 1px, transparent 1px) 0 0 / 16px 16px,
+    #0b080a !important;
 }
-/* Gold-leaf kintsugi top divider seam */
+/* Vermilion & Sakura Torii Divider (Zero Yellow) */
 html[data-ui-style="crimson-origami"] .header-divider {
   height: 2px;
-  background: linear-gradient(90deg, transparent, #e11d48 18%, #fbbf24 50%, #e11d48 82%, transparent);
+  background: linear-gradient(90deg, transparent, #dc2626 18%, #fda4af 50%, #dc2626 82%, transparent);
 }
 html[data-ui-style="crimson-origami"] .sb-cap-left {
-  border-width: 1px 0 1px 3px !important;
+  border-width: 1px 0 1px 3.5px !important;
 }
 html[data-ui-style="crimson-origami"] .sb-shell {
-  filter: drop-shadow(0 14px 28px rgba(0, 0, 0, 0.72));
+  filter: drop-shadow(0 14px 30px rgba(0, 0, 0, 0.76));
 }
-/* Origami Cards & Panels: Single folded gold-leaf top-right ear + Vermilion left seal ribbon (NO 4-sided box border!) */
+/* Origami Cards & Panels: Visible 45deg Folded Washi-Sakura Ear + Vermilion Torii Pillar + Static Hanko Stamp & Momiji Accent */
 html[data-ui-style="crimson-origami"] .card,
 html[data-ui-style="crimson-origami"] .glass-card,
 html[data-ui-style="crimson-origami"] .modal-card,
@@ -8425,24 +8428,31 @@ html[data-ui-style="crimson-origami"] .wiki-reader-card,
 html[data-ui-style="crimson-origami"] .misc-hub-tile,
 html[data-ui-style="crimson-origami"] .settings-hub-tile {
   border: 0 !important;
-  border-left: 3.5px solid #e11d48 !important;
-  clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 0 100%);
+  border-left: 4px solid #dc2626 !important;
+  clip-path: polygon(0 0, calc(100% - 24px) 0, 100% 24px, 100% 100%, 0 100%);
   background:
-    linear-gradient(225deg, #fde047 0px, #d97706 15px, #451a03 16px, transparent 16.5px) top right / 24px 24px no-repeat,
-    linear-gradient(160deg, #1b1217 0%, #120c10 62%, #170f14 100%) !important;
+    linear-gradient(45deg, #ffe4e6 0px, #fda4af 14px, #be123c 16.5px, transparent 17px) top right / 24px 24px no-repeat,
+    linear-gradient(135deg, rgba(0, 0, 0, 0.56) 0px, transparent 14px) calc(100% - 2px) 22px / 24px 12px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='1.2' y='1.2' width='21.6' height='21.6' fill='rgba(220,38,38,0.09)' stroke='rgba(220,38,38,0.58)' stroke-width='1.5'/%3E%3Ctext x='12' y='16.5' text-anchor='middle' font-family='serif' font-size='13' font-weight='900' fill='rgba(244,63,94,0.68)'%3E%E5%8D%B0%3C/text%3E%3C/svg%3E") calc(100% - 10px) calc(100% - 8px) / 22px 22px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 140 72' fill='none'%3E%3Cpath d='M0 68 C32 48,68 40,120 34' stroke='%23dc2626' stroke-width='1.8' opacity='0.22'/%3E%3Cpath d='M52 46 C72 28,90 16,112 10' stroke='%23be123c' stroke-width='1.4' opacity='0.2'/%3E%3Cg fill='%23e11d48' opacity='0.24'%3E%3Cpath transform='translate(68 35) scale(0.58) rotate(18)' d='M0-14 L3-5 L13-8 L7 0 L15 6 L5 6 L6 14 L0 8 L-6 14 L-5 6 L-15 6 L-7 0 L-13-8 L-3-5 Z'/%3E%3Cpath transform='translate(106 16) scale(0.48) rotate(-22)' d='M0-14 L3-5 L13-8 L7 0 L15 6 L5 6 L6 14 L0 8 L-6 14 L-5 6 L-15 6 L-7 0 L-13-8 L-3-5 Z'/%3E%3C/g%3E%3Ccircle cx='120' cy='34' r='3' fill='%23fda4af' opacity='0.28'/%3E%3C/svg%3E") 6px 100% / 132px 68px no-repeat,
+    linear-gradient(160deg, rgba(26, 17, 22, 0.94) 0%, rgba(16, 10, 14, 0.96) 65%, rgba(22, 14, 18, 0.95) 100%) !important;
   box-shadow:
-    inset 0 1px 0 rgba(251, 191, 36, 0.34),
-    inset 0 -1px 0 rgba(225, 29, 72, 0.2),
-    0 14px 32px rgba(3, 1, 2, 0.72) !important;
+    inset 0 1px 0 rgba(255, 241, 242, 0.24),
+    inset 7px 0 0 rgba(220, 38, 38, 0.14),
+    inset 0 -1px 0 rgba(220, 38, 38, 0.22),
+    0 14px 32px rgba(2, 1, 2, 0.72) !important;
 }
 html[data-ui-style="crimson-origami"] .misc-hub-tile:hover,
 html[data-ui-style="crimson-origami"] .settings-hub-tile:hover {
-  border-left-color: #fbbf24 !important;
+  border-left-color: #fff1f2 !important;
   background:
-    linear-gradient(225deg, #fef08a 0px, #f59e0b 15px, #78350f 16px, transparent 16.5px) top right / 24px 24px no-repeat,
-    linear-gradient(160deg, #26161e 0%, #180f14 62%, #221219 100%) !important;
+    linear-gradient(45deg, #ffffff 0px, #fecdd3 14px, #e11d48 16.5px, transparent 17px) top right / 24px 24px no-repeat,
+    linear-gradient(135deg, rgba(0, 0, 0, 0.56) 0px, transparent 14px) calc(100% - 2px) 22px / 24px 12px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='1.2' y='1.2' width='21.6' height='21.6' fill='rgba(220,38,38,0.16)' stroke='rgba(253,164,175,0.75)' stroke-width='1.5'/%3E%3Ctext x='12' y='16.5' text-anchor='middle' font-family='serif' font-size='13' font-weight='900' fill='rgba(255,228,230,0.85)'%3E%E5%8D%B0%3C/text%3E%3C/svg%3E") calc(100% - 10px) calc(100% - 8px) / 22px 22px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 140 72' fill='none'%3E%3Cpath d='M0 68 C32 48,68 40,120 34' stroke='%23e11d48' stroke-width='1.8' opacity='0.34'/%3E%3Cpath d='M52 46 C72 28,90 16,112 10' stroke='%23f43f5e' stroke-width='1.4' opacity='0.3'/%3E%3Cg fill='%23f43f5e' opacity='0.36'%3E%3Cpath transform='translate(68 35) scale(0.58) rotate(18)' d='M0-14 L3-5 L13-8 L7 0 L15 6 L5 6 L6 14 L0 8 L-6 14 L-5 6 L-15 6 L-7 0 L-13-8 L-3-5 Z'/%3E%3Cpath transform='translate(106 16) scale(0.48) rotate(-22)' d='M0-14 L3-5 L13-8 L7 0 L15 6 L5 6 L6 14 L0 8 L-6 14 L-5 6 L-15 6 L-7 0 L-13-8 L-3-5 Z'/%3E%3C/g%3E%3Ccircle cx='120' cy='34' r='3' fill='%23ffe4e6' opacity='0.42'/%3E%3C/svg%3E") 6px 100% / 132px 68px no-repeat,
+    linear-gradient(160deg, rgba(38, 20, 29, 0.96) 0%, rgba(23, 13, 19, 0.97) 65%, rgba(32, 16, 24, 0.96) 100%) !important;
 }
-/* Lacquer Origami Buttons & Controls (Single top-right nip + Crimson slash left edge + Gold glint) */
+/* Japanese Origami Buttons & Controls (Visible 45deg Folded Washi Nip + Crimson Pillar) */
 html[data-ui-style="crimson-origami"] .btn,
 html[data-ui-style="crimson-origami"] .chip,
 html[data-ui-style="crimson-origami"] .glass-circle-btn,
@@ -8455,12 +8465,12 @@ html[data-ui-style="crimson-origami"] .boss-row,
 html[data-ui-style="crimson-origami"] .glass-brand,
 html[data-ui-style="crimson-origami"] .toast {
   border: 0 !important;
-  border-left: 3px solid #e11d48 !important;
+  border-left: 3px solid #dc2626 !important;
   clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
   background:
-    linear-gradient(225deg, rgba(251, 191, 36, 0.72) 0px, rgba(180, 83, 9, 0.6) 7px, transparent 7.5px) top right / 12px 12px no-repeat,
-    linear-gradient(180deg, #22141b 0%, #160e12 100%) !important;
-  box-shadow: inset 0 1px 0 rgba(251, 191, 36, 0.22), inset 0 -1px 0 rgba(225, 29, 72, 0.16) !important;
+    linear-gradient(45deg, #ffe4e6 0px, #fda4af 6.5px, #9f1239 7.5px, transparent 8px) top right / 10px 10px no-repeat,
+    linear-gradient(180deg, #22141b 0%, #150d11 100%) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 241, 242, 0.2), inset 0 -1px 0 rgba(220, 38, 38, 0.18) !important;
   transition: transform 0.18s var(--ease-spring), background 0.18s ease, border-color 0.18s ease !important;
 }
 html[data-ui-style="crimson-origami"] .btn:hover,
@@ -8470,49 +8480,109 @@ html[data-ui-style="crimson-origami"] .settings-big-btn:hover,
 html[data-ui-style="crimson-origami"] .settings-style-card:hover,
 html[data-ui-style="crimson-origami"] .settings-font-card:hover {
   transform: translate3d(2px, -1.5px, 0) !important;
-  border-left-color: #fbbf24 !important;
+  border-left-color: #fda4af !important;
   background:
-    linear-gradient(225deg, #fde047 0px, #d97706 7px, transparent 7.5px) top right / 12px 12px no-repeat,
-    linear-gradient(180deg, #331924 0%, #211018 100%) !important;
+    linear-gradient(45deg, #ffffff 0px, #fecdd3 6.5px, #be123c 7.5px, transparent 8px) top right / 10px 10px no-repeat,
+    linear-gradient(180deg, #321823 0%, #201017 100%) !important;
 }
-/* Vermilion Hanko-Seal Primary & Active Controls */
+/* Calligraphic Kanji Watermarks on Buttons, Big Settings Tiles & Brand (Noto Serif JP) */
+html[data-ui-style="crimson-origami"] .btn,
+html[data-ui-style="crimson-origami"] .settings-big-btn,
+html[data-ui-style="crimson-origami"] .glass-brand {
+  position: relative;
+  overflow: hidden;
+}
+html[data-ui-style="crimson-origami"] .glass-brand::after {
+  content: "桜";
+  position: absolute;
+  right: 8px;
+  bottom: -6px;
+  font-family: "Noto Serif JP", "Yu Mincho", "MS Mincho", serif;
+  font-size: 30px;
+  font-weight: 900;
+  color: rgba(253, 164, 175, 0.12);
+  line-height: 1;
+  pointer-events: none;
+}
+html[data-ui-style="crimson-origami"] .btn:not(.btn-icon):not(.btn-sm):not(.world-task-prio-btn)::after {
+  content: "道";
+  position: absolute;
+  right: 7px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-family: "Noto Serif JP", "Yu Mincho", "MS Mincho", serif;
+  font-size: 20px;
+  font-weight: 900;
+  color: rgba(255, 241, 242, 0.085);
+  line-height: 1;
+  pointer-events: none;
+}
+html[data-ui-style="crimson-origami"] .btn:not(.btn-icon):not(.btn-sm):not(.world-task-prio-btn):nth-of-type(even)::after {
+  content: "武";
+}
+html[data-ui-style="crimson-origami"] .btn-primary:not(.btn-icon):not(.btn-sm)::after,
+html[data-ui-style="crimson-origami"] .btn-connect:not(.btn-icon):not(.btn-sm)::after {
+  content: "印";
+  color: rgba(255, 241, 242, 0.18);
+}
+html[data-ui-style="crimson-origami"] .settings-big-btn::after {
+  content: "雅";
+  position: absolute;
+  right: 10px;
+  bottom: -4px;
+  font-family: "Noto Serif JP", "Yu Mincho", "MS Mincho", serif;
+  font-size: 34px;
+  font-weight: 900;
+  color: rgba(255, 241, 242, 0.07);
+  line-height: 1;
+  pointer-events: none;
+}
+html[data-ui-style="crimson-origami"] .settings-big-btn:nth-of-type(even)::after {
+  content: "桜";
+}
+html[data-ui-style="crimson-origami"] .settings-big-btn.active::after {
+  color: rgba(253, 164, 175, 0.18);
+}
+/* Vermilion Hanko-Seal Primary & Active Controls (Zero Yellow) */
 html[data-ui-style="crimson-origami"] .btn-primary,
 html[data-ui-style="crimson-origami"] .btn-connect,
 html[data-ui-style="crimson-origami"] .chip.active {
   border: 0 !important;
-  border-left: 3px solid #fde047 !important;
+  border-left: 3px solid #fff1f2 !important;
   background:
-    linear-gradient(225deg, #fef08a 0px, #f59e0b 7px, transparent 7.5px) top right / 12px 12px no-repeat,
-    linear-gradient(135deg, #e11d48 0%, #9f1239 100%) !important;
+    linear-gradient(45deg, #ffffff 0px, #fecdd3 6.5px, #881337 7.5px, transparent 8px) top right / 10px 10px no-repeat,
+    linear-gradient(135deg, #dc2626 0%, #991b1b 100%) !important;
   color: #ffffff !important;
   font-weight: 700;
-  box-shadow: inset 0 1px 0 rgba(254, 240, 138, 0.38), 0 6px 20px rgba(225, 29, 72, 0.42) !important;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 241, 242, 0.28), 0 6px 20px rgba(220, 38, 38, 0.44) !important;
 }
 html[data-ui-style="crimson-origami"] .btn-primary:hover,
 html[data-ui-style="crimson-origami"] .btn-connect:hover {
   background:
-    linear-gradient(225deg, #fef9c3 0px, #fbbf24 7px, transparent 7.5px) top right / 12px 12px no-repeat,
-    linear-gradient(135deg, #f43f5e 0%, #be123c 100%) !important;
+    linear-gradient(45deg, #ffffff 0px, #ffe4e6 6.5px, #9f1239 7.5px, transparent 8px) top right / 10px 10px no-repeat,
+    linear-gradient(135deg, #ef4444 0%, #b91c1c 100%) !important;
 }
 html[data-ui-style="crimson-origami"] .settings-style-card.active,
 html[data-ui-style="crimson-origami"] .settings-font-card.active,
 html[data-ui-style="crimson-origami"] .settings-big-btn.active {
-  border-left: 4px solid #fbbf24 !important;
+  border-left: 4px solid #fff1f2 !important;
   background:
-    linear-gradient(225deg, #fde047 0px, #d97706 8px, transparent 8.5px) top right / 13px 13px no-repeat,
-    linear-gradient(150deg, #361522 0%, #1d0e15 100%) !important;
-  box-shadow: inset 0 1px 0 rgba(253, 224, 71, 0.42), 0 8px 22px rgba(225, 29, 72, 0.24) !important;
+    linear-gradient(45deg, #ffffff 0px, #fda4af 8px, #9f1239 9px, transparent 9.5px) top right / 13px 13px no-repeat,
+    linear-gradient(150deg, #361421 0%, #1d0d14 100%) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 241, 242, 0.36), 0 8px 22px rgba(220, 38, 38, 0.28) !important;
 }
-/* Red Hanko Ink Stamp Badges */
+/* Red Hanko Ink Stamp & Washi Paper Badges */
 html[data-ui-style="crimson-origami"] .tag,
 html[data-ui-style="crimson-origami"] .live-game-pill {
-  border: 1px solid rgba(251, 191, 36, 0.3) !important;
-  background: rgba(26, 16, 21, 0.88) !important;
+  border: 1px solid rgba(255, 241, 242, 0.22) !important;
+  border-left: 2.5px solid #e11d48 !important;
+  background: rgba(22, 13, 18, 0.9) !important;
+  color: #ffe4e6 !important;
 }
 html[data-ui-style="crimson-origami"] .tag-accent,
 html[data-ui-style="crimson-origami"] .misc-hub-badge {
   border: 1px solid #f43f5e !important;
-  background: rgba(225, 29, 72, 0.24) !important;
+  background: rgba(220, 38, 38, 0.22) !important;
   color: #ffe4e6 !important;
   font-weight: 700;
 }
@@ -8521,50 +8591,85 @@ html[data-ui-style="crimson-origami"] .glass-search-bar,
 html[data-ui-style="crimson-origami"] .form-input,
 html[data-ui-style="crimson-origami"] .wiki-search-input,
 html[data-ui-style="crimson-origami"] .win-controls {
-  border: 1px solid rgba(251, 191, 36, 0.34) !important;
-  border-left: 3px solid #e11d48 !important;
-  background: #140d11 !important;
+  border: 1px solid rgba(255, 241, 242, 0.18) !important;
+  border-left: 3px solid #dc2626 !important;
+  background: rgba(19, 12, 16, 0.92) !important;
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5) !important;
 }
 html[data-ui-style="crimson-origami"] .win-controls {
   flex-shrink: 0 !important;
   overflow: visible !important;
 }
-/* Origami Sidebar Cells */
+/* Shoji Origami Sidebar Cells + Per-Tab Calligraphic Kanji Watermarks */
 html[data-ui-style="crimson-origami"] .gnav-circle {
-  border: 1px solid rgba(251, 191, 36, 0.28) !important;
-  clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 0 100%);
+  border: 1px solid rgba(255, 241, 242, 0.18) !important;
+  clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%);
   box-shadow: none !important;
 }
 html[data-ui-style="crimson-origami"] .gnav-item.active .gnav-circle {
-  border: 1px solid #fde047 !important;
-  background: linear-gradient(135deg, #e11d48 0%, #9f1239 100%) !important;
+  border: 1px solid #ffe4e6 !important;
+  background: linear-gradient(135deg, #dc2626 0%, #991b1b 100%) !important;
+  box-shadow: inset 0 0 0 2px rgba(255, 241, 242, 0.26) !important;
   color: #ffffff !important;
 }
 html[data-ui-style="crimson-origami"] .gnav-item::before {
   border: 0 !important;
-  border-left: 3px solid #e11d48 !important;
-  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
-  background: rgba(225, 29, 72, 0.14) !important;
+  border-left: 3px solid #dc2626 !important;
+  clip-path: polygon(0 0, calc(100% - 11px) 0, 100% 11px, 100% 100%, 0 100%);
+  background: rgba(220, 38, 38, 0.14) !important;
 }
 html[data-ui-style="crimson-origami"] .glass-sidebar.is-expanded .gnav-item.active::before {
-  border-left-color: #fbbf24 !important;
-  background: linear-gradient(90deg, rgba(225, 29, 72, 0.34), rgba(245, 158, 11, 0.14)) !important;
+  border-left-color: #fff1f2 !important;
+  background: linear-gradient(90deg, rgba(220, 38, 38, 0.36), rgba(253, 164, 175, 0.08)) !important;
 }
-/* Kintsugi Crimson-to-Gold Progress Veins */
+html[data-ui-style="crimson-origami"] .glass-sidebar.is-expanded .gnav-item {
+  padding-right: 32px;
+}
+html[data-ui-style="crimson-origami"] .gnav-item::after {
+  content: "";
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-family: "Noto Serif JP", "Yu Mincho", "MS Mincho", serif;
+  font-size: 20px;
+  font-weight: 900;
+  color: rgba(255, 241, 242, 0.08);
+  line-height: 1;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.18s ease, color 0.18s ease;
+}
+html[data-ui-style="crimson-origami"] .glass-sidebar.is-expanded .gnav-item::after {
+  opacity: 1;
+}
+html[data-ui-style="crimson-origami"] .glass-sidebar.is-expanded .gnav-item.active::after {
+  color: rgba(255, 241, 242, 0.22);
+}
+html[data-ui-style="crimson-origami"] .gnav-item[data-tab="home"]::after { content: "家"; }
+html[data-ui-style="crimson-origami"] .gnav-item[data-tab="bosses"]::after { content: "鬼"; }
+html[data-ui-style="crimson-origami"] .gnav-item[data-tab="builds"]::after { content: "剣"; }
+html[data-ui-style="crimson-origami"] .gnav-item[data-tab="inventory"]::after { content: "箱"; }
+html[data-ui-style="crimson-origami"] .gnav-item[data-tab="wiki"]::after { content: "書"; }
+html[data-ui-style="crimson-origami"] .gnav-item[data-tab="crafts"]::after { content: "鍛"; }
+html[data-ui-style="crimson-origami"] .gnav-item[data-tab="npcs"]::after { content: "民"; }
+html[data-ui-style="crimson-origami"] .gnav-item[data-tab="guides"]::after { content: "薬"; }
+html[data-ui-style="crimson-origami"] .gnav-item[data-tab="achievements"]::after { content: "誉"; }
+html[data-ui-style="crimson-origami"] .gnav-item[data-tab="misc"]::after { content: "遊"; }
+/* Vermilion-to-Sakura Progress Bars (Zero Yellow) */
 html[data-ui-style="crimson-origami"] .craft-glass-bar,
 html[data-ui-style="crimson-origami"] .progress-bar,
 html[data-ui-style="crimson-origami"] .stage-path-track,
 html[data-ui-style="crimson-origami"] .char-hp-track,
 html[data-ui-style="crimson-origami"] .char-angler-track {
-  border: 1px solid rgba(251, 191, 36, 0.28) !important;
+  border: 1px solid rgba(255, 241, 242, 0.18) !important;
   background: #0d080a !important;
 }
 html[data-ui-style="crimson-origami"] .craft-glass-fill,
 html[data-ui-style="crimson-origami"] .progress-fill,
 html[data-ui-style="crimson-origami"] .stage-path-fill {
-  background: linear-gradient(90deg, #9f1239 0%, #e11d48 56%, #fbbf24 100%) !important;
-  box-shadow: 0 0 10px rgba(251, 191, 36, 0.35) !important;
+  background: linear-gradient(90deg, #991b1b 0%, #e11d48 64%, #fda4af 100%) !important;
+  box-shadow: 0 0 12px rgba(225, 29, 72, 0.48) !important;
 }
 
 /* ==========================================================
@@ -8812,33 +8917,40 @@ html[data-ui-style="crimson-origami"] .stage-path-fill {
 
 .smp-crimson-origami {
   background:
-    linear-gradient(225deg, #fde047 0px, #d97706 11px, #451a03 12px, transparent 12.5px) top right / 18px 18px no-repeat,
-    linear-gradient(160deg, #1d1218, #100a0d);
+    linear-gradient(45deg, #ffe4e6 0px, #fda4af 10px, #be123c 11.5px, transparent 12px) top right / 16px 16px no-repeat,
+    radial-gradient(circle 22px at 84% 24%, rgba(220, 38, 38, 0.24), transparent 70%),
+    linear-gradient(rgba(255, 241, 242, 0.04) 1px, transparent 1px) 0 0 / 12px 12px,
+    linear-gradient(90deg, rgba(255, 241, 242, 0.04) 1px, transparent 1px) 0 0 / 12px 12px,
+    linear-gradient(160deg, #1b1116, #0d080a);
   border-radius: 0;
   border: 0;
-  border-left: 3px solid #e11d48;
+  border-left: 3.5px solid #dc2626;
   clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%);
-  box-shadow: inset 0 1px 0 rgba(251, 191, 36, 0.38);
+  box-shadow: inset 0 1px 0 rgba(255, 241, 242, 0.24);
 }
 .smp-crimson-origami .smp-bar {
-  background: linear-gradient(90deg, #e11d48, #fbbf24);
+  background: linear-gradient(90deg, #991b1b, #e11d48, #fda4af);
   border-radius: 0;
 }
 .smp-crimson-origami .smp-dot {
-  background: #e11d48;
-  border: 1px solid #fde047;
+  background: #dc2626;
+  border: 1px solid #ffe4e6;
   border-radius: 0;
 }
 .smp-crimson-origami .smp-btn {
   border-radius: 0;
   clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 0 100%);
-  background: #22141b;
+  background:
+    linear-gradient(45deg, #ffe4e6 0px, #fda4af 4px, transparent 4.5px) top right / 6px 6px no-repeat,
+    #22141b;
   border: 0;
-  border-left: 2.5px solid #e11d48;
+  border-left: 2.5px solid #dc2626;
 }
 .smp-crimson-origami .smp-btn.pri {
-  background: linear-gradient(135deg, #e11d48, #9f1239);
-  border-left-color: #fde047;
+  background:
+    linear-gradient(45deg, #ffffff 0px, #fecdd3 4px, transparent 4.5px) top right / 6px 6px no-repeat,
+    linear-gradient(135deg, #dc2626, #991b1b);
+  border-left-color: #fff1f2;
 }
 
 /* Weather & Background Effects Picker Grid */

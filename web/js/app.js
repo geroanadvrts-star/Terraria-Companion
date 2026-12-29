@@ -117,9 +117,9 @@ window.App = (() => {
     {
       id: "crimson-origami",
       name: "Алый Оригами",
-      desc: "Чёрный японский лак, загнутый золотой угол-оригами, алые ханко-печати и прожилки кинуцуги",
+      desc: "Японская тушь Суми-э, светлый загиб бумаги Васи, кандзи на кнопках, ветви Момидзи и алые печати Ханко",
       previewCls: "smp-crimson-origami",
-      tag: "Кинуцуги"
+      tag: "Суми-э"
     }
   ];
 
@@ -129,6 +129,7 @@ window.App = (() => {
     { id: "embers", icon: "🔥", name: "Искры Преисподней", desc: "Взлетающие угольки и нижнее зарево горна" },
     { id: "stars", icon: "🌠", name: "Звездопад", desc: "Ночное небо и падающие звёзды Terraria" },
     { id: "sakura", icon: "🌸", name: "Лепестки Сакуры", desc: "Кружащие розовые лепестки на ветру" },
+    { id: "maple", icon: "🍁", name: "Клён Момидзи", desc: "Багровые японские кленовые листья и сакура" },
     { id: "shimmer", icon: "🫧", name: "Пузырьки Эфира", desc: "Радужные пузырьки и искры Мерцания" },
     { id: "off", icon: "🚫", name: "Без частиц", desc: "Чистый статичный фон (0% GPU)" }
   ];
@@ -1308,7 +1309,7 @@ window.App = (() => {
         id: "about",
         title: "Обновления и система",
         desc: "Проверка свежих релизов на GitHub, информация о сборке на Rust и быстрый сброс оформления",
-        badge: "v2.8.1-rust",
+        badge: "v2.8.2-rust",
         accent: "rose",
         spriteHtml: window.Icons.itemSprite(4956, "Zenith", 64, false),
         miniSpriteHtml: window.Icons.itemSprite(4956, "Zenith", 18, true)
@@ -1324,7 +1325,7 @@ window.App = (() => {
               <p class="page-subtitle">Стили интерфейса, шрифты, горячие клавиши на любой раскладке, окно и синхронизация</p>
             </div>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-              <span class="tag tag-accent num">v2.8.1-rust</span>
+              <span class="tag tag-accent num">v2.8.2-rust</span>
               <button type="button" class="btn btn-sm" id="btnSettingsBackHome">${window.Icons.svg("arrowLeft")} Закрыть</button>
             </div>
           </div>
@@ -1731,7 +1732,7 @@ window.App = (() => {
                 <h3 class="settings-panel-title">Terraria Companion — нативное приложение на Rust</h3>
                 <p class="settings-panel-sub">Быстрый WebView2-интерфейс, локальный кэш Вики, HD-сканер мира, парсер .wld/.plr 1.4.5+</p>
               </div>
-              <span class="tag tag-accent num" style="font-size:13px;padding:4px 12px;">v2.8.1-rust</span>
+              <span class="tag tag-accent num" style="font-size:13px;padding:4px 12px;">v2.8.2-rust</span>
             </div>
             <div class="settings-big-grid">
               <button type="button" class="settings-big-btn" id="btnSettingsCheckUpdate">
@@ -3451,7 +3452,33 @@ window.App = (() => {
       grad.addColorStop(1, c1);
       g.fillStyle = grad;
       g.beginPath();
-      g.ellipse(0, 0, r * 0.72, r * 0.42, 0, 0, Math.PI * 2);
+      g.moveTo(0, -r * 0.42);
+      g.bezierCurveTo(r * 0.68, -r * 0.5, r * 0.85, r * 0.35, 0, r * 0.48);
+      g.bezierCurveTo(-r * 0.85, r * 0.35, -r * 0.68, -r * 0.5, 0, -r * 0.42);
+      g.fill();
+      return c;
+    };
+
+    const makeMapleStamp = (size, c0, c1) => {
+      const c = document.createElement("canvas");
+      c.width = size;
+      c.height = size;
+      const g = c.getContext("2d");
+      const r = size * 0.5;
+      const s = r / 15;
+      g.translate(r, r);
+      const grad = g.createLinearGradient(-r, -r, r, r);
+      grad.addColorStop(0, c0);
+      grad.addColorStop(1, c1);
+      g.fillStyle = grad;
+      const pts = [
+        [0, -14], [3, -5], [13, -8], [7, 0], [14, 6], [5, 6], [6, 13],
+        [0, 8], [-6, 13], [-5, 6], [-14, 6], [-7, 0], [-13, -8], [-3, -5]
+      ];
+      g.beginPath();
+      g.moveTo(pts[0][0] * s, pts[0][1] * s);
+      for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0] * s, pts[i][1] * s);
+      g.closePath();
       g.fill();
       return c;
     };
@@ -3501,9 +3528,15 @@ window.App = (() => {
         makeGlowStamp(16, "rgba(224,242,254,0.88)", "rgba(56,189,248,0.3)", true)
       ],
       sakura: [
-        makePetalStamp(16, "rgba(255,205,224,0.92)", "rgba(244,114,182,0.7)"),
-        makePetalStamp(20, "rgba(255,228,238,0.9)", "rgba(251,146,190,0.68)"),
-        makePetalStamp(14, "rgba(252,165,205,0.85)", "rgba(236,72,153,0.62)")
+        makePetalStamp(16, "rgba(255,228,236,0.94)", "rgba(244,114,182,0.72)"),
+        makePetalStamp(20, "rgba(255,241,242,0.92)", "rgba(251,113,133,0.68)"),
+        makePetalStamp(14, "rgba(253,164,175,0.88)", "rgba(225,29,72,0.62)")
+      ],
+      maple: [
+        makeMapleStamp(24, "rgba(244,63,94,0.92)", "rgba(159,18,57,0.84)"),
+        makeMapleStamp(20, "rgba(220,38,38,0.9)", "rgba(136,19,55,0.82)"),
+        makeMapleStamp(26, "rgba(251,113,133,0.88)", "rgba(190,18,60,0.8)"),
+        makePetalStamp(14, "rgba(255,228,236,0.86)", "rgba(253,164,175,0.65)")
       ],
       shimmer: [
         makeBubbleStamp(22, "rgba(232,121,249,0.72)", "rgba(192,132,252,0.22)"),
@@ -3518,7 +3551,7 @@ window.App = (() => {
         "retro-crt": makeGlowStamp(14, "rgba(134,255,176,0.95)", "rgba(34,197,94,0.42)", false),
         "minimal-soft": makeGlowStamp(14, "rgba(167,243,208,0.9)", "rgba(16,185,129,0.36)", false),
         "neo-brutal": makeGlowStamp(14, "rgba(254,240,138,0.95)", "rgba(255,77,141,0.45)", false),
-        "crimson-origami": makeGlowStamp(15, "rgba(254,240,138,0.95)", "rgba(225,29,72,0.52)", true)
+        "crimson-origami": makeGlowStamp(15, "rgba(255,241,242,0.96)", "rgba(225,29,72,0.52)", true)
       }
     };
 
@@ -3602,15 +3635,16 @@ window.App = (() => {
         p.amp = 0;
         p.size = 5 + Math.random() * 9;
         p.stamp = STAMPS.stars[layer % STAMPS.stars.length];
-      } else if (mode === "sakura") {
+      } else if (mode === "sakura" || mode === "maple") {
         p.x = Math.random() * (w + 60) - 30;
-        p.y = randomPos ? Math.random() * h : -18 - Math.random() * 40;
-        p.vx = 10 + Math.random() * 14;
-        p.vy = 18 + layer * 12 + Math.random() * 14;
-        p.amp = 18 + Math.random() * 22;
-        p.size = 10 + Math.random() * 8;
-        p.windFactor = 0.5 + layer * 0.4;
-        p.stamp = STAMPS.sakura[layer % STAMPS.sakura.length];
+        p.y = randomPos ? Math.random() * h : -22 - Math.random() * 44;
+        p.vx = (mode === "maple" ? 12 : 10) + Math.random() * 14;
+        p.vy = (mode === "maple" ? 20 : 18) + layer * 12 + Math.random() * 14;
+        p.amp = 18 + Math.random() * 24;
+        p.size = mode === "maple" ? (13 + Math.random() * 11) : (10 + Math.random() * 8);
+        p.windFactor = 0.55 + layer * 0.4;
+        const pool = mode === "maple" ? STAMPS.maple : STAMPS.sakura;
+        p.stamp = pool[Math.floor(Math.random() * pool.length)];
       } else if (mode === "shimmer") {
         p.x = Math.random() * w;
         p.y = randomPos ? Math.random() * h : h + 16 + Math.random() * 45;
@@ -3722,15 +3756,15 @@ window.App = (() => {
             ctx.globalAlpha = 0.22 + 0.78 * (0.5 + 0.5 * Math.sin(clock * (1.4 + p.freq) + p.phase));
             const half = p.size * 0.5;
             ctx.drawImage(p.stamp, p.x - half, p.y - half, p.size, p.size);
-          } else if (mode === "sakura") {
+          } else if (mode === "sakura" || mode === "maple") {
             p.y += p.vy * dt;
             p.x += (p.vx + windCurrent * (p.windFactor || 0.7) + Math.sin(clock * p.freq + p.phase) * p.amp) * dt;
             p.rot += p.vrot * dt;
-            if (p.y > h + 20) resetParticle(p, false);
-            else if (p.x > w + 30) p.x = -24;
-            else if (p.x < -30) p.x = w + 24;
+            if (p.y > h + 24) resetParticle(p, false);
+            else if (p.x > w + 34) p.x = -26;
+            else if (p.x < -34) p.x = w + 26;
             ctx.save();
-            ctx.globalAlpha = 0.78;
+            ctx.globalAlpha = mode === "maple" ? 0.84 : 0.78;
             ctx.translate(p.x, p.y);
             ctx.rotate(p.rot);
             const half = p.size * 0.5;

@@ -220,7 +220,7 @@ impl StateStore {
                 }
             }
             if let Some(bge) = p.get("bgEffect").and_then(|v| v.as_str()) {
-                if matches!(bge, "snow" | "fireflies" | "embers" | "stars" | "sakura" | "shimmer" | "off") {
+                if matches!(bge, "snow" | "fireflies" | "embers" | "stars" | "sakura" | "maple" | "shimmer" | "off") {
                     st["bgEffect"] = json!(bge);
                 }
             }
