@@ -206,8 +206,9 @@ impl StateStore {
                 }
             }
             if let Some(us) = p.get("uiStyle").and_then(|v| v.as_str()) {
-                if matches!(us, "frost-glass" | "pixel-terraria" | "cyber-cut" | "parchment-forge" | "minimal-soft") {
-                    st["uiStyle"] = json!(us);
+                let normalized = if us == "parchment-forge" { "retro-crt" } else { us };
+                if matches!(normalized, "frost-glass" | "pixel-terraria" | "cyber-cut" | "retro-crt" | "minimal-soft") {
+                    st["uiStyle"] = json!(normalized);
                 }
             }
             if let Some(uf) = p.get("uiFont").and_then(|v| v.as_str()) {

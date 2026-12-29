@@ -90,11 +90,11 @@ window.App = (() => {
       tag: "Скошенные углы"
     },
     {
-      id: "parchment-forge",
-      name: "Кованая Кузница",
-      desc: "Тёмное кованое железо (5–6px), двойная бронзовая рамка, золотой жар и тёплая панель",
-      previewCls: "smp-parchment-forge",
-      tag: "Бронза и горн"
+      id: "retro-crt",
+      name: "Ретро-Терминал CRT",
+      desc: "Сканлайны ЭЛТ, угловые скобки-визиры ┌ ┐ └ ┘ вместо рамок, LED-шкалы и инверсия фосфора",
+      previewCls: "smp-retro-crt",
+      tag: "CRT-терминал"
     },
     {
       id: "minimal-soft",
@@ -115,7 +115,8 @@ window.App = (() => {
   ];
 
   function applyUiStyle(styleId, persistLocal = true) {
-    const valid = UI_STYLES.some(s => s.id === styleId) ? styleId : "frost-glass";
+    const mapped = styleId === "parchment-forge" ? "retro-crt" : styleId;
+    const valid = UI_STYLES.some(s => s.id === mapped) ? mapped : "frost-glass";
     uiStyle = valid;
     document.documentElement.setAttribute("data-ui-style", valid);
     if (persistLocal) {
@@ -1243,7 +1244,7 @@ window.App = (() => {
         id: "about",
         title: "Обновления и система",
         desc: "Проверка свежих релизов на GitHub, информация о сборке на Rust и быстрый сброс оформления",
-        badge: "v2.7.1-rust",
+        badge: "v2.7.2-rust",
         accent: "rose",
         spriteHtml: window.Icons.itemSprite(4956, "Zenith", 64, false),
         miniSpriteHtml: window.Icons.itemSprite(4956, "Zenith", 18, true)
@@ -1259,7 +1260,7 @@ window.App = (() => {
               <p class="page-subtitle">Стили интерфейса, шрифты, горячие клавиши на любой раскладке, окно и синхронизация</p>
             </div>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-              <span class="tag tag-accent num">v2.7.1-rust</span>
+              <span class="tag tag-accent num">v2.7.2-rust</span>
               <button type="button" class="btn btn-sm" id="btnSettingsBackHome">${window.Icons.svg("arrowLeft")} Закрыть</button>
             </div>
           </div>
@@ -1646,7 +1647,7 @@ window.App = (() => {
                 <h3 class="settings-panel-title">Terraria Companion — нативное приложение на Rust</h3>
                 <p class="settings-panel-sub">Быстрый WebView2-интерфейс, локальный кэш Вики, HD-сканер мира, парсер .wld/.plr 1.4.5+</p>
               </div>
-              <span class="tag tag-accent num" style="font-size:13px;padding:4px 12px;">v2.7.1-rust</span>
+              <span class="tag tag-accent num" style="font-size:13px;padding:4px 12px;">v2.7.2-rust</span>
             </div>
             <div class="settings-big-grid">
               <button type="button" class="settings-big-btn" id="btnSettingsCheckUpdate">

@@ -1,6 +1,6 @@
 [package]
 name = "terraria-companion"
-version = "2.7.1"
+version = "2.7.2"
 edition = "2021"
 description = "Native Rust desktop companion for Terraria 1.4.5+ (solo & co-op)"
 
