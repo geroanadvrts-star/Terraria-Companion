@@ -206,8 +206,12 @@ impl StateStore {
                 }
             }
             if let Some(us) = p.get("uiStyle").and_then(|v| v.as_str()) {
-                let normalized = if us == "parchment-forge" { "retro-crt" } else { us };
-                if matches!(normalized, "frost-glass" | "pixel-terraria" | "cyber-cut" | "retro-crt" | "minimal-soft") {
+                let normalized = match us {
+                    "parchment-forge" => "retro-crt",
+                    "cyber-cut" => "aether-prism",
+                    other => other,
+                };
+                if matches!(normalized, "frost-glass" | "pixel-terraria" | "aether-prism" | "retro-crt" | "minimal-soft") {
                     st["uiStyle"] = json!(normalized);
                 }
             }
