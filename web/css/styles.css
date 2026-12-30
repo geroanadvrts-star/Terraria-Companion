@@ -9152,6 +9152,585 @@ html[data-ui-style="crimson-origami"] .stage-path-fill {
   box-shadow: 0 0 12px rgba(225, 29, 72, 0.48) !important;
 }
 
+/* ---------- 8. ABYSS SONAR (abyss-sonar — BIOLUMINESCENT DEEP-SEA RADAR, HYDRODYNAMIC HULL & 144HZ SONAR PING) ---------- */
+@keyframes abyssSonarPing {
+  0% { transform: scale3d(0.86, 0.86, 1); opacity: 0.72; }
+  70% { transform: scale3d(1.52, 1.52, 1); opacity: 0; }
+  100% { transform: scale3d(1.52, 1.52, 1); opacity: 0; }
+}
+@keyframes abyssBuoyancy {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -2.5px, 0); }
+}
+html[data-ui-style="abyss-sonar"] {
+  --bg-0: #030b12;
+  --bg-1: #061522;
+  --bg-2: #0a2033;
+  --bg-3: #0f2d46;
+  --glass-bg: linear-gradient(155deg, rgba(8, 28, 44, 0.94) 0%, rgba(4, 15, 25, 0.96) 65%, rgba(7, 25, 39, 0.95) 100%);
+  --glass-btn-bg: linear-gradient(180deg, #0b2438 0%, #061624 100%);
+  --glass-btn-hover-bg: linear-gradient(180deg, #103552 0%, #092134 100%);
+  --glass-sub-bg: linear-gradient(160deg, #081e30 0%, #051320 100%);
+  --glass-sub-hover-bg: linear-gradient(160deg, #0e2f49 0%, #081e30 100%);
+  --glass-rim: linear-gradient(180deg, rgba(34, 211, 238, 0.34), rgba(20, 184, 166, 0.16));
+  --glass-rim-strong: linear-gradient(180deg, #67e8f9, #06b6d4);
+  --glass-rim-sm: linear-gradient(180deg, rgba(34, 211, 238, 0.28), rgba(20, 184, 166, 0.16));
+  --glass-rim-sm-strong: linear-gradient(180deg, #a5f3fc, #22d3ee);
+  --glass-rim-accent: linear-gradient(180deg, #67e8f9, #14b8a6);
+  --glass-border: rgba(34, 211, 238, 0.22);
+  --glass-border-strong: #22d3ee;
+  --glass-shadow: 0 14px 34px rgba(1, 6, 12, 0.78);
+  --glass-btn-shadow: 0 6px 18px rgba(1, 6, 12, 0.56);
+  --border: rgba(34, 211, 238, 0.2);
+  --border-strong: #22d3ee;
+  --glow-a: rgba(6, 182, 212, 0.15);
+  --glow-b: rgba(45, 212, 191, 0.09);
+  --text: #ecfeff;
+  --text-dim: #92c5d4;
+  --text-muted: #588b9c;
+  --accent: #06b6d4;
+  --accent-bright: #67e8f9;
+  --accent-dim: rgba(6, 182, 212, 0.2);
+  --accent-glow: rgba(34, 211, 238, 0.5);
+  --radius: 16px;
+  --radius-sm: 10px;
+  --r-card: 4px 20px 4px 20px;
+  --r-tile: 4px 20px 4px 20px;
+  --r-tile-box: 4px 12px 4px 12px;
+  --r-btn: 4px 14px 4px 14px;
+  --r-chip: 3px 10px 3px 10px;
+  --r-icon: 4px 12px 4px 12px;
+  --r-nav-item: 4px 16px 4px 16px;
+  --r-track: 99px;
+  --sb-radius: 18px;
+  --sb-left-bg: linear-gradient(180deg, #061826 0%, #030d16 100%);
+  --sb-mid-bg: linear-gradient(180deg, #061826 0%, #030d16 100%);
+  --sb-right-bg: linear-gradient(180deg, #081e30 0%, #04101a 100%);
+  --sb-left-rim: linear-gradient(180deg, #22d3ee 0%, #0e7490 100%);
+  --sb-mid-border: rgba(34, 211, 238, 0.2);
+  --sb-right-rim: linear-gradient(180deg, rgba(103, 232, 249, 0.34), rgba(20, 184, 166, 0.22));
+  --sb-right-rim-open: linear-gradient(180deg, #67e8f9 0%, #14b8a6 100%);
+  --gnav-circle-bg: linear-gradient(180deg, #0a2438 0%, #051422 100%);
+  --gnav-circle-hover-bg: linear-gradient(180deg, #103854 0%, #082033 100%);
+  --gnav-circle-active-bg: linear-gradient(135deg, #0891b2 0%, #0f766e 100%);
+}
+/* Bathymetric radar rings + deep-sea volumetric light shafts */
+html[data-ui-style="abyss-sonar"] .app-frame {
+  background:
+    radial-gradient(circle 280px at 84% 16%, transparent 97%, rgba(34, 211, 238, 0.14) 98%, transparent 100%),
+    radial-gradient(circle 190px at 84% 16%, transparent 96%, rgba(34, 211, 238, 0.18) 97.5%, transparent 100%),
+    radial-gradient(circle 95px at 84% 16%, rgba(6, 182, 212, 0.16) 0%, rgba(6, 182, 212, 0.04) 94%, rgba(34, 211, 238, 0.24) 97%, transparent 100%),
+    radial-gradient(ellipse 62% 48% at 15% 88%, rgba(20, 184, 166, 0.11), transparent 72%),
+    repeating-linear-gradient(0deg, rgba(34, 211, 238, 0.018) 0 1px, transparent 1px 28px),
+    #030b12 !important;
+}
+html[data-ui-style="abyss-sonar"] .header-divider {
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #0891b2 18%, #67e8f9 50%, #14b8a6 82%, transparent);
+}
+/* Hydrodynamic Cards with Depth-Gauge Tick Marks */
+html[data-ui-style="abyss-sonar"] .card,
+html[data-ui-style="abyss-sonar"] .glass-card,
+html[data-ui-style="abyss-sonar"] .modal-card,
+html[data-ui-style="abyss-sonar"] .cmd-dialog,
+html[data-ui-style="abyss-sonar"] .wiki-reader-card,
+html[data-ui-style="abyss-sonar"] .misc-hub-tile,
+html[data-ui-style="abyss-sonar"] .settings-hub-tile {
+  border-radius: 4px 20px 4px 20px !important;
+  border: 1px solid rgba(34, 211, 238, 0.2) !important;
+  border-left: 3.5px solid #22d3ee !important;
+  background:
+    repeating-linear-gradient(180deg, rgba(103, 232, 249, 0.34) 0 1px, transparent 1px 10px) 5px 12px / 4px 48px no-repeat,
+    radial-gradient(180px 90px at 100% 0%, rgba(34, 211, 238, 0.14), transparent 72%),
+    linear-gradient(155deg, rgba(8, 28, 44, 0.94) 0%, rgba(4, 14, 24, 0.96) 65%, rgba(6, 22, 36, 0.95) 100%) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(165, 243, 252, 0.26),
+    inset 0 -1px 0 rgba(20, 184, 166, 0.18),
+    0 14px 32px rgba(1, 6, 12, 0.74) !important;
+}
+html[data-ui-style="abyss-sonar"] .misc-hub-tile:hover,
+html[data-ui-style="abyss-sonar"] .settings-hub-tile:hover {
+  border-color: rgba(103, 232, 249, 0.52) !important;
+  border-left-color: #67e8f9 !important;
+  transform: translate3d(0, -3px, 0) !important;
+}
+/* Hydrodynamic Buttons with 144Hz GPU Sonar Sweep Beam on Hover */
+html[data-ui-style="abyss-sonar"] .btn,
+html[data-ui-style="abyss-sonar"] .chip,
+html[data-ui-style="abyss-sonar"] .glass-circle-btn,
+html[data-ui-style="abyss-sonar"] .settings-big-btn,
+html[data-ui-style="abyss-sonar"] .settings-style-card,
+html[data-ui-style="abyss-sonar"] .settings-font-card,
+html[data-ui-style="abyss-sonar"] .glass-brand,
+html[data-ui-style="abyss-sonar"] .hud-bar,
+html[data-ui-style="abyss-sonar"] .hud-tab-btn {
+  border-radius: 4px 14px 4px 14px !important;
+  border: 1px solid rgba(34, 211, 238, 0.24) !important;
+  border-left: 3px solid #06b6d4 !important;
+  background: linear-gradient(180deg, #0b2438 0%, #061624 100%) !important;
+  transition: transform 0.18s var(--ease-spring), border-color 0.18s ease, background 0.18s ease !important;
+}
+html[data-ui-style="abyss-sonar"] .btn,
+html[data-ui-style="abyss-sonar"] .settings-big-btn {
+  position: relative;
+  overflow: hidden;
+}
+html[data-ui-style="abyss-sonar"] .btn::after,
+html[data-ui-style="abyss-sonar"] .settings-big-btn::after {
+  content: "";
+  position: absolute;
+  inset: -20% -35%;
+  background: linear-gradient(110deg, transparent 36%, rgba(103, 232, 249, 0.34) 49%, rgba(45, 212, 191, 0.18) 54%, transparent 66%);
+  transform: translate3d(-115%, 0, 0);
+  transition: transform 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+html[data-ui-style="abyss-sonar"] .btn:hover::after,
+html[data-ui-style="abyss-sonar"] .settings-big-btn:hover::after {
+  transform: translate3d(115%, 0, 0);
+}
+html[data-ui-style="abyss-sonar"] .btn:active,
+html[data-ui-style="abyss-sonar"] .chip:active,
+html[data-ui-style="abyss-sonar"] .settings-big-btn:active {
+  transform: scale3d(0.96, 0.96, 1) !important;
+}
+html[data-ui-style="abyss-sonar"] .btn-primary,
+html[data-ui-style="abyss-sonar"] .btn-connect,
+html[data-ui-style="abyss-sonar"] .chip.active,
+html[data-ui-style="abyss-sonar"] .hud-tab-btn.active {
+  border-color: #67e8f9 !important;
+  border-left-color: #cffafe !important;
+  background: linear-gradient(135deg, #0891b2 0%, #0f766e 100%) !important;
+  color: #ffffff !important;
+  box-shadow: inset 0 1px 0 rgba(207, 250, 254, 0.45), 0 6px 20px rgba(6, 182, 212, 0.42) !important;
+}
+html[data-ui-style="abyss-sonar"] .glass-search-bar,
+html[data-ui-style="abyss-sonar"] .form-input,
+html[data-ui-style="abyss-sonar"] .wiki-search-input,
+html[data-ui-style="abyss-sonar"] .win-controls {
+  border-radius: 4px 14px 4px 14px !important;
+  border: 1px solid rgba(34, 211, 238, 0.28) !important;
+  border-left: 3px solid #22d3ee !important;
+  background: rgba(5, 19, 31, 0.94) !important;
+}
+html[data-ui-style="abyss-sonar"] .win-controls {
+  flex-shrink: 0 !important;
+  overflow: visible !important;
+}
+/* Active Sidebar Radar Sonar Ping + Gentle Underwater Buoyancy */
+html[data-ui-style="abyss-sonar"] .gnav-circle {
+  position: relative;
+  border-radius: 4px 14px 4px 14px !important;
+  border: 1px solid rgba(34, 211, 238, 0.24) !important;
+}
+html[data-ui-style="abyss-sonar"] .gnav-item.active .gnav-circle {
+  border-color: #67e8f9 !important;
+  background: linear-gradient(135deg, #0891b2 0%, #0f766e 100%) !important;
+  animation: abyssBuoyancy 3.2s ease-in-out infinite;
+  box-shadow: 0 0 16px rgba(34, 211, 238, 0.42) !important;
+}
+html[data-ui-style="abyss-sonar"] .gnav-item.active .gnav-circle::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: inherit;
+  border: 2px solid #22d3ee;
+  pointer-events: none;
+  animation: abyssSonarPing 2.8s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+html[data-ui-style="abyss-sonar"] .craft-glass-fill,
+html[data-ui-style="abyss-sonar"] .progress-fill,
+html[data-ui-style="abyss-sonar"] .stage-path-fill,
+html[data-ui-style="abyss-sonar"] .hud-prog-fill {
+  background: linear-gradient(90deg, #0e7490 0%, #06b6d4 55%, #5eead4 100%) !important;
+}
+
+/* ---------- 9. SOLAR ECLIPSE (solar-eclipse — ASTROLABE OBSIDIAN, DOUBLE BEVEL, ROTATING ORBIT & CORONA FLARE) ---------- */
+@keyframes eclipseOrbitSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes eclipseCoronaPulse {
+  0%, 100% { opacity: 0.68; }
+  50% { opacity: 1; }
+}
+html[data-ui-style="solar-eclipse"] {
+  --bg-0: #070508;
+  --bg-1: #110b10;
+  --bg-2: #1a1118;
+  --bg-3: #261822;
+  --glass-bg: linear-gradient(160deg, rgba(22, 14, 20, 0.95) 0%, rgba(11, 7, 10, 0.97) 68%, rgba(18, 11, 16, 0.95) 100%);
+  --glass-btn-bg: linear-gradient(180deg, #1f131b 0%, #120b10 100%);
+  --glass-btn-hover-bg: linear-gradient(180deg, #2e1924 0%, #1b0f17 100%);
+  --glass-sub-bg: linear-gradient(160deg, #170e15 0%, #0e080d 100%);
+  --glass-sub-hover-bg: linear-gradient(160deg, #26151f 0%, #170d14 100%);
+  --glass-rim: linear-gradient(180deg, rgba(251, 146, 60, 0.34), rgba(154, 52, 18, 0.2));
+  --glass-rim-strong: linear-gradient(180deg, #ffedd5, #f97316);
+  --glass-rim-sm: linear-gradient(180deg, rgba(251, 146, 60, 0.3), rgba(154, 52, 18, 0.2));
+  --glass-rim-sm-strong: linear-gradient(180deg, #fed7aa, #fb923c);
+  --glass-rim-accent: linear-gradient(180deg, #ffedd5, #ea580c);
+  --glass-border: rgba(251, 146, 60, 0.24);
+  --glass-border-strong: #fb923c;
+  --glass-shadow: 0 16px 36px rgba(2, 1, 3, 0.82);
+  --glass-btn-shadow: 0 6px 18px rgba(2, 1, 3, 0.62);
+  --border: rgba(251, 146, 60, 0.22);
+  --border-strong: #fb923c;
+  --glow-a: rgba(249, 115, 22, 0.14);
+  --glow-b: rgba(254, 215, 170, 0.08);
+  --text: #fff7ed;
+  --text-dim: #cbb4a4;
+  --text-muted: #8a7060;
+  --accent: #f97316;
+  --accent-bright: #fed7aa;
+  --accent-dim: rgba(249, 115, 22, 0.2);
+  --accent-glow: rgba(251, 146, 60, 0.5);
+  --radius: 2px;
+  --radius-sm: 2px;
+  --r-card: 0px;
+  --r-tile: 0px;
+  --r-tile-box: 0px;
+  --r-btn: 0px;
+  --r-chip: 0px;
+  --r-icon: 0px;
+  --r-nav-item: 0px;
+  --r-track: 0px;
+  --sb-radius: 0px;
+  --sb-left-bg: linear-gradient(180deg, #130b11 0%, #090508 100%);
+  --sb-mid-bg: linear-gradient(180deg, #130b11 0%, #090508 100%);
+  --sb-right-bg: linear-gradient(180deg, #170e15 0%, #0b060a 100%);
+  --sb-left-rim: linear-gradient(180deg, #f97316 0%, #9a3412 100%);
+  --sb-mid-border: rgba(251, 146, 60, 0.22);
+  --sb-right-rim: linear-gradient(180deg, rgba(254, 215, 170, 0.34), rgba(249, 115, 22, 0.24));
+  --sb-right-rim-open: linear-gradient(180deg, #ffedd5 0%, #f97316 100%);
+  --gnav-circle-bg: linear-gradient(180deg, #1d121a 0%, #10090e 100%);
+  --gnav-circle-hover-bg: linear-gradient(180deg, #2e1924 0%, #1a0f16 100%);
+  --gnav-circle-active-bg: linear-gradient(135deg, #ea580c 0%, #9a3412 100%);
+}
+/* Black-Sun Eclipse Corona Disc & Astrolabe Orbital Rings */
+html[data-ui-style="solar-eclipse"] .app-frame {
+  background:
+    radial-gradient(circle 118px at 86% 18%, #070508 0%, #070508 76%, rgba(255, 237, 213, 0.55) 81%, rgba(249, 115, 22, 0.34) 88%, transparent 100%),
+    radial-gradient(circle 250px at 86% 18%, rgba(249, 115, 22, 0.14), transparent 72%),
+    radial-gradient(circle 360px at 86% 18%, transparent 98.8%, rgba(251, 146, 60, 0.14) 99.4%, transparent 100%),
+    radial-gradient(ellipse 52% 38% at 12% 92%, rgba(234, 88, 12, 0.1), transparent 70%),
+    #070508 !important;
+}
+html[data-ui-style="solar-eclipse"] .header-divider {
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #ea580c 22%, #ffedd5 50%, #ea580c 78%, transparent);
+  animation: eclipseCoronaPulse 3.4s ease-in-out infinite;
+}
+/* Double-Chamfered Astrolabe Plates with Top Corona Crest */
+html[data-ui-style="solar-eclipse"] .card,
+html[data-ui-style="solar-eclipse"] .glass-card,
+html[data-ui-style="solar-eclipse"] .modal-card,
+html[data-ui-style="solar-eclipse"] .cmd-dialog,
+html[data-ui-style="solar-eclipse"] .wiki-reader-card,
+html[data-ui-style="solar-eclipse"] .misc-hub-tile,
+html[data-ui-style="solar-eclipse"] .settings-hub-tile {
+  border: 0 !important;
+  clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 18px 100%, 0 calc(100% - 18px));
+  background:
+    radial-gradient(60% 24px at 50% 0%, rgba(251, 146, 60, 0.24), transparent 78%),
+    linear-gradient(160deg, rgba(24, 15, 21, 0.95) 0%, rgba(12, 8, 11, 0.97) 68%, rgba(19, 12, 16, 0.96) 100%) !important;
+  box-shadow:
+    inset 0 2px 0 rgba(251, 146, 60, 0.48),
+    inset 0 -1px 0 rgba(154, 52, 18, 0.42),
+    inset 1px 0 0 rgba(254, 215, 170, 0.14),
+    inset -1px 0 0 rgba(254, 215, 170, 0.14),
+    0 16px 34px rgba(2, 1, 3, 0.8) !important;
+}
+html[data-ui-style="solar-eclipse"] .misc-hub-tile:hover,
+html[data-ui-style="solar-eclipse"] .settings-hub-tile:hover {
+  box-shadow:
+    inset 0 2px 0 #ffedd5,
+    inset 0 -1px 0 #f97316,
+    0 18px 36px rgba(249, 115, 22, 0.18) !important;
+}
+/* Astrolabe Buttons with GPU Center-Bloom Corona Flare on Hover */
+html[data-ui-style="solar-eclipse"] .btn,
+html[data-ui-style="solar-eclipse"] .chip,
+html[data-ui-style="solar-eclipse"] .glass-circle-btn,
+html[data-ui-style="solar-eclipse"] .settings-big-btn,
+html[data-ui-style="solar-eclipse"] .settings-style-card,
+html[data-ui-style="solar-eclipse"] .settings-font-card,
+html[data-ui-style="solar-eclipse"] .glass-brand,
+html[data-ui-style="solar-eclipse"] .hud-bar,
+html[data-ui-style="solar-eclipse"] .hud-tab-btn {
+  border: 0 !important;
+  clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 9px 100%, 0 calc(100% - 9px));
+  background: linear-gradient(180deg, #21141c 0%, #130b11 100%) !important;
+  box-shadow: inset 0 1px 0 rgba(251, 146, 60, 0.34), inset 0 -1px 0 rgba(154, 52, 18, 0.34) !important;
+  transition: transform 0.18s var(--ease-spring), background 0.18s ease !important;
+}
+html[data-ui-style="solar-eclipse"] .btn,
+html[data-ui-style="solar-eclipse"] .settings-big-btn {
+  position: relative;
+  overflow: hidden;
+}
+html[data-ui-style="solar-eclipse"] .btn::after,
+html[data-ui-style="solar-eclipse"] .settings-big-btn::after {
+  content: "";
+  position: absolute;
+  left: 6%;
+  right: 6%;
+  top: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #f97316 25%, #fff7ed 50%, #f97316 75%, transparent);
+  transform: scale3d(0.15, 1, 1);
+  opacity: 0;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease;
+  pointer-events: none;
+}
+html[data-ui-style="solar-eclipse"] .btn:hover::after,
+html[data-ui-style="solar-eclipse"] .settings-big-btn:hover::after {
+  transform: scale3d(1, 1, 1);
+  opacity: 1;
+}
+html[data-ui-style="solar-eclipse"] .btn-primary,
+html[data-ui-style="solar-eclipse"] .btn-connect,
+html[data-ui-style="solar-eclipse"] .chip.active,
+html[data-ui-style="solar-eclipse"] .hud-tab-btn.active {
+  background: linear-gradient(135deg, #ea580c 0%, #9a3412 100%) !important;
+  color: #fff7ed !important;
+  font-weight: 700;
+  box-shadow: inset 0 1.5px 0 rgba(255, 237, 213, 0.55), 0 6px 20px rgba(249, 115, 22, 0.42) !important;
+}
+html[data-ui-style="solar-eclipse"] .glass-search-bar,
+html[data-ui-style="solar-eclipse"] .form-input,
+html[data-ui-style="solar-eclipse"] .wiki-search-input,
+html[data-ui-style="solar-eclipse"] .win-controls {
+  border: 1px solid rgba(251, 146, 60, 0.32) !important;
+  border-top: 2px solid #f97316 !important;
+  background: rgba(15, 9, 14, 0.94) !important;
+}
+html[data-ui-style="solar-eclipse"] .win-controls {
+  flex-shrink: 0 !important;
+  overflow: visible !important;
+  clip-path: none !important;
+}
+/* Rotating 144Hz GPU Orbital Ring on Active Sidebar Icon */
+html[data-ui-style="solar-eclipse"] .gnav-circle {
+  position: relative;
+  border-radius: 50% !important;
+  border: 1px solid rgba(251, 146, 60, 0.3) !important;
+}
+html[data-ui-style="solar-eclipse"] .gnav-item.active .gnav-circle {
+  border-color: #ffedd5 !important;
+  background: radial-gradient(circle, #0b070a 44%, #ea580c 100%) !important;
+  color: #fff7ed !important;
+  box-shadow: 0 0 18px rgba(249, 115, 22, 0.52) !important;
+}
+html[data-ui-style="solar-eclipse"] .gnav-item.active .gnav-circle::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 1.5px dashed rgba(254, 215, 170, 0.72);
+  pointer-events: none;
+  animation: eclipseOrbitSpin 12s linear infinite;
+}
+html[data-ui-style="solar-eclipse"] .craft-glass-fill,
+html[data-ui-style="solar-eclipse"] .progress-fill,
+html[data-ui-style="solar-eclipse"] .stage-path-fill,
+html[data-ui-style="solar-eclipse"] .hud-prog-fill {
+  background: linear-gradient(90deg, #9a3412 0%, #f97316 62%, #ffedd5 100%) !important;
+}
+
+/* ---------- 10. HALLOW STAINED-GLASS (hallow-stained — CATHEDRAL ARCHES, LEADED LATTICE & PRISM SUNBEAM 144HZ) ---------- */
+@keyframes hallowSparkTwinkle {
+  0%, 100% { transform: rotate(45deg) scale3d(0.75, 0.75, 1); opacity: 0.45; }
+  50% { transform: rotate(45deg) scale3d(1.18, 1.18, 1); opacity: 1; }
+}
+html[data-ui-style="hallow-stained"] {
+  --bg-0: #0d0816;
+  --bg-1: #160f26;
+  --bg-2: #211638;
+  --bg-3: #2e1f4d;
+  --glass-bg: linear-gradient(160deg, rgba(28, 18, 48, 0.94) 0%, rgba(16, 10, 29, 0.96) 65%, rgba(24, 15, 42, 0.95) 100%);
+  --glass-btn-bg: linear-gradient(180deg, #24173e 0%, #150e26 100%);
+  --glass-btn-hover-bg: linear-gradient(180deg, #342159 0%, #201438 100%);
+  --glass-sub-bg: linear-gradient(160deg, #1b1230 0%, #120b21 100%);
+  --glass-sub-hover-bg: linear-gradient(160deg, #2b1b4a 0%, #1c1232 100%);
+  --glass-rim: linear-gradient(180deg, rgba(253, 230, 138, 0.36), rgba(236, 72, 153, 0.24));
+  --glass-rim-strong: linear-gradient(180deg, #fef3c7, #ec4899);
+  --glass-rim-sm: linear-gradient(180deg, rgba(253, 230, 138, 0.3), rgba(129, 140, 248, 0.24));
+  --glass-rim-sm-strong: linear-gradient(180deg, #fde68a, #f472b6);
+  --glass-rim-accent: linear-gradient(180deg, #fde68a, #ec4899);
+  --glass-border: rgba(253, 230, 138, 0.24);
+  --glass-border-strong: #f472b6;
+  --glass-shadow: 0 16px 36px rgba(5, 2, 14, 0.78);
+  --glass-btn-shadow: 0 6px 18px rgba(5, 2, 14, 0.56);
+  --border: rgba(253, 230, 138, 0.22);
+  --border-strong: #f472b6;
+  --glow-a: rgba(236, 72, 153, 0.14);
+  --glow-b: rgba(129, 140, 248, 0.12);
+  --text: #fdf4ff;
+  --text-dim: #c9b5d9;
+  --text-muted: #8a72a1;
+  --accent: #ec4899;
+  --accent-bright: #fde68a;
+  --accent-dim: rgba(236, 72, 153, 0.22);
+  --accent-glow: rgba(244, 114, 182, 0.5);
+  --radius: 14px;
+  --radius-sm: 10px;
+  --r-card: 22px 22px 4px 4px;
+  --r-tile: 22px 22px 4px 4px;
+  --r-tile-box: 12px 12px 3px 3px;
+  --r-btn: 12px 12px 3px 3px;
+  --r-chip: 10px 10px 3px 3px;
+  --r-icon: 12px 12px 3px 3px;
+  --r-nav-item: 14px 14px 4px 4px;
+  --r-track: 99px;
+  --sb-radius: 18px;
+  --sb-left-bg: linear-gradient(180deg, #170f29 0%, #0e0819 100%);
+  --sb-mid-bg: linear-gradient(180deg, #170f29 0%, #0e0819 100%);
+  --sb-right-bg: linear-gradient(180deg, #1e1435 0%, #110a1f 100%);
+  --sb-left-rim: linear-gradient(180deg, #fde68a 0%, #ec4899 100%);
+  --sb-mid-border: rgba(253, 230, 138, 0.24);
+  --sb-right-rim: linear-gradient(180deg, rgba(253, 230, 138, 0.36), rgba(129, 140, 248, 0.28));
+  --sb-right-rim-open: linear-gradient(180deg, #fef3c7 0%, #ec4899 100%);
+  --gnav-circle-bg: linear-gradient(180deg, #24173e 0%, #140d24 100%);
+  --gnav-circle-hover-bg: linear-gradient(180deg, #35215c 0%, #201438 100%);
+  --gnav-circle-active-bg: linear-gradient(135deg, #db2777 0%, #6366f1 100%);
+}
+/* Diamond Leaded Stained-Glass Cathedral Lattice */
+html[data-ui-style="hallow-stained"] .app-frame {
+  background:
+    radial-gradient(ellipse 52% 42% at 84% 12%, rgba(236, 72, 153, 0.16), transparent 70%),
+    radial-gradient(ellipse 46% 38% at 14% 86%, rgba(129, 140, 248, 0.15), transparent 70%),
+    radial-gradient(ellipse 36% 28% at 50% 4%, rgba(253, 230, 138, 0.1), transparent 68%),
+    repeating-linear-gradient(45deg, rgba(253, 230, 138, 0.028) 0 1px, transparent 1px 28px),
+    repeating-linear-gradient(-45deg, rgba(253, 230, 138, 0.028) 0 1px, transparent 1px 28px),
+    #0d0816 !important;
+}
+html[data-ui-style="hallow-stained"] .header-divider {
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #818cf8 18%, #fde68a 50%, #ec4899 82%, transparent);
+}
+/* Gothic Cathedral Arched Cards with Golden Leadwork Crown */
+html[data-ui-style="hallow-stained"] .card,
+html[data-ui-style="hallow-stained"] .glass-card,
+html[data-ui-style="hallow-stained"] .modal-card,
+html[data-ui-style="hallow-stained"] .cmd-dialog,
+html[data-ui-style="hallow-stained"] .wiki-reader-card,
+html[data-ui-style="hallow-stained"] .misc-hub-tile,
+html[data-ui-style="hallow-stained"] .settings-hub-tile {
+  border-radius: 22px 22px 4px 4px !important;
+  border: 1.5px solid rgba(253, 230, 138, 0.28) !important;
+  border-top: 2.5px solid rgba(253, 230, 138, 0.62) !important;
+  background:
+    radial-gradient(55% 40% at 12% 0%, rgba(236, 72, 153, 0.14), transparent 72%),
+    radial-gradient(55% 40% at 88% 0%, rgba(129, 140, 248, 0.14), transparent 72%),
+    linear-gradient(160deg, rgba(28, 18, 48, 0.94) 0%, rgba(16, 10, 29, 0.96) 65%, rgba(24, 15, 42, 0.95) 100%) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(254, 243, 199, 0.36),
+    inset 0 -2px 0 rgba(129, 140, 248, 0.2),
+    0 16px 34px rgba(5, 2, 14, 0.76) !important;
+}
+html[data-ui-style="hallow-stained"] .misc-hub-tile:hover,
+html[data-ui-style="hallow-stained"] .settings-hub-tile:hover {
+  border-color: rgba(253, 230, 138, 0.64) !important;
+  transform: translate3d(0, -3px, 0) !important;
+}
+/* Stained-Glass Buttons with 144Hz GPU Prismatic Sunbeam Shimmer on Hover */
+html[data-ui-style="hallow-stained"] .btn,
+html[data-ui-style="hallow-stained"] .chip,
+html[data-ui-style="hallow-stained"] .glass-circle-btn,
+html[data-ui-style="hallow-stained"] .settings-big-btn,
+html[data-ui-style="hallow-stained"] .settings-style-card,
+html[data-ui-style="hallow-stained"] .settings-font-card,
+html[data-ui-style="hallow-stained"] .glass-brand,
+html[data-ui-style="hallow-stained"] .hud-bar,
+html[data-ui-style="hallow-stained"] .hud-tab-btn {
+  border-radius: 12px 12px 3px 3px !important;
+  border: 1.5px solid rgba(253, 230, 138, 0.26) !important;
+  background: linear-gradient(180deg, #24173e 0%, #150e26 100%) !important;
+  transition: transform 0.18s var(--ease-spring), border-color 0.18s ease, background 0.18s ease !important;
+}
+html[data-ui-style="hallow-stained"] .btn,
+html[data-ui-style="hallow-stained"] .settings-big-btn {
+  position: relative;
+  overflow: hidden;
+}
+html[data-ui-style="hallow-stained"] .btn::after,
+html[data-ui-style="hallow-stained"] .settings-big-btn::after {
+  content: "";
+  position: absolute;
+  inset: -25% -40%;
+  background: linear-gradient(115deg, transparent 32%, rgba(236, 72, 153, 0.28) 44%, rgba(253, 230, 138, 0.36) 51%, rgba(129, 140, 248, 0.28) 58%, transparent 70%);
+  transform: translate3d(-115%, 0, 0);
+  transition: transform 0.56s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+html[data-ui-style="hallow-stained"] .btn:hover::after,
+html[data-ui-style="hallow-stained"] .settings-big-btn:hover::after {
+  transform: translate3d(115%, 0, 0);
+}
+html[data-ui-style="hallow-stained"] .btn:active,
+html[data-ui-style="hallow-stained"] .settings-big-btn:active {
+  transform: scale3d(0.97, 0.97, 1) !important;
+}
+html[data-ui-style="hallow-stained"] .btn-primary,
+html[data-ui-style="hallow-stained"] .btn-connect,
+html[data-ui-style="hallow-stained"] .chip.active,
+html[data-ui-style="hallow-stained"] .hud-tab-btn.active {
+  border-color: #fde68a !important;
+  background: linear-gradient(135deg, #db2777 0%, #6366f1 100%) !important;
+  color: #ffffff !important;
+  box-shadow: inset 0 1px 0 rgba(254, 243, 199, 0.5), 0 6px 20px rgba(236, 72, 153, 0.38) !important;
+}
+html[data-ui-style="hallow-stained"] .glass-search-bar,
+html[data-ui-style="hallow-stained"] .form-input,
+html[data-ui-style="hallow-stained"] .wiki-search-input,
+html[data-ui-style="hallow-stained"] .win-controls {
+  border-radius: 12px 12px 3px 3px !important;
+  border: 1.5px solid rgba(253, 230, 138, 0.32) !important;
+  background: rgba(20, 13, 36, 0.94) !important;
+}
+html[data-ui-style="hallow-stained"] .win-controls {
+  flex-shrink: 0 !important;
+  overflow: visible !important;
+}
+/* Lancet-Arch Sidebar Icons + Twinkling Hallow Prism Diamond */
+html[data-ui-style="hallow-stained"] .gnav-circle {
+  position: relative;
+  border-radius: 16px 16px 4px 4px !important;
+  border: 1.5px solid rgba(253, 230, 138, 0.28) !important;
+}
+html[data-ui-style="hallow-stained"] .gnav-item.active .gnav-circle {
+  border-color: #fef3c7 !important;
+  background: linear-gradient(135deg, #db2777 0%, #6366f1 100%) !important;
+  box-shadow: 0 0 18px rgba(236, 72, 153, 0.48) !important;
+}
+html[data-ui-style="hallow-stained"] .gnav-item.active .gnav-circle::after {
+  content: "";
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 9px;
+  height: 9px;
+  background: #fef3c7;
+  box-shadow: 0 0 10px #fde68a;
+  pointer-events: none;
+  animation: hallowSparkTwinkle 2.2s ease-in-out infinite;
+}
+html[data-ui-style="hallow-stained"] .craft-glass-fill,
+html[data-ui-style="hallow-stained"] .progress-fill,
+html[data-ui-style="hallow-stained"] .stage-path-fill,
+html[data-ui-style="hallow-stained"] .hud-prog-fill {
+  background: linear-gradient(90deg, #6366f1 0%, #ec4899 54%, #fde68a 100%) !important;
+}
+
+/* Eco-mode & reduced-motion guard for all custom style animations */
+body.eco-mode .gnav-item.active .gnav-circle,
+body.eco-mode .gnav-item.active .gnav-circle::after,
+body.eco-mode .header-divider,
+body.eco-mode .smp-abyss-sonar .smp-dot::after,
+body.eco-mode .smp-solar-eclipse .smp-dot::after {
+  animation: none !important;
+}
+
 /* ==========================================================
    FULL-SCREEN SETTINGS HUB (BIG GRID LIKE MISC + LIVE PREVIEWS)
    ========================================================== */
@@ -9432,6 +10011,86 @@ html[data-ui-style="crimson-origami"] .stage-path-fill {
     linear-gradient(135deg, #dc2626, #991b1b);
   border-left-color: #fff1f2;
 }
+
+.smp-abyss-sonar {
+  background:
+    radial-gradient(circle 28px at 84% 28%, transparent 90%, rgba(34, 211, 238, 0.35) 95%, transparent 100%),
+    radial-gradient(circle 16px at 84% 28%, rgba(6, 182, 212, 0.25), transparent 100%),
+    linear-gradient(155deg, #092338, #030e17);
+  border-radius: 4px 16px 4px 16px;
+  border: 1px solid rgba(34, 211, 238, 0.34);
+  border-left: 3.5px solid #22d3ee;
+}
+.smp-abyss-sonar .smp-bar { background: linear-gradient(90deg, #0891b2, #22d3ee, #5eead4); border-radius: 99px; }
+.smp-abyss-sonar .smp-dot {
+  position: relative;
+  background: #22d3ee;
+  border-radius: 50%;
+  box-shadow: 0 0 8px rgba(34, 211, 238, 0.7);
+}
+.smp-abyss-sonar .smp-dot::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  border: 1.5px solid #67e8f9;
+  animation: abyssSonarPing 2.4s ease-out infinite;
+}
+.smp-abyss-sonar .smp-btn { border-radius: 3px 10px 3px 10px; background: #0a2438; border: 1px solid rgba(34, 211, 238, 0.28); }
+.smp-abyss-sonar .smp-btn.pri { background: linear-gradient(135deg, #0891b2, #0f766e); border-color: #67e8f9; }
+
+.smp-solar-eclipse {
+  background:
+    radial-gradient(circle 18px at 84% 28%, #070508 66%, rgba(255, 237, 213, 0.72) 78%, rgba(249, 115, 22, 0.35) 92%, transparent 100%),
+    linear-gradient(160deg, #1b1118, #080508);
+  border-radius: 0;
+  border: 0;
+  clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px));
+  box-shadow: inset 0 2px 0 rgba(251, 146, 60, 0.56);
+}
+.smp-solar-eclipse .smp-bar { background: linear-gradient(90deg, #9a3412, #f97316, #ffedd5); border-radius: 0; }
+.smp-solar-eclipse .smp-dot {
+  position: relative;
+  background: radial-gradient(circle, #070508 45%, #f97316 100%);
+  border: 1px solid #ffedd5;
+  border-radius: 50%;
+}
+.smp-solar-eclipse .smp-dot::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 1px dashed #fed7aa;
+  animation: eclipseOrbitSpin 9s linear infinite;
+}
+.smp-solar-eclipse .smp-btn {
+  border-radius: 0;
+  clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 6px 100%, 0 calc(100% - 6px));
+  background: #20131b;
+  box-shadow: inset 0 1px 0 rgba(251, 146, 60, 0.35);
+}
+.smp-solar-eclipse .smp-btn.pri { background: linear-gradient(135deg, #ea580c, #9a3412); box-shadow: inset 0 1px 0 #ffedd5; }
+
+.smp-hallow-stained {
+  background:
+    radial-gradient(circle 42px at 14% 0%, rgba(236, 72, 153, 0.28), transparent 72%),
+    radial-gradient(circle 42px at 88% 0%, rgba(129, 140, 248, 0.28), transparent 72%),
+    repeating-linear-gradient(45deg, rgba(253, 230, 138, 0.06) 0 1px, transparent 1px 12px),
+    repeating-linear-gradient(-45deg, rgba(253, 230, 138, 0.06) 0 1px, transparent 1px 12px),
+    linear-gradient(160deg, #21153a, #0e0819);
+  border-radius: 18px 18px 3px 3px;
+  border: 1.5px solid rgba(253, 230, 138, 0.38);
+  border-top: 2px solid #fde68a;
+}
+.smp-hallow-stained .smp-bar { background: linear-gradient(90deg, #6366f1, #ec4899, #fde68a); border-radius: 99px; }
+.smp-hallow-stained .smp-dot {
+  background: #fef3c7;
+  border-radius: 2px;
+  transform: rotate(45deg);
+  box-shadow: 0 0 8px #fde68a;
+}
+.smp-hallow-stained .smp-btn { border-radius: 9px 9px 2px 2px; background: #261844; border: 1px solid rgba(253, 230, 138, 0.3); }
+.smp-hallow-stained .smp-btn.pri { background: linear-gradient(135deg, #db2777, #6366f1); border-color: #fde68a; }
 
 /* Weather & Background Effects Picker Grid */
 .settings-fx-grid {

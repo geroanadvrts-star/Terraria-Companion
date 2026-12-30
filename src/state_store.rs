@@ -269,12 +269,12 @@ impl StateStore {
                     "blueprint-cad" => "crimson-origami",
                     other => other,
                 };
-                if matches!(normalized, "frost-glass" | "pixel-terraria" | "aether-prism" | "retro-crt" | "minimal-soft" | "neo-brutal" | "crimson-origami") {
+                if matches!(normalized, "frost-glass" | "pixel-terraria" | "aether-prism" | "retro-crt" | "minimal-soft" | "neo-brutal" | "crimson-origami" | "abyss-sonar" | "solar-eclipse" | "hallow-stained") {
                     st["uiStyle"] = json!(normalized);
                 }
             }
             if let Some(bge) = p.get("bgEffect").and_then(|v| v.as_str()) {
-                if matches!(bge, "snow" | "fireflies" | "embers" | "stars" | "sakura" | "maple" | "shimmer" | "off") {
+                if matches!(bge, "snow" | "fireflies" | "embers" | "stars" | "sakura" | "maple" | "shimmer" | "abyss" | "off") {
                     st["bgEffect"] = json!(bge);
                 }
             }

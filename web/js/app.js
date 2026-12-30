@@ -123,6 +123,27 @@ window.App = (() => {
       desc: "Японская тушь Суми-э, светлый загиб бумаги Васи, кандзи на кнопках, ветви Момидзи и алые печати Ханко",
       previewCls: "smp-crimson-origami",
       tag: "Суми-э"
+    },
+    {
+      id: "abyss-sonar",
+      name: "Сонар Бездны",
+      desc: "Глубоководные обтекаемые капсулы, расходящееся кольцо сонара, луч радара при наведении и подводная плавучесть",
+      previewCls: "smp-abyss-sonar",
+      tag: "Радар 144 Гц"
+    },
+    {
+      id: "solar-eclipse",
+      name: "Солнечное Затмение",
+      desc: "Обсидиановые пластины астролябии с двойным скосом, вращающееся орбитальное кольцо и вспышка солнечной короны",
+      previewCls: "smp-solar-eclipse",
+      tag: "Орбита 144 Гц"
+    },
+    {
+      id: "hallow-stained",
+      name: "Витраж Освящения",
+      desc: "Готические арочные фреймы со свинцовой решёткой, радужный солнечный луч сквозь стекло и мерцание кристалла",
+      previewCls: "smp-hallow-stained",
+      tag: "Витраж 144 Гц"
     }
   ];
 
@@ -134,6 +155,7 @@ window.App = (() => {
     { id: "sakura", icon: "🌸", name: "Лепестки Сакуры", desc: "Кружащие розовые лепестки на ветру" },
     { id: "maple", icon: "🍁", name: "Клён Момидзи", desc: "Багровые японские кленовые листья и сакура" },
     { id: "shimmer", icon: "🫧", name: "Пузырьки Эфира", desc: "Радужные пузырьки и искры Мерцания" },
+    { id: "abyss", icon: "🌊", name: "Глубины Океана", desc: "Биолюминесцентные пузыри и планктон Бездны" },
     { id: "off", icon: "🚫", name: "Без частиц", desc: "Чистый статичный фон (0% GPU)" }
   ];
 
@@ -1387,7 +1409,7 @@ window.App = (() => {
         id: "about",
         title: "Обновления и система",
         desc: "Проверка свежих релизов на GitHub, информация о сборке на Rust и быстрый сброс оформления",
-        badge: "v2.9.0-rust",
+        badge: "v2.10.0-rust",
         accent: "rose",
         spriteHtml: window.Icons.itemSprite(4956, "Zenith", 64, false),
         miniSpriteHtml: window.Icons.itemSprite(4956, "Zenith", 18, true)
@@ -1403,7 +1425,7 @@ window.App = (() => {
               <p class="page-subtitle">Стили интерфейса, шрифты, горячие клавиши на любой раскладке, окно и синхронизация</p>
             </div>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-              <span class="tag tag-accent num">v2.9.0-rust</span>
+              <span class="tag tag-accent num">v2.10.0-rust</span>
               <button type="button" class="btn btn-sm" id="btnSettingsBackHome">${window.Icons.svg("arrowLeft")} Закрыть</button>
             </div>
           </div>
@@ -1810,7 +1832,7 @@ window.App = (() => {
                 <h3 class="settings-panel-title">Terraria Companion — нативное приложение на Rust</h3>
                 <p class="settings-panel-sub">Быстрый WebView2-интерфейс, локальный кэш Вики, HD-сканер мира, парсер .wld/.plr 1.4.5+</p>
               </div>
-              <span class="tag tag-accent num" style="font-size:13px;padding:4px 12px;">v2.9.0-rust</span>
+              <span class="tag tag-accent num" style="font-size:13px;padding:4px 12px;">v2.10.0-rust</span>
             </div>
             <div class="settings-big-grid">
               <button type="button" class="settings-big-btn" id="btnSettingsCheckUpdate">
@@ -3685,6 +3707,12 @@ window.App = (() => {
         makeBubbleStamp(18, "rgba(244,114,182,0.68)", "rgba(244,114,182,0.2)"),
         makeGlowStamp(14, "rgba(245,208,254,0.92)", "rgba(168,85,247,0.34)", true)
       ],
+      abyss: [
+        makeBubbleStamp(22, "rgba(34,211,238,0.78)", "rgba(6,182,212,0.22)"),
+        makeBubbleStamp(18, "rgba(45,212,191,0.74)", "rgba(20,184,166,0.2)"),
+        makeBubbleStamp(14, "rgba(207,250,254,0.76)", "rgba(34,211,238,0.18)"),
+        makeGlowStamp(12, "rgba(103,232,249,0.92)", "rgba(6,182,212,0.42)", false)
+      ],
       trail: {
         "frost-glass": makeGlowStamp(14, "rgba(240,249,255,0.92)", "rgba(147,197,253,0.38)", true),
         "pixel-terraria": makeGlowStamp(14, "rgba(254,240,138,0.95)", "rgba(234,179,8,0.42)", false),
@@ -3692,7 +3720,10 @@ window.App = (() => {
         "retro-crt": makeGlowStamp(14, "rgba(134,255,176,0.95)", "rgba(34,197,94,0.42)", false),
         "minimal-soft": makeGlowStamp(14, "rgba(167,243,208,0.9)", "rgba(16,185,129,0.36)", false),
         "neo-brutal": makeGlowStamp(14, "rgba(254,240,138,0.95)", "rgba(255,77,141,0.45)", false),
-        "crimson-origami": makeGlowStamp(15, "rgba(255,241,242,0.96)", "rgba(225,29,72,0.52)", true)
+        "crimson-origami": makeGlowStamp(15, "rgba(255,241,242,0.96)", "rgba(225,29,72,0.52)", true),
+        "abyss-sonar": makeBubbleStamp(16, "rgba(34,211,238,0.92)", "rgba(6,182,212,0.38)"),
+        "solar-eclipse": makeGlowStamp(16, "rgba(255,237,213,0.96)", "rgba(249,115,22,0.52)", true),
+        "hallow-stained": makeGlowStamp(16, "rgba(254,243,199,0.96)", "rgba(236,72,153,0.48)", true)
       }
     };
 
@@ -3786,14 +3817,15 @@ window.App = (() => {
         p.windFactor = 0.55 + layer * 0.4;
         const pool = mode === "maple" ? STAMPS.maple : STAMPS.sakura;
         p.stamp = pool[Math.floor(Math.random() * pool.length)];
-      } else if (mode === "shimmer") {
+      } else if (mode === "shimmer" || mode === "abyss") {
         p.x = Math.random() * w;
         p.y = randomPos ? Math.random() * h : h + 16 + Math.random() * 45;
         p.vx = (Math.random() - 0.5) * 10;
         p.vy = -(16 + layer * 10 + Math.random() * 16);
         p.amp = 12 + Math.random() * 16;
         p.size = layer === 2 && Math.random() > 0.5 ? 10 + Math.random() * 5 : 10 + Math.random() * 12;
-        p.stamp = STAMPS.shimmer[Math.floor(Math.random() * STAMPS.shimmer.length)];
+        const pool = mode === "abyss" ? STAMPS.abyss : STAMPS.shimmer;
+        p.stamp = pool[Math.floor(Math.random() * pool.length)];
       } else {
         // snow
         p.x = Math.random() * (w + 40) - 20;
@@ -3883,7 +3915,7 @@ window.App = (() => {
             ctx.globalAlpha = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(clock * (1.8 + p.freq) + p.phase));
             const half = p.size * 0.5;
             ctx.drawImage(p.stamp, p.x - half, p.y - half, p.size, p.size);
-          } else if (mode === "embers" || mode === "shimmer") {
+          } else if (mode === "embers" || mode === "shimmer" || mode === "abyss") {
             p.y += p.vy * dt;
             p.x += (p.vx + windCurrent * 0.35 + Math.sin(clock * p.freq + p.phase) * p.amp) * dt;
             if (p.y < -24) resetParticle(p, false);
